@@ -1,4 +1,7 @@
-﻿namespace SorteFederation.AppHost;
+﻿using Aspire.Hosting.Yarp;
+using Aspire.Hosting.Yarp.Transforms;
+
+namespace SorteFederation.AppHost;
 
 public static class ApplicationServiceRegistrations
 {
@@ -13,6 +16,7 @@ public static class ApplicationServiceRegistrations
         IResourceBuilder<ParameterResource> postgresUsr = builder.AddParameter("postgres-user", secret: true);
         IResourceBuilder<ParameterResource> postgresPwd = builder.AddParameter("postgres-password", secret: true);
         IResourceBuilder<ParameterResource> jwtSigningKey = builder.AddParameter("jwt-signing-key", secret: true);
+        IResourceBuilder<ParameterResource> builderEncryptionKey = builder.AddParameter("builder-encryption-key", secret: true);
 
         IResourceBuilder<ParameterResource> rabbitUser = builder.AddParameter("rabbitmq-user", secret: true);
         IResourceBuilder<ParameterResource> rabbitPwd = builder.AddParameter("rabbitmq-password", secret: true);
@@ -24,26 +28,27 @@ public static class ApplicationServiceRegistrations
                              .ExcludeFromManifest()
                              ;
 
-        var dockerComposeEnv = builder.AddDockerComposeEnvironment("compose")
-                 .WithProperties(env =>
-                 {
-                     env.DefaultNetworkName = "sorte";
-                     env.DashboardEnabled = true;
-                 })
-                 .WithIconName("cloud")
-                 .WithDashboard(dashboard =>
-                 {
-                     dashboard.WithHostPort(8080).WithForwardedHeaders(enabled: true);
-                 })
-                 .WithExplicitStart()
-                 //.WithSshDeploySupport()
-                 //.WithAppFileTransfer("certs", "certs")
-                 ;
+        builder.AddDockerComposeEnvironment("env");
 
-        dockerComposeEnv.WithDashboard(dashboard =>
-        {
-            dashboard.WithHostPort(GetPort(builder.Configuration, "ASPIRE_DASHBOARD_PORT", 8080)).WithForwardedHeaders(enabled: true);
-        });
+        //var dockerComposeEnv = builder.AddDockerComposeEnvironment("env")
+        //         .WithProperties(env =>
+        //         {
+        //             env.DefaultNetworkName = "sorte";
+        //             env.DashboardEnabled = true;
+        //         })
+        //         .WithIconName("cloud")
+        //         .WithDashboard(dashboard =>
+        //         {
+        //             dashboard.WithHostPort(GetPort(builder.Configuration, "ASPIRE_DASHBOARD_PORT", 8080))
+        //                 .WithForwardedHeaders(enabled: true);
+        //         })
+        //         .WithExplicitStart()
+        //         //.WithSshDeploySupport()
+        //         //.WithAppFileTransfer("certs", "certs")
+        //         ;
+
+        // var registryEndpoint = builder.AddParameter("registry-endpoint");
+        // var registryRepository = builder.AddParameter("registry-repository");
 
         var externalApiSettings = builder.Configuration.GetSection("ExternalAPiSettings").Get<ExternalServiceUrl>();
 
@@ -126,16 +131,14 @@ public static class ApplicationServiceRegistrations
           .WithOtlpExporter()
           ;
 
-        var portainerAgentToken = builder.AddParameter("portainer-agent-token", secret: true);
-        var portainer = builder.AddContainer("portainer", "portainer/portainer-ce", "lts")
-                               .WithHttpEndpoint(targetPort: 9000, port: 9000, name: "portainer-http")
-                               .WithHttpEndpoint(targetPort: 9443, port: 9443, name: "portainer-https")
-                               .WithVolume("portainer_data", "/data")
-                               .WithBindMount("/var/run/docker.sock", "/var/run/docker.sock")
-                               // .WithEnvironment("AGENT_SECRET", portainerAgentToken)
-                               // .WithEnvironment("setup-token", portainerAgentToken) 
-                               .WithLifetime(ContainerLifetime.Persistent)
-                               ;
+        //var portainerAgentToken = builder.AddParameter("portainer-agent-token", secret: true);
+        //var portainer = builder.AddContainer("portainer", "portainer/portainer-ce", "lts")
+        //                       .WithHttpEndpoint(targetPort: 9000, port: 9000, name: "portainer-http")
+        //                       .WithHttpEndpoint(targetPort: 9443, port: 9443, name: "portainer-https")
+        //                       .WithVolume("portainer_data", "/data")
+        //                       .WithBindMount("/var/run/docker.sock", "/var/run/docker.sock") 
+        //                       .WithLifetime(ContainerLifetime.Persistent)
+        //                       ;
 
         var chatModel = builder.AddOllama("sorte-platform-ollama", 11434)
              .WithLifetime(ContainerLifetime.Persistent).WithDataVolume()
@@ -170,8 +173,8 @@ public static class ApplicationServiceRegistrations
                 context.EnvironmentVariables["Auth__Jwt__Key"] = jwtSigningKey.Resource;
                 context.EnvironmentVariables["POSTGRES_HOST"] = portalPostgres.Resource.PrimaryEndpoint.Property(EndpointProperty.Host);
                 context.EnvironmentVariables["POSTGRES_PORT"] = portalPostgres.Resource.PrimaryEndpoint.Property(EndpointProperty.Port);
-                context.EnvironmentVariables["POSTGRES_USER"] = postgresUsr;
-                context.EnvironmentVariables["POSTGRES_PASSWORD"] = postgresPwd;
+                context.EnvironmentVariables["POSTGRES_USER"] = postgresUsr.Resource;
+                context.EnvironmentVariables["POSTGRES_PASSWORD"] = postgresPwd.Resource;
                 context.EnvironmentVariables["POSTGRES_DATABASE"] = portalDb.Resource.DatabaseName;
                 context.EnvironmentVariables["RABBITMQ_DEFAULT_USER"] = rabbitUser.Resource;
                 context.EnvironmentVariables["RABBITMQ_DEFAULT_PASSWORD"] = rabbitPwd.Resource;
@@ -185,6 +188,7 @@ public static class ApplicationServiceRegistrations
             .WaitFor(cache)
             .WithReference(messaging)
             .WaitFor(messaging)
+            .WaitFor(realtimeService)
             .WithOtlpExporter()
             .WithReference(realtimeService)
             ;
@@ -211,17 +215,17 @@ public static class ApplicationServiceRegistrations
                 Url = "/scalar",
                 DisplayText = "Sorte Builder API Docs."
             })
-
             .WithEnvironment(delegate (EnvironmentCallbackContext context)
             {
                 context.EnvironmentVariables["ASPNETCORE_ENVIRONMENT"] = builder.Environment.EnvironmentName;
                 context.EnvironmentVariables["Auth__Jwt__Issuer"] = "sorte.portal";
                 context.EnvironmentVariables["Auth__Jwt__Audience"] = "sorte";
                 context.EnvironmentVariables["Auth__Jwt__Key"] = jwtSigningKey.Resource;
+                context.EnvironmentVariables["Encryption__Key"] = builderEncryptionKey.Resource;
                 context.EnvironmentVariables["POSTGRES_HOST"] = platformBuilderPostgres.Resource.PrimaryEndpoint.Property(EndpointProperty.Host);
                 context.EnvironmentVariables["POSTGRES_PORT"] = platformBuilderPostgres.Resource.PrimaryEndpoint.Property(EndpointProperty.Port);
-                context.EnvironmentVariables["POSTGRES_USER"] = postgresUsr;
-                context.EnvironmentVariables["POSTGRES_PASSWORD"] = postgresPwd;
+                context.EnvironmentVariables["POSTGRES_USER"] = postgresUsr.Resource;
+                context.EnvironmentVariables["POSTGRES_PASSWORD"] = postgresPwd.Resource;
                 context.EnvironmentVariables["POSTGRES_DATABASE"] = platformBuilderDb.Resource.DatabaseName;
                 context.EnvironmentVariables["RABBITMQ_DEFAULT_USER"] = rabbitUser.Resource;
                 context.EnvironmentVariables["RABBITMQ_DEFAULT_PASSWORD"] = rabbitPwd.Resource;
@@ -231,12 +235,14 @@ public static class ApplicationServiceRegistrations
             })
             .WithReference(platformBuilderDb)
             .WithReference(ollamaChatModel)
+            .WaitFor(ollamaChatModel)
             .WithReference(embeddingModel)
             .WaitFor(platformBuilderPostgres)
             .WithReference(cache)
             .WaitFor(cache)
             .WithReference(messaging)
             .WaitFor(messaging)
+            .WaitFor(realtimeService)
             .WithOtlpExporter()
             .WithReference(realtimeService)
             ;
@@ -269,8 +275,8 @@ public static class ApplicationServiceRegistrations
                 context.EnvironmentVariables["Auth__Jwt__Key"] = jwtSigningKey.Resource;
                 context.EnvironmentVariables["POSTGRES_HOST"] = platformBlobPostgres.Resource.PrimaryEndpoint.Property(EndpointProperty.Host);
                 context.EnvironmentVariables["POSTGRES_PORT"] = platformBlobPostgres.Resource.PrimaryEndpoint.Property(EndpointProperty.Port);
-                context.EnvironmentVariables["POSTGRES_USER"] = postgresUsr;
-                context.EnvironmentVariables["POSTGRES_PASSWORD"] = postgresPwd;
+                context.EnvironmentVariables["POSTGRES_USER"] = postgresUsr.Resource;
+                context.EnvironmentVariables["POSTGRES_PASSWORD"] = postgresPwd.Resource;
                 context.EnvironmentVariables["POSTGRES_DATABASE"] = blobDb.Resource.DatabaseName;
                 context.EnvironmentVariables["RABBITMQ_DEFAULT_USER"] = rabbitUser.Resource;
                 context.EnvironmentVariables["RABBITMQ_DEFAULT_PASSWORD"] = rabbitPwd.Resource;
@@ -279,7 +285,7 @@ public static class ApplicationServiceRegistrations
                 context.EnvironmentVariables["JwtSettings__SecretKey"] = jwtSigningKey.Resource;
             })
             .WithReference(blobDb)
-            .WaitFor(platformBlobPostgres)
+            .WaitFor(blobDb)
             .WithReference(cache)
             .WaitFor(cache)
             .WithReference(messaging)
@@ -287,8 +293,8 @@ public static class ApplicationServiceRegistrations
             .WithOtlpExporter()
             ;
 
-
         var designStudioService = builder.AddDotnetProject("sorte-designer-studio-service", "../ANTSoftFederation.DesignerStudio/SorteFederation.DesignerStudio.csproj")
+                                 .WithHttpHealthCheck("/health", endpointName: "http")
                                  .WithEndpoint("http", endpoint =>
                                  {
                                      endpoint.IsProxied = false;
@@ -303,6 +309,7 @@ public static class ApplicationServiceRegistrations
                                  })
                                  .WithVolume("designer_studio_template_db", "/Contents/Data", env: "DESIGNER_TEMPLATE_PACKAGES_PATH")
                                  .WithReference(messaging).WaitFor(messaging)
+                                 .WaitFor(realtimeService)
                                  .WithOtlpExporter()
                                  .WithReference(realtimeService)
                               ;
@@ -312,7 +319,71 @@ public static class ApplicationServiceRegistrations
             designStudioService.WithReference(figmaExternalService);
         }
 
+        var gatewayPort = GetPort(builder.Configuration, "GATEWAY_HOST_PORT", 11000);
+
+        /*
+        var gateway = builder.AddYarp("sorte-GATEWAY-service")
+                             .WithHostPort(gatewayPort)
+                             .WithConfiguration(yarp =>
+                             {
+                                  // RealTime Service gateway
+                                  yarp.AddRoute("/realtime/{**catch-all}", realtimeService)
+                                      .WithMatchMethods("GET", "POST", "PUT", "DELETE", "OPTIONS")
+                                      .WithTransformPathRemovePrefix("/api/v1/{**catch-all}");
+
+                                 // Auth Service gateway
+                                 yarp.AddRoute("/auth/{**catch-all}", portalService)
+                                     .WithMatchMethods("GET", "POST", "PUT", "DELETE", "OPTIONS")
+                                     .WithTransformPathRemovePrefix("/api/v1/{**catch-all}");
+
+                                 // Portal Service gateway
+                                 yarp.AddRoute("/portal/{**catch-all}", portalService)
+                                     .WithMatchMethods("GET", "POST", "PUT", "DELETE", "OPTIONS")
+                                     .WithTransformPathRemovePrefix("/api/v1/{**catch-all}");
+
+
+                                 // Builder Service gateway
+                                 yarp.AddRoute("/builder/{**catch-all}", platformBuilderService)
+                                     .WithMatchMethods("GET", "POST", "PUT", "DELETE", "OPTIONS")
+                                     .WithTransformPathRemovePrefix("/api/v1/{**catch-all}");
+
+                                 // paymentservice Service gateway
+                                 yarp.AddRoute("/payment/{**catch-all}", paymentService)
+                                     .WithMatchMethods("GET", "POST", "PUT", "DELETE", "OPTIONS")
+                                     .WithTransformPathRemovePrefix("/api/v1/{**catch-all}");
+
+                                 // blobservice Service gateway
+                                 yarp.AddRoute("/blob/{**catch-all}", platformBlobService)
+                                     .WithMatchMethods("GET", "POST", "PUT", "DELETE", "OPTIONS")
+                                     .WithTransformPathRemovePrefix("/api/v1/{**catch-all}");
+
+                                 // designer-studio Service gateway
+                                 yarp.AddRoute("/designer-studio/{**catch-all}", designStudioService)
+                                     .WithMatchMethods("GET", "POST", "PUT", "DELETE", "OPTIONS")
+                                     .WithTransformPathRemovePrefix("/api/v1/{**catch-all}");
+
+                                 // designer-studio-app Service gateway
+                                 yarp.AddRoute("/designer-studio-app/{**catch-all}", designStudioService)
+                                     .WithMatchMethods("GET", "POST", "PUT", "DELETE", "OPTIONS")
+                                     .WithTransformPathRemovePrefix("/api/v1/{**catch-all}");
+
+                             })
+                             .WithHttpHealthCheck("/health", endpointName: "http")
+                             .WithEndpoint("http", endpoint =>
+                             {
+                                  endpoint.IsProxied = false;
+                             })
+                             .WithExternalHttpEndpoints()
+                             .WithEnvironment("JwtSettings__Issuer", "sorte.portal")
+                             .WithEnvironment("JwtSettings__Audience", "sorte")
+                             .WithEnvironment("JwtSettings__SecretKey", jwtSigningKey)
+                             .WithUrlForEndpoint("http", url => url.DisplayText = "Gateway-Service")
+                             .WithOtlpExporter()
+                             ;
+        */
+
         var gateway = builder.AddDotnetProject("sorte-gateway", "../ANTSoftFederation.LoadBalancing/SorteFederation.LoadBalancing.csproj")
+                             .WithHttpHealthCheck("/health", endpointName: "http")
                              .WithEndpoint("http", endpoint =>
                              {
                                  endpoint.IsProxied = false;
@@ -321,38 +392,41 @@ public static class ApplicationServiceRegistrations
                              .WithEnvironment("JwtSettings__Issuer", "sorte.portal")
                              .WithEnvironment("JwtSettings__Audience", "sorte")
                              .WithEnvironment("JwtSettings__SecretKey", jwtSigningKey)
+                             .WithEnvironment("GATEWAY_HOST_PORT", gatewayPort.ToString())
                              .WithUrlForEndpoint("http", url => url.DisplayText = "Gateway-Service")
-                             .WithReference(portalService)
-                             .WithReference(platformBuilderService)
-                             .WaitFor(platformBuilderService)
-                             .WithReference(platformBlobService)
-                             .WithReference(designStudioService)
-                             .WithReference(realtimeService)
+                             .WithReference(portalService).WaitFor(portalService)
+                             .WithReference(platformBuilderService).WaitFor(platformBuilderService)
+                             .WithReference(platformBlobService).WaitFor(platformBlobService)
+                             .WithReference(designStudioService).WaitFor(designStudioService)
+                             .WithReference(realtimeService).WaitFor(realtimeService)
+                             .WithReference(paymentService).WaitFor(paymentService)
                              .WithOtlpExporter()
                               ;
-
+        
         builder.AddDotnetProject("sorte-web-site", "../ANTSoftFederation.WebSite/SorteFederation.WebSite.csproj")
                                    .WithEndpoint("http", endpoint =>
                                    {
                                        endpoint.IsProxied = false;
                                    })
                                    .WithExternalHttpEndpoints()
-                                   .WithEnvironment("POSTGRES_USER", postgresUsr)
+                                   .WithEnvironment("POSTGRES_USER", postgresUsr.Resource)
                                    .WithReference(cache)
+                                   .WaitFor(cache)
                                    .WithVolume("data", "/data", env: "WEB_DATA_PATH")
                                    .WithOtlpExporter()
                                    ;
 
-        builder.AddDotnetProject("sorte-portal-web", "../ANTSoftFederation.PortalWeb/SorteFederation.PortalWeb.csproj")
-                                    .WithEndpoint("http", endpoint =>
-                                    {
-                                        endpoint.IsProxied = false;
-                                    })
-                                    .WithExternalHttpEndpoints()
-                                    .WithReference(cache)
-                                    .WithVolume("data", "/data", env: "WEB_DATA_PATH")
-                                    .WithOtlpExporter()
-                                    ;
+        //builder.AddDotnetProject("sorte-portal-web", "../ANTSoftFederation.PortalWeb/SorteFederation.PortalWeb.csproj")
+        //                            .WithEndpoint("http", endpoint =>
+        //                            {
+        //                                endpoint.IsProxied = false;
+        //                            })
+        //                            .WithExternalHttpEndpoints()
+        //                            .WithReference(cache)
+        //                            .WaitFor(cache)
+        //                            .WithVolume("data", "/data", env: "WEB_DATA_PATH")
+        //                            .WithOtlpExporter()
+        //                            ;
 
         var npmCommand = OperatingSystem.IsWindows() ? "npm.cmd" : "npm";
 
@@ -375,7 +449,7 @@ public static class ApplicationServiceRegistrations
                .ExcludeFromManifest()
                ;
 
-        var portalUi = builder.AddExecutable("sorte-portal-ui", npmCommand, "../../Clients/ANTSoftPortal", "run", "start:aspire")
+        var portalUi = builder.AddExecutable("sorte-portal-ui", npmCommand, "../../Clients/SortePlatformPortal", "run", "start:aspire")
               .WithReference(gateway)
               .WaitFor(gateway)
               .WithReference(portalService)

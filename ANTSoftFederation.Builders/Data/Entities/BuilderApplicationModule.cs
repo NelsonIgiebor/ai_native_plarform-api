@@ -1,4 +1,3 @@
-using SorteFederation.Builders.Data.Enums;
 
 namespace SorteFederation.Builders.Data.Domain;
 

@@ -6,7 +6,6 @@ x-api-defaults: &api-defaults
   environment: &api-environment
     ASPNETCORE_ENVIRONMENT: Production
     ASPNETCORE_URLS: http://+:8080
-    Kestrel__Endpoints__Http__Url: http://+:8080
     Auth__Jwt__Issuer: sorte.portal
     Auth__Jwt__Audience: sorte
     Auth__Jwt__Key: ${JWT_SIGNING_KEY:?Set JWT_SIGNING_KEY in .env}
@@ -130,6 +129,7 @@ services:
     restart: "no"
     entrypoint: [/bin/sh, -c]
     command: >-
+      set -eu;
       until OLLAMA_HOST=http://ollama:11434 ollama list >/dev/null 2>&1; do sleep 3; done;
       OLLAMA_HOST=http://ollama:11434 ollama pull qwen3:8b;
       OLLAMA_HOST=http://ollama:11434 ollama pull qwen3-embedding:0.6b
@@ -190,7 +190,7 @@ services:
     networks: [sorte]
 
   portal-api:
-    image: ghcr.io/sorte-sf/sortefederation-portal:${IMAGE_TAG:-latest}
+    image: gurelsoycaner/portal-service:${IMAGE_TAG:-latest}
     <<: *api-defaults
     environment:
       <<: *api-environment
@@ -200,6 +200,8 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in .env}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
       POSTGRES_DATABASE: SortePlatformDb2027
+    volumes:
+      - portal-company-content:/app/contents
     depends_on:
       postgres-portal: { condition: service_healthy }
       cache: { condition: service_healthy }
@@ -210,7 +212,7 @@ services:
         aliases: [sorte-portal-service]
 
   builders-api:
-    image: ghcr.io/sorte-sf/antsoft-builders:${IMAGE_TAG:-latest}
+    image: gurelsoycaner/portal-builder:${IMAGE_TAG:-latest}
     <<: *api-defaults
     environment:
       <<: *api-environment
@@ -220,8 +222,12 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in .env}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
       POSTGRES_DATABASE: SortePlatformBuilderDb2027
+      Encryption__Key: ${BUILDER_ENCRYPTION_KEY:?Set BUILDER_ENCRYPTION_KEY in .env}
       BlobApi__BaseUrl: http://blob-api:8080
+      Gateway__PublicUrl: ${GATEWAY_PUBLIC_URL:-}
       AI__Local__Model: qwen3:8b
+      ConnectionStrings__ollama-chat: "Endpoint=http://ollama:11434;Model=qwen3:8b"
+      ConnectionStrings__ollama-embeddings: "Endpoint=http://ollama:11434;Model=qwen3-embedding:0.6b"
       services__ollama-chat__http__0: http://ollama:11434
       services__ollama-embeddings__http__0: http://ollama:11434
     depends_on:
@@ -236,7 +242,7 @@ services:
         aliases: [sorte-portal-builder]
 
   blob-api:
-    image: ghcr.io/sorte-sf/sortefederation-blobapi:${IMAGE_TAG:-latest}
+    image: gurelsoycaner/blob-builder:${IMAGE_TAG:-latest}
     <<: *api-defaults
     environment:
       <<: *api-environment
@@ -247,6 +253,9 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in .env}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
       POSTGRES_DATABASE: SortePlatformBlobDb2027
+      DATA_PATH: /app/contents
+    volumes:
+      - blob-application-content:/app/contents
     depends_on:
       postgres-blob: { condition: service_healthy }
       cache: { condition: service_healthy }
@@ -256,7 +265,7 @@ services:
         aliases: [sorte-blob-builder, sorte-blob-service, antsoft-blob-service]
 
   designer-studio-api:
-    image: ghcr.io/sorte-sf/sortefederation-designerstudio:${IMAGE_TAG:-latest}
+    image: gurelsoycaner/designer-studio-service:${IMAGE_TAG:-latest}
     <<: *api-defaults
     environment:
       <<: *api-environment
@@ -272,7 +281,7 @@ services:
         aliases: [sorte-designer-studio-service]
 
   payment-api:
-    image: ghcr.io/sorte-sf/sortefederation-paymentgateway:${IMAGE_TAG:-latest}
+    image: gurelsoycaner/payment-service:${IMAGE_TAG:-latest}
     <<: *api-defaults
     depends_on:
       rabbitmq: { condition: service_healthy }
@@ -281,7 +290,7 @@ services:
         aliases: [sorte-payment-service]
 
   realtime-api:
-    image: ghcr.io/sorte-sf/sortefederation-realtime:${IMAGE_TAG:-latest}
+    image: gurelsoycaner/realtime-service:${IMAGE_TAG:-latest}
     <<: *api-defaults
     depends_on:
       rabbitmq: { condition: service_healthy }
@@ -290,7 +299,7 @@ services:
         aliases: [sorte-realtime-service]
 
   gateway:
-    image: ghcr.io/sorte-sf/sortefederation-loadbalancing:${IMAGE_TAG:-latest}
+    image: gurelsoycaner/portal-gateway:${IMAGE_TAG:-latest}
     <<: *api-defaults
     environment:
       <<: *api-environment
@@ -309,6 +318,24 @@ services:
       blob-api: { condition: service_started }
       designer-studio-api: { condition: service_started }
       realtime-api: { condition: service_started }
+
+  website:
+    image: gurelsoycaner/sorte-web-site:${IMAGE_TAG:-latest}
+    pull_policy: always
+    restart: unless-stopped
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_URLS: http://+:9009
+      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in .env}
+      ConnectionStrings__cache: cache:6379
+    ports:
+      - "${WEBSITE_PORT:-9009}:9009"
+    volumes:
+      - website-data:/data
+    depends_on:
+      cache: { condition: service_healthy }
+    networks:
+      - sorte
  
 networks:
   sorte:
@@ -316,12 +343,15 @@ networks:
     driver: bridge
 
 volumes:
+  portal-company-content:
   portal-postgres-data:
   builder-postgres-data:
   blob-postgres-data:
+  blob-application-content:
   redis-data:
   rabbitmq-data:
   ollama-data:
   designer-studio-data: 
   portainer-data:
   pgadmin-data:
+  website-data:

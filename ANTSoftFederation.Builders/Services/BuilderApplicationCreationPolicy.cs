@@ -12,7 +12,7 @@ public static class BuilderApplicationCreationPolicy
 
         // A system administrator may select a target tenant. Tenant users may only
         // act for the tenant established by their signed identity claims.
-        if (user.IsInRole(BuilderRoleNames.SystemAdmin))
+        if (BuilderRoleNames.IsSystemAdmin(user))
         {
             tenantId = requestedTenantId;
             return true;
@@ -26,11 +26,11 @@ public static class BuilderApplicationCreationPolicy
     public static bool CanCreateForTenant(ClaimsPrincipal user, Guid requestedTenantId, out Guid tenantId)
     {
         if (!CanGenerateForTenant(user, requestedTenantId, out tenantId)) return false;
-        return user.IsInRole(BuilderRoleNames.SystemAdmin) || user.IsInRole(BuilderRoleNames.TenantAdmin) ||
+        return BuilderRoleNames.IsSystemAdmin(user) || BuilderRoleNames.IsTenantAdmin(user) ||
             user.IsInRole(BuilderRoleNames.Developer);
     }
 
     private static bool TryGetClaimTenant(ClaimsPrincipal user, out Guid tenantId) =>
-        Guid.TryParse(user.FindFirstValue("tenant_id") ?? user.FindFirstValue("company_id") ??
-            user.FindFirstValue("companyId"), out tenantId);
+        Guid.TryParse(user.FindFirstValue("tenant_id") ?? user.FindFirstValue("tenantId") ??
+            user.FindFirstValue("company_id") ?? user.FindFirstValue("companyId"), out tenantId);
 }

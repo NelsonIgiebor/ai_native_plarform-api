@@ -92,6 +92,29 @@ public class CompanyApplicationService : BaseService, ICompanyApplicationService
         };
 
         _context.CompanyApplications.Add(companyApplication);
+        var tenantAdminRoleId = await _context.Roles
+            .Where(role => role.Name == RoleNames.TenantAdmin)
+            .Select(role => (Guid?)role.Id)
+            .SingleOrDefaultAsync();
+
+        if (tenantAdminRoleId.HasValue)
+        {
+            var tenantAdminIds = await _context.UserRoles
+                .Where(userRole => userRole.RoleId == tenantAdminRoleId.Value
+                    && userRole.User.CompanyId == companyApplication.CompanyId
+                    && userRole.User.RecordState == RecordState.Active)
+                .Select(userRole => userRole.UserId)
+                .ToListAsync();
+
+            foreach (var tenantAdminId in tenantAdminIds.Distinct())
+                _context.UserApplications.Add(new UserApplication
+                {
+                    ANTFedUserId = tenantAdminId,
+                    CompanyApplicationId = companyApplication.Id,
+                    CreatedBy = createDto.CreatedBy
+                });
+        }
+
         await _context.SaveChangesAsync();
 
         return companyApplication.Id;

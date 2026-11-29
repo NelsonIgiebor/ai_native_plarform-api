@@ -6,10 +6,12 @@ WORKDIR /src
 COPY . .
 
 ARG PROJECT_PATH
+ARG APP_ASSEMBLY
 RUN test -n "$PROJECT_PATH" \
+    && test -n "$APP_ASSEMBLY" \
     && dotnet restore "$PROJECT_PATH" \
-    && mkdir -p /app/publish \
-    && dotnet publish "$PROJECT_PATH" --configuration Release --output /app/publish --no-restore
+    && dotnet build "$PROJECT_PATH" --configuration Release --output /app/publish --no-restore \
+    && test -f "/app/publish/${APP_ASSEMBLY}"
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS final
 WORKDIR /app
@@ -20,7 +22,7 @@ ENV ASPNETCORE_URLS=http://+:8080
 EXPOSE 8080
 
 COPY --from=build /app/publish .
-RUN mkdir -p /app/Contents/Data /app/content/temp /data \
+RUN mkdir -p /app/Contents/Data /app/contents/companies-logo /app/content/temp /app/App_Data/ScheduledReports /data \
     && chown -R ${APP_UID}:${APP_UID} /app /data
 USER $APP_UID
 ENTRYPOINT ["sh", "-c", "exec dotnet \"$APP_ASSEMBLY\""]

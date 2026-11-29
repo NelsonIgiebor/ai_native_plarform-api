@@ -12,8 +12,10 @@ namespace SorteFederation.Builders.Services;
 public sealed class BuilderApplicationUserService(
     BuilderDbContext db,
     IPasswordHasher<BuilderApplicationUser> hasher,
-    IConfiguration configuration)
+    IConfiguration configuration,
+    IHttpContextAccessor httpContextAccessor)
 {
+    private bool IsSystemAdmin => BuilderRoleNames.IsSystemAdmin(httpContextAccessor.HttpContext?.User);
     public async Task<BuilderAppUserLoginResponse?> Login(BuilderAppUserLoginRequest request, CancellationToken token)
     {
         var email = NormalizeEmail(request.Email);
@@ -69,6 +71,7 @@ public sealed class BuilderApplicationUserService(
 
     public async Task<object> CreateOrAddMembership(CreateBuilderAppUserRequest request, CancellationToken token)
     {
+        EnsureTenantAccess(request.TenantId);
         if (string.IsNullOrWhiteSpace(request.Email) || string.IsNullOrWhiteSpace(request.DisplayName) || request.DisplayName.Length > 200)
             throw new ArgumentException("A valid email and display name are required.");
         if (request.Password.Length < 6) throw new ArgumentException("Initial passwords must contain at least 6 characters.");
@@ -80,7 +83,7 @@ public sealed class BuilderApplicationUserService(
         var user = await db.ApplicationUsers.IgnoreQueryFilters().SingleOrDefaultAsync(x => x.TenantId == request.TenantId && x.NormalizedEmail == normalized, token);
         if (user is null)
         {
-            await TenantSubscriptionQuota.EnsureCanCreateUser(db, request.TenantId, token);
+            await TenantSubscriptionQuota.EnsureCanCreateUser(db, request.TenantId, token, IsSystemAdmin);
             user = new BuilderApplicationUser
             {
                 TenantId = request.TenantId,
@@ -138,6 +141,7 @@ public sealed class BuilderApplicationUserService(
 
     public async Task<object> CreateTenantUser(Guid tenantId, CreateTenantBuilderUserRequest request, CancellationToken token)
     {
+        EnsureTenantAccess(tenantId);
         var email = (request.Email ?? string.Empty).Trim();
         var displayName = (request.DisplayName ?? string.Empty).Trim();
         if (email.Length is < 3 or > 320 || !email.Contains('@') || displayName.Length is < 1 or > 200)
@@ -147,7 +151,7 @@ public sealed class BuilderApplicationUserService(
         var normalized = NormalizeEmail(email);
         if (await db.ApplicationUsers.IgnoreQueryFilters().AnyAsync(x => x.TenantId == tenantId && x.NormalizedEmail == normalized, token))
             throw new InvalidOperationException("A user with this email already exists in the tenant.");
-        await TenantSubscriptionQuota.EnsureCanCreateUser(db, tenantId, token);
+        await TenantSubscriptionQuota.EnsureCanCreateUser(db, tenantId, token, IsSystemAdmin);
         var user = new BuilderApplicationUser
         {
             TenantId = tenantId,
@@ -161,6 +165,15 @@ public sealed class BuilderApplicationUserService(
         db.ApplicationUsers.Add(user);
         await db.SaveChangesAsync(token);
         return new { user.Id, user.Email, user.DisplayName, user.IsActive, user.MustChangePassword, user.CreatedAt, applicationCount = 0 };
+    }
+
+    private void EnsureTenantAccess(Guid tenantId)
+    {
+        var user = httpContextAccessor.HttpContext?.User;
+        if (BuilderRoleNames.IsSystemAdmin(user)) return;
+        var claimTenant = user?.FindFirstValue("tenant_id") ?? user?.FindFirstValue("company_id") ?? user?.FindFirstValue("companyId");
+        if (!Guid.TryParse(claimTenant, out var currentTenant) || currentTenant != tenantId)
+            throw new UnauthorizedAccessException("The requested tenant is outside your access scope.");
     }
 
     public async Task<object> AssignMembership(Guid tenantId, Guid applicationId, AssignBuilderAppMembershipRequest request, CancellationToken token)

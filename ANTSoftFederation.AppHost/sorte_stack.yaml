@@ -1,187 +1,476 @@
-version: "3.9"
-
 services:
-
-  sqlserver:
-    image: mcr.microsoft.com/mssql/server:2025-latest
-    container_name: vipasx_mssql_container
-    restart: unless-stopped
+  compose-dashboard:
+    image: "mcr.microsoft.com/aspire/nightly/dashboard:17.0"
     environment:
-      ACCEPT_EULA: "Y"
-      MSSQL_PID: "Express"
-      SA_PASSWORD: "Tpsy@z09!"
-      COLLATION: "Turkish_100_CS_AI_KS_WS_SC_UTF8"
+      ASPIRE_DASHBOARD_TELEMETRY_OPTOUT: "true"
+      ASPIRE_DASHBOARD_FORWARDEDHEADERS_ENABLED: "true"
     ports:
-      - "1433:1433"
+      - "8080:18888"
+    expose:
+      - "18889"
+      - "18890"
     networks:
-      - sorte
-    volumes:
-      - mssqlsystem:/var/opt/mssql
-    healthcheck:
-      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P 'Tpsy@z09!' -Q 'SELECT 1' || exit 1"]
-      interval: 10s
-      timeout: 5s
-      retries: 15
-      start_period: 20s
-
-  rabbitmq:
-    image: rabbitmq:3-management
-    container_name: vipasx_rabbitmq
-    restart: unless-stopped
-    command: >
-      bash -c "rabbitmq-plugins enable --offline rabbitmq_mqtt &&
-               rabbitmq-server"
+      - "sorte"
+    restart: "always"
+  cache:
+    image: "docker.io/library/redis:8.10"
+    command:
+      - "-c"
+      - "redis-server --requirepass $$REDIS_PASSWORD"
+    entrypoint:
+      - "/bin/sh"
     environment:
+      REDIS_PASSWORD: "${CACHE_PASSWORD}"
+    ports:
+      - "6379:6379"
+    networks:
+      - "sorte"
+  messaging:
+    image: "docker.io/library/rabbitmq:4.4-management"
+    container_name: "sorte-rabbitmq"
+    environment:
+      RABBITMQ_DEFAULT_USER: "${RABBITMQ_USER}"
+      RABBITMQ_DEFAULT_PASS: "${RABBITMQ_PASSWORD}"
       TZ: "Europe/Istanbul"
-      RABBITMQ_DEFAULT_USER: "sorte"
-      RABBITMQ_DEFAULT_PASS: "tpsy@z2023!"
+      RABBITMQ_DEFAULT_VHOST: "/"
+      RABBITMQ_DEFAULT_PASSWORD: "${RABBITMQ_PASSWORD}"
     ports:
       - "5672:5672"
-      - "15672:15672"
-    networks:
-      - sorte
+      - "15672:15672" 
     volumes:
-      - rabbitmq:/var/lib/rabbitmq
-    healthcheck:
-      test: ["CMD", "rabbitmq-diagnostics", "ping"]
-      interval: 10s
-      timeout: 5s
-      retries: 10
-      start_period: 15s
-
-  # emqx:
-  #   image: emqx/emqx:latest
-  #   container_name: sorte_emqx
-  #   restart: unless-stopped
-  #   depends_on:
-  #     rabbitmq:
-  #       condition: service_healthy
-  #   environment:
-  #     EMQX_NAME: "sorte-emqx"
-  #     EMQX_HOST: "sorte-emqx"
-  #     EMQX_DASHBOARD__DEFAULT_USERNAME: "admin"
-  #     EMQX_DASHBOARD__DEFAULT_PASSWORD: "Tpsy@z09!"
-  #     EMQX_ALLOW_ANONYMOUS: "false"
-  #     EMQX_AUTH__MQTT__ENABLE: "true"
-  #     EMQX_MQTT__DEFAULT__USERNAME: "drony"
-  #     EMQX_MQTT__DEFAULT__PASSWORD: "drony"
-  #     EMQX_MQTT__MAX_PACKET_SIZE: "10MB"
-  #     EMQX_MQTT__MAX_INFLIGHT_MESSAGES: "10000"
-  #     EMQX_MQTT__MAX_SUBSCRIPTIONS: "100000"
-  #     EMQX_LISTENER__TCP__EXTERNAL__BIND: "0.0.0.0:1883"
-  #     EMQX_LISTENER__WS__DEFAULT__BIND: "0.0.0.0:8083"
-  #     EMQX_DASHBOARD__LISTENERS__HTTP__BIND: "0.0.0.0:18083"
-  #     EMQX_LOG__CONSOLE__LEVEL: "error"
-
-  #   ports:
-  #     - "1883:1883"
-  #     - "8083:8083"
-  #     - "8084:8084"
-  #     - "8883:8883"
-  #     - "18083:18083"
-  #   networks:
-  #     - sorte
-  #   volumes:
-  #     - vol-emqx-data:/opt/emqx/data
-  #     - vol-emqx-etc:/opt/emqx/etc
-  #     - vol-emqx-log:/opt/emqx/log
-
-  sortebuilder:
-    image: registry.docker.bakelor.com/apps/sortebuilder:latest
-    container_name: sorte_builder
-    restart: always
-    ports:
-      - 10003:10003
+      - type: "volume"
+        target: "/var/lib/rabbitmq"
+        source: "sorte-rabbitmq_vol"
+        read_only: false
     networks:
-      - sorte
-    volumes:
-      - vipasx_vol:/app/content
+      - "sorte"
+  sorte-realtime-service:
+    image: "gurelsoycaner/realtime-service"
     environment:
-      - REGISTRY_AUTH=htpasswd
-      - REGISTRY_AUTH_HTPASSWD_REALM=Registry
-      - REGISTRY_AUTH_HTPASSWD_PATH=/bakelor/spRFcL63P
-      - VIRTUAL_HOST=vipasx.web.local
-      - ASPNETCORE_URLS=http://+:10003
-      - VIRTUAL_PORT=10003
-      - ConnectionStrings:SqlServer=Server=167.235.228.15;Database=VipasXDb2025;user id=sa;pwd=Tpsy@z09!;MultipleActiveResultSets=true;TrustServerCertificate=True;
-      - app:TenantId=39E0BB03-49EA-403A-A2FA-76346B3B1AF9
-      - JwtSettings:Issuer=sorte
-      - JwtSettings:ExpirationMinutes=1440
-      - JwtSettings:Audience=sorte
-      - JwtSettings:ValidIssuer=sorte
-      - JwtSettings:ValidAudience=sorte
-      - JwtSettings:ValidateAudience=true
-      - JwtSettings:ValidateIssuer=true
-      - JwtSettings:ValidateLifetime=true
-      - JwtSettings:Expiry=08.00:00:00
-      - JwtSettings:Subject=VipasX
-      - JwtSettings:Secretkey=64A63153-11C1-4919-9133-EFAF99A9B456
-      - RabbitMQ:Host=167.235.228.15
-      - RabbitMQ:Port=5672
-      - RabbitMQ:Username=sorte
-      - RabbitMQ:Password=tpsy@z2023!
-      - RabbitMQ:VirtualHost=/
-      - RabbitMQ:Queues:Default:Durable=true
-      - RabbitMQ:Queues:Default:Exclusive=false
-      - RabbitMQ:Queues:Default:AutoDelete= false
-      - RabbitMQ:Queues:DeadLetter:Durable=true
-      - RabbitMQ:Queues:DeadLetter:Exclusive=false
-      - RabbitMQ:Queues:DeadLetter:AutoDelete=false
-      - app:MqttQualityOfServiceLevel=AtMostOnce
-      - app:DefaultTimezone=UTC+3
-      - app:SendMailAt=06:00:00- app:PhotoDirectory=content/photos
-      - app:ExcelDirectory=content/excel
-      - app:AccessTokenExpirationMinutes=1440
-      - app:RefreshTokenExpirationMinutes=1430
-      - app:rabbitMQ.enabled=true
-      - app:rabbitMQ.tenantId=sorte
-      - app:rabbitMQ.connectionString=host=(local);port=5672;virtualHost=/;username=rabbitmquser;password=tpsy@z22!  
-
-  sorte_designer_studio:
-    image: registry.docker.bakelor.com/apps/sorte-designer-studio:latest
-    container_name: sorte_designer_studio
-    restart: always
+      OTEL_DOTNET_EXPERIMENTAL_OTLP_RETRY: "in_memory"
+      ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true"
+      Kestrel__Endpoints__http__Url: "http://*:11008"
+      Auth__Jwt__Issuer: "sorte.portal"
+      Auth__Jwt__Audience: "sorte"
+      Auth__Jwt__Key: "${JWT_SIGNING_KEY}"
+      RABBITMQ_DEFAULT_USER: "${RABBITMQ_USER}"
+      RABBITMQ_DEFAULT_PASSWORD: "${RABBITMQ_PASSWORD}"
+      ConnectionStrings__messaging: "amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@messaging:5672"
+      MESSAGING_HOST: "messaging"
+      MESSAGING_PORT: "5672"
+      MESSAGING_USERNAME: "${RABBITMQ_USER}"
+      MESSAGING_PASSWORD: "${RABBITMQ_PASSWORD}"
+      MESSAGING_URI: "amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@messaging:5672"
+      OTEL_EXPORTER_OTLP_ENDPOINT: "http://compose-dashboard:18889"
+      OTEL_EXPORTER_OTLP_PROTOCOL: "grpc"
+      OTEL_SERVICE_NAME: "sorte-realtime-service"
     ports:
-      - 10002:10002
+      - "11008:11008"
+    depends_on:
+      messaging:
+        condition: "service_started"
     networks:
-      - sorte
-    volumes:
-      - sorte_designer_studio_vol:/app/Contents/Data 
+      - "sorte"
+  sorte-payment-service:
+    image: "gurelsoycaner/payment-service"
     environment:
-      - REGISTRY_AUTH=htpasswd
-      - REGISTRY_AUTH_HTPASSWD_REALM=Registry
-      - REGISTRY_AUTH_HTPASSWD_PATH=/bakelor/spRFcL63P
-      - VIRTUAL_HOST=vipasx_events
-      - ASPNETCORE_URLS=http://+:10002
-      - VIRTUAL_PORT=10002
-      - ConnectionStrings:DefaultConnection=Filename=./Contents/Data/sorteDesignStudio.db;
-      - RabbitMQ:Host=localhost
-      - RabbitMQ:Port=5672
-      - RabbitMQ:Username=tps
-      - RabbitMQ:Password=tpsy@z2023!
-      - RabbitMQ:VirtualHost=/
-      - RabbitMQ:Queues:Default:Durable=true
-      - RabbitMQ:Queues:Default:Exclusive=false
-      - RabbitMQ:Queues:Default:AutoDelete= false
-      - RabbitMQ:Queues:DeadLetter:Durable=true
-      - RabbitMQ:Queues:DeadLetter:Exclusive=false
-      - RabbitMQ:Queues:DeadLetter:AutoDelete=false 
-      - app:WaitingTime=2 
-      - app:RefreshTimeIntervalInMinutes=2
-      - app:DataFetchIntervalInMinutes=180 
-
+      OTEL_DOTNET_EXPERIMENTAL_OTLP_RETRY: "in_memory"
+      ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true"
+      Kestrel__Endpoints__http__Url: "http://*:11007"
+      Auth__Jwt__Issuer: "sorte.portal"
+      Auth__Jwt__Audience: "sorte"
+      Auth__Jwt__Key: "${JWT_SIGNING_KEY}"
+      RABBITMQ_DEFAULT_USER: "${RABBITMQ_USER}"
+      RABBITMQ_DEFAULT_PASSWORD: "${RABBITMQ_PASSWORD}"
+      ConnectionStrings__messaging: "amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@messaging:5672"
+      MESSAGING_HOST: "messaging"
+      MESSAGING_PORT: "5672"
+      MESSAGING_USERNAME: "${RABBITMQ_USER}"
+      MESSAGING_PASSWORD: "${RABBITMQ_PASSWORD}"
+      MESSAGING_URI: "amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@messaging:5672"
+      OTEL_EXPORTER_OTLP_ENDPOINT: "http://compose-dashboard:18889"
+      OTEL_EXPORTER_OTLP_PROTOCOL: "grpc"
+      OTEL_SERVICE_NAME: "sorte-payment-service"
+    ports:
+      - "11007:11007" 
+    depends_on:
+      messaging:
+        condition: "service_started"
+    networks:
+      - "sorte"
+  sorte-platform-ollama:
+    image: "docker.io/ollama/ollama:0.34.4"
+    environment:
+      OTEL_EXPORTER_OTLP_ENDPOINT: "http://compose-dashboard:18889"
+      OTEL_EXPORTER_OTLP_PROTOCOL: "grpc"
+      OTEL_SERVICE_NAME: "sorte-platform-ollama"
+    expose:
+      - "11434"
+    volumes:
+      - type: "volume"
+        target: "/root/.ollama"
+        source: "sortefederation.apphost-ddc79b5ce3-sorte-platform-ollama-ollama"
+        read_only: false
+    networks:
+      - "sorte"
+  sorte-platform-portal-db:
+    image: "docker.io/pgvector/pgvector:pg18"
+    environment:
+      POSTGRES_HOST_AUTH_METHOD: "scram-sha-256"
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256 --auth-local=scram-sha-256"
+      POSTGRES_USER: "${POSTGRES_USER}"
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD}"
+    expose:
+      - "5432"
+    volumes:
+      - type: "volume"
+        target: "/var/lib/postgresql"
+        source: "sorte-platform-portal-data"
+        read_only: false
+    networks:
+      - "sorte"
+  sorte-portal-service:
+    image: "gurelsoycaner/portal-service"
+    environment:
+      OTEL_DOTNET_EXPERIMENTAL_OTLP_RETRY: "in_memory"
+      ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true"
+      Kestrel__Endpoints__http__Url: "http://*:11006"
+      ASPNETCORE_ENVIRONMENT: "staging"
+      Auth__Jwt__Issuer: "sorte.portal"
+      Auth__Jwt__Audience: "sorte"
+      Auth__Jwt__Key: "${JWT_SIGNING_KEY}"
+      POSTGRES_HOST: "sorte-platform-portal-db"
+      POSTGRES_PORT: "5432"
+      POSTGRES_USER: "${POSTGRES_USER}"
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD}"
+      POSTGRES_DATABASE: "SortePlatformDb2027"
+      RABBITMQ_DEFAULT_USER: "${RABBITMQ_USER}"
+      RABBITMQ_DEFAULT_PASSWORD: "${RABBITMQ_PASSWORD}"
+      JwtSettings__Issuer: "sorte.portal"
+      JwtSettings__Audience: "sorte"
+      JwtSettings__SecretKey: "${JWT_SIGNING_KEY}"
+      ConnectionStrings__SortePlatformDb2027: "Host=sorte-platform-portal-db;Port=5432;Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD};Database=SortePlatformDb2027"
+      SORTEPLATFORMDB2027_HOST: "sorte-platform-portal-db"
+      SORTEPLATFORMDB2027_PORT: "5432"
+      SORTEPLATFORMDB2027_USERNAME: "${POSTGRES_USER}"
+      SORTEPLATFORMDB2027_PASSWORD: "${POSTGRES_PASSWORD}"
+      SORTEPLATFORMDB2027_URI: "postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@sorte-platform-portal-db:5432/SortePlatformDb2027"
+      SORTEPLATFORMDB2027_JDBCCONNECTIONSTRING: "jdbc:postgresql://sorte-platform-portal-db:5432/SortePlatformDb2027"
+      SORTEPLATFORMDB2027_DATABASENAME: "SortePlatformDb2027"
+      ConnectionStrings__cache: "cache:6379,password=${CACHE_PASSWORD}"
+      CACHE_HOST: "cache"
+      CACHE_PORT: "6379"
+      CACHE_PASSWORD: "${CACHE_PASSWORD}"
+      CACHE_URI: "redis://:${CACHE_PASSWORD}@cache:6379"
+      ConnectionStrings__messaging: "amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@messaging:5672"
+      MESSAGING_HOST: "messaging"
+      MESSAGING_PORT: "5672"
+      MESSAGING_USERNAME: "${RABBITMQ_USER}"
+      MESSAGING_PASSWORD: "${RABBITMQ_PASSWORD}"
+      MESSAGING_URI: "amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@messaging:5672"
+      SORTE_REALTIME_SERVICE_HTTP: "http://sorte-realtime-service:11008"
+      services__sorte-realtime-service__http__0: "http://sorte-realtime-service:11008"
+      SORTE_REALTIME_SERVICE_HTTPS: "https://sorte-realtime-service:11008"
+      OTEL_EXPORTER_OTLP_ENDPOINT: "http://compose-dashboard:18889"
+      OTEL_EXPORTER_OTLP_PROTOCOL: "grpc"
+      OTEL_SERVICE_NAME: "sorte-portal-service"
+    ports:
+      - "11006:11006"
+    depends_on:
+      sorte-platform-portal-db:
+        condition: "service_started"
+      cache:
+        condition: "service_started"
+      messaging:
+        condition: "service_started"
+      sorte-realtime-service:
+        condition: "service_started"
+    networks:
+      - "sorte"
+  sorte-platform-builder-db:
+    image: "docker.io/pgvector/pgvector:pg18"
+    environment:
+      POSTGRES_HOST_AUTH_METHOD: "scram-sha-256"
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256 --auth-local=scram-sha-256"
+      POSTGRES_USER: "${POSTGRES_USER}"
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD}"
+    expose:
+      - "5432"
+    volumes:
+      - type: "volume"
+        target: "/var/lib/postgresql"
+        source: "sorte-platform-builder-data"
+        read_only: false
+    networks:
+      - "sorte"
+  sorte-portal-builder:
+    image: "gurelsoycaner/portal-builder"
+    environment:
+      OTEL_DOTNET_EXPERIMENTAL_OTLP_RETRY: "in_memory"
+      ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true"
+      Kestrel__Endpoints__http__Url: "http://*:11002"
+      ASPNETCORE_ENVIRONMENT: "staging"
+      Auth__Jwt__Issuer: "sorte.portal"
+      Auth__Jwt__Audience: "sorte"
+      Auth__Jwt__Key: "${JWT_SIGNING_KEY}"
+      Encryption__Key: "${BUILDER_ENCRYPTION_KEY}"
+      POSTGRES_HOST: "sorte-platform-builder-db"
+      POSTGRES_PORT: "5432"
+      POSTGRES_USER: "${POSTGRES_USER}"
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD}"
+      POSTGRES_DATABASE: "SortePlatformBuilderDb2027"
+      RABBITMQ_DEFAULT_USER: "${RABBITMQ_USER}"
+      RABBITMQ_DEFAULT_PASSWORD: "${RABBITMQ_PASSWORD}"
+      JwtSettings__Issuer: "sorte.portal"
+      JwtSettings__Audience: "sorte"
+      JwtSettings__SecretKey: "${JWT_SIGNING_KEY}"
+      ConnectionStrings__SortePlatformBuilderDb2027: "Host=sorte-platform-builder-db;Port=5432;Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD};Database=SortePlatformBuilderDb2027"
+      SORTEPLATFORMBUILDERDB2027_HOST: "sorte-platform-builder-db"
+      SORTEPLATFORMBUILDERDB2027_PORT: "5432"
+      SORTEPLATFORMBUILDERDB2027_USERNAME: "${POSTGRES_USER}"
+      SORTEPLATFORMBUILDERDB2027_PASSWORD: "${POSTGRES_PASSWORD}"
+      SORTEPLATFORMBUILDERDB2027_URI: "postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@sorte-platform-builder-db:5432/SortePlatformBuilderDb2027"
+      SORTEPLATFORMBUILDERDB2027_JDBCCONNECTIONSTRING: "jdbc:postgresql://sorte-platform-builder-db:5432/SortePlatformBuilderDb2027"
+      SORTEPLATFORMBUILDERDB2027_DATABASENAME: "SortePlatformBuilderDb2027"
+      ConnectionStrings__ollama-chat: "Endpoint=http://sorte-platform-ollama:11434;Model=qwen3:8b"
+      ConnectionStrings__ollama_chat: "Endpoint=http://sorte-platform-ollama:11434;Model=qwen3:8b"
+      OLLAMA_CHAT_HOST: "sorte-platform-ollama"
+      OLLAMA_CHAT_PORT: "11434"
+      OLLAMA_CHAT_URI: "http://sorte-platform-ollama:11434"
+      OLLAMA_CHAT_MODEL: "qwen3:8b"
+      ConnectionStrings__ollama-embeddings: "Endpoint=http://sorte-platform-ollama:11434;Model=qwen3-embedding:0.6b"
+      ConnectionStrings__ollama_embeddings: "Endpoint=http://sorte-platform-ollama:11434;Model=qwen3-embedding:0.6b"
+      OLLAMA_EMBEDDINGS_HOST: "sorte-platform-ollama"
+      OLLAMA_EMBEDDINGS_PORT: "11434"
+      OLLAMA_EMBEDDINGS_URI: "http://sorte-platform-ollama:11434"
+      OLLAMA_EMBEDDINGS_MODEL: "qwen3-embedding:0.6b"
+      ConnectionStrings__cache: "cache:6379,password=${CACHE_PASSWORD}"
+      CACHE_HOST: "cache"
+      CACHE_PORT: "6379"
+      CACHE_PASSWORD: "${CACHE_PASSWORD}"
+      CACHE_URI: "redis://:${CACHE_PASSWORD}@cache:6379"
+      ConnectionStrings__messaging: "amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@messaging:5672"
+      MESSAGING_HOST: "messaging"
+      MESSAGING_PORT: "5672"
+      MESSAGING_USERNAME: "${RABBITMQ_USER}"
+      MESSAGING_PASSWORD: "${RABBITMQ_PASSWORD}"
+      MESSAGING_URI: "amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@messaging:5672"
+      SORTE_REALTIME_SERVICE_HTTP: "http://sorte-realtime-service:11008"
+      services__sorte-realtime-service__http__0: "http://sorte-realtime-service:11008"
+      SORTE_REALTIME_SERVICE_HTTPS: "https://sorte-realtime-service:11008"
+      OTEL_EXPORTER_OTLP_ENDPOINT: "http://compose-dashboard:18889"
+      OTEL_EXPORTER_OTLP_PROTOCOL: "grpc"
+      OTEL_SERVICE_NAME: "sorte-portal-builder"
+    ports:
+      - "11002:11002"
+    depends_on:
+      sorte-platform-builder-db:
+        condition: "service_started"
+      cache:
+        condition: "service_started"
+      messaging:
+        condition: "service_started"
+      sorte-realtime-service:
+        condition: "service_started"
+    networks:
+      - "sorte"
+  sorte-platform-blob-db:
+    image: "docker.io/pgvector/pgvector:pg18"
+    environment:
+      POSTGRES_HOST_AUTH_METHOD: "scram-sha-256"
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256 --auth-local=scram-sha-256"
+      POSTGRES_USER: "${POSTGRES_USER}"
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD}"
+    expose:
+      - "5432"
+    volumes:
+      - type: "volume"
+        target: "/var/lib/postgresql"
+        source: "sorte-platform-blob-data"
+        read_only: false
+    networks:
+      - "sorte"
+  sorte-blob-builder:
+    image: "gurelsoycaner/blob-builder"
+    environment:
+      OTEL_DOTNET_EXPERIMENTAL_OTLP_RETRY: "in_memory"
+      ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true"
+      Kestrel__Endpoints__http__Url: "http://*:11009"
+      ASPNETCORE_ENVIRONMENT: "staging"
+      Auth__Jwt__Issuer: "sorte.portal"
+      Auth__Jwt__Audience: "sorte"
+      Auth__Jwt__Key: "${JWT_SIGNING_KEY}"
+      POSTGRES_HOST: "sorte-platform-blob-db"
+      POSTGRES_PORT: "5432"
+      POSTGRES_USER: "${POSTGRES_USER}"
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD}"
+      POSTGRES_DATABASE: "SortePlatformBlobDb2027"
+      RABBITMQ_DEFAULT_USER: "${RABBITMQ_USER}"
+      RABBITMQ_DEFAULT_PASSWORD: "${RABBITMQ_PASSWORD}"
+      JwtSettings__Issuer: "sorte.portal"
+      JwtSettings__Audience: "sorte"
+      JwtSettings__SecretKey: "${JWT_SIGNING_KEY}"
+      ConnectionStrings__SortePlatformBlobDb2027: "Host=sorte-platform-blob-db;Port=5432;Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD};Database=SortePlatformBlobDb2027"
+      SORTEPLATFORMBLOBDB2027_HOST: "sorte-platform-blob-db"
+      SORTEPLATFORMBLOBDB2027_PORT: "5432"
+      SORTEPLATFORMBLOBDB2027_USERNAME: "${POSTGRES_USER}"
+      SORTEPLATFORMBLOBDB2027_PASSWORD: "${POSTGRES_PASSWORD}"
+      SORTEPLATFORMBLOBDB2027_URI: "postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@sorte-platform-blob-db:5432/SortePlatformBlobDb2027"
+      SORTEPLATFORMBLOBDB2027_JDBCCONNECTIONSTRING: "jdbc:postgresql://sorte-platform-blob-db:5432/SortePlatformBlobDb2027"
+      SORTEPLATFORMBLOBDB2027_DATABASENAME: "SortePlatformBlobDb2027"
+      ConnectionStrings__cache: "cache:6379,password=${CACHE_PASSWORD}"
+      CACHE_HOST: "cache"
+      CACHE_PORT: "6379"
+      CACHE_PASSWORD: "${CACHE_PASSWORD}"
+      CACHE_URI: "redis://:${CACHE_PASSWORD}@cache:6379"
+      ConnectionStrings__messaging: "amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@messaging:5672"
+      MESSAGING_HOST: "messaging"
+      MESSAGING_PORT: "5672"
+      MESSAGING_USERNAME: "${RABBITMQ_USER}"
+      MESSAGING_PASSWORD: "${RABBITMQ_PASSWORD}"
+      MESSAGING_URI: "amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@messaging:5672"
+      OTEL_EXPORTER_OTLP_ENDPOINT: "http://compose-dashboard:18889"
+      OTEL_EXPORTER_OTLP_PROTOCOL: "grpc"
+      OTEL_SERVICE_NAME: "sorte-blob-builder"
+    ports:
+      - "11009:11009" 
+    depends_on:
+      sorte-platform-blob-db:
+        condition: "service_started"
+      cache:
+        condition: "service_started"
+      messaging:
+        condition: "service_started"
+    networks:
+      - "sorte"
+  sorte-designer-studio-service:
+    image: "gurelsoycaner/designer-studio-service"
+    environment:
+      OTEL_DOTNET_EXPERIMENTAL_OTLP_RETRY: "in_memory"
+      ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true"
+      Kestrel__Endpoints__http__Url: "http://*:11005"
+      Auth__Jwt__Issuer: "sorte.portal"
+      Auth__Jwt__Audience: "sorte"
+      Auth__Jwt__Key: "${JWT_SIGNING_KEY}"
+      DESIGNER_TEMPLATE_PACKAGES_PATH: "/Contents/Data"
+      ConnectionStrings__messaging: "amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@messaging:5672"
+      MESSAGING_HOST: "messaging"
+      MESSAGING_PORT: "5672"
+      MESSAGING_USERNAME: "${RABBITMQ_USER}"
+      MESSAGING_PASSWORD: "${RABBITMQ_PASSWORD}"
+      MESSAGING_URI: "amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@messaging:5672"
+      SORTE_REALTIME_SERVICE_HTTP: "http://sorte-realtime-service:11008"
+      services__sorte-realtime-service__http__0: "http://sorte-realtime-service:11008"
+      SORTE_REALTIME_SERVICE_HTTPS: "https://sorte-realtime-service:11008"
+      FIGMA_API: "https://api.figma.com/v1/files/"
+      services__Figma-Api__https__0: "https://api.figma.com/v1/files/"
+      OTEL_EXPORTER_OTLP_ENDPOINT: "http://compose-dashboard:18889"
+      OTEL_EXPORTER_OTLP_PROTOCOL: "grpc"
+      OTEL_SERVICE_NAME: "sorte-designer-studio-service"
+    ports:
+      - "11005:11005" 
+    volumes:
+      - type: "volume"
+        target: "/Contents/Data"
+        source: "designer_studio_template_db"
+        read_only: false
+    depends_on:
+      messaging:
+        condition: "service_started"
+      sorte-realtime-service:
+        condition: "service_started"
+    networks:
+      - "sorte"
+  sorte-gateway:
+    image: "gurelsoycaner/portal-gateway"
+    environment:
+      OTEL_DOTNET_EXPERIMENTAL_OTLP_RETRY: "in_memory"
+      ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true"
+      Kestrel__Endpoints__http__Url: "http://*:11000"
+      JwtSettings__Issuer: "sorte.portal"
+      JwtSettings__Audience: "sorte"
+      JwtSettings__SecretKey: "${JWT_SIGNING_KEY}"
+      SORTE_PORTAL_SERVICE_HTTP: "http://sorte-portal-service:11006"
+      services__sorte-portal-service__http__0: "http://sorte-portal-service:11006"
+      SORTE_PORTAL_SERVICE_HTTPS: "https://sorte-portal-service:11006"
+      SORTE_PORTAL_BUILDER_HTTP: "http://sorte-portal-builder:11002"
+      services__sorte-portal-builder__http__0: "http://sorte-portal-builder:11002"
+      SORTE_PORTAL_BUILDER_HTTPS: "https://sorte-portal-builder:11002"
+      SORTE_BLOB_BUILDER_HTTP: "http://sorte-blob-builder:11009"
+      services__sorte-blob-builder__http__0: "http://sorte-blob-builder:11009"
+      SORTE_BLOB_BUILDER_HTTPS: "https://sorte-blob-builder:11009"
+      SORTE_DESIGNER_STUDIO_SERVICE_HTTP: "http://sorte-designer-studio-service:11005"
+      services__sorte-designer-studio-service__http__0: "http://sorte-designer-studio-service:11005"
+      SORTE_DESIGNER_STUDIO_SERVICE_HTTPS: "https://sorte-designer-studio-service:11005"
+      SORTE_REALTIME_SERVICE_HTTP: "http://sorte-realtime-service:11008"
+      services__sorte-realtime-service__http__0: "http://sorte-realtime-service:11008"
+      SORTE_REALTIME_SERVICE_HTTPS: "https://sorte-realtime-service:11008"
+      SORTE_PAYMENT_SERVICE_HTTP: "http://sorte-payment-service:11007"
+      services__sorte-payment-service__http__0: "http://sorte-payment-service:11007"
+      SORTE_PAYMENT_SERVICE_HTTPS: "https://sorte-payment-service:11007"
+      OTEL_EXPORTER_OTLP_ENDPOINT: "http://compose-dashboard:18889"
+      OTEL_EXPORTER_OTLP_PROTOCOL: "grpc"
+      OTEL_SERVICE_NAME: "sorte-gateway"
+    ports:
+      - "11000:11000" 
+    depends_on:
+      sorte-portal-service:
+        condition: "service_started"
+      sorte-portal-builder:
+        condition: "service_started"
+      sorte-blob-builder:
+        condition: "service_started"
+      sorte-designer-studio-service:
+        condition: "service_started"
+      sorte-realtime-service:
+        condition: "service_started"
+      sorte-payment-service:
+        condition: "service_started"
+    networks:
+      - "sorte"
+  sorte-web-site:
+    image: "gurelsoycaner/sorte-web-site"
+    environment:
+      OTEL_DOTNET_EXPERIMENTAL_OTLP_RETRY: "in_memory"
+      ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true"
+      Kestrel__Endpoints__http__Url: "http://*:9009"
+      POSTGRES_USER: "${POSTGRES_USER}"
+      ConnectionStrings__cache: "cache:6379,password=${CACHE_PASSWORD}"
+      CACHE_HOST: "cache"
+      CACHE_PORT: "6379"
+      CACHE_PASSWORD: "${CACHE_PASSWORD}"
+      CACHE_URI: "redis://:${CACHE_PASSWORD}@cache:6379"
+      WEB_DATA_PATH: "/data"
+      OTEL_EXPORTER_OTLP_ENDPOINT: "http://compose-dashboard:18889"
+      OTEL_EXPORTER_OTLP_PROTOCOL: "grpc"
+      OTEL_SERVICE_NAME: "sorte-web-site"
+    ports:
+      - "9009:9009" 
+    volumes:
+      - type: "volume"
+        target: "/data"
+        source: "data"
+        read_only: false
+    depends_on:
+      cache:
+        condition: "service_started"
+    networks:
+      - "sorte"
 networks:
   sorte:
-    driver: bridge
-
+    driver: "bridge"
 volumes:
-  mssqlsystem:
-  rabbitmq:
-  # vol-emqx-data:
-  # vol-emqx-etc:
-  # vol-emqx-log:
-  sorte_vol:
-    driver: local
-  sorte_designer_studio_vol:
-    driver: local
-  
+  sorte-rabbitmq_vol:
+    driver: "local"
+  sortefederation.apphost-ddc79b5ce3-sorte-platform-ollama-ollama:
+    driver: "local"
+  sorte-platform-portal-data:
+    driver: "local"
+  sorte-platform-builder-data:
+    driver: "local"
+  sorte-platform-blob-data:
+    driver: "local"
+  designer_studio_template_db:
+    driver: "local"
+  data:
+    driver: "local"

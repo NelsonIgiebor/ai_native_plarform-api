@@ -1,212 +1,233 @@
-//using SorteFederation.Shared.Contracts; 
-//using System.Net;
-//using System.Net.Mail;
-//using System.Text.Json;
-//using Microsoft.Extensions.Options;
+using System.Text;
+using System.Text.Json;
+using Cronos;
+using SorteFederation.Builders.Contracts;
+using SorteFederation.Builders.Data;
+using SorteFederation.Builders.Data.Domain;
+using SorteFederation.Builders.Services;
 
-//namespace SorteFederation.Builders.Endpoints;
+namespace SorteFederation.Builders.Endpoints;
 
-//public sealed class ScheduledJobsEndpoints : IAppEndPoints
-//{
-//    public void MapEndpoint(IEndpointRouteBuilder endpoints) => MapScheduledJobsEndpoints(endpoints);
+public sealed class ScheduledJobsEndpoints : IAppEndPoints
+{
+    public void MapEndpoint(IEndpointRouteBuilder endpoints)
+    {
+        var group = endpoints.MapGroup("/applications/{applicationId:guid}/scheduled-jobs")
+            .RequireAuthorization().WithTags("Scheduled Jobs");
 
-//    public static IEndpointRouteBuilder MapScheduledJobsEndpoints(IEndpointRouteBuilder endpoints)
-//    {
-//        var group = endpoints.MapGroup("/applications/{applicationId:guid}/scheduled-jobs")
-//            .RequireAuthorization().WithTags("Scheduled Jobs");
+        group.MapGet("", async (Guid applicationId, Guid tenantId, BuilderDbContext db,
+            IHttpContextAccessor accessor, CancellationToken token) =>
+        {
+            var app = await FindEditableApplication(db, applicationId, tenantId, token);
+            if (app is null) return Results.NotFound();
+            if (!ApplicationEditingPolicy.CanEdit(accessor.HttpContext?.User ?? new(), app)) return Results.Forbid();
+            var jobs = await db.ScheduledJobs.AsNoTracking()
+                .Where(x => x.ApplicationId == applicationId && x.TenantId == tenantId)
+                .OrderByDescending(x => x.UpdatedAt)
+                .Select(x => new { x.Id, x.TenantId, x.ApplicationId, x.Key, x.Schedule, x.ScheduleType,
+                    x.RunAt, x.TimeZoneId, x.ActionType, x.ActionJson, x.Enabled, x.LastRunAt,
+                    x.NextRunAt, x.CreatedAt, x.UpdatedAt })
+                .ToListAsync(token);
+            return Results.Ok(jobs);
+        });
 
-//        group.MapGet("", async (Guid applicationId, Guid tenantId, BuilderDbContext db, CancellationToken token) =>
-//        {
-//            if (!await db.Applications.AnyAsync(x => x.Id == applicationId && x.TenantId == tenantId, token)) return Results.NotFound();
-//            var items = await db.ScheduledJobs.AsNoTracking()
-//                .Where(x => x.ApplicationId == applicationId && x.TenantId == tenantId)
-//                .OrderByDescending(x => x.UpdatedAt)
-//                .Select(x => new { x.Id, x.TenantId, x.ApplicationId, x.Key, x.Schedule, x.ScheduleType, x.RunAt, x.TimeZoneId, x.ActionType, x.ActionJson, x.Enabled, x.LastRunAt, x.NextRunAt, x.CreatedAt, x.UpdatedAt })
-//                .ToListAsync(token);
-//            return Results.Ok(items);
-//        });
+        group.MapGet("/templates", async (Guid applicationId, Guid tenantId, BuilderDbContext db,
+            IHttpContextAccessor accessor, CancellationToken token) =>
+        {
+            var app = await FindEditableApplication(db, applicationId, tenantId, token);
+            if (app is null) return Results.NotFound();
+            if (!ApplicationEditingPolicy.CanEdit(accessor.HttpContext?.User ?? new(), app)) return Results.Forbid();
+            var templates = await db.Templates.AsNoTracking()
+                .Where(x => x.IsBuiltIn && x.Category.StartsWith("Job Schedule:"))
+                .OrderBy(x => x.Category).ThenBy(x => x.Name)
+                .Select(x => new { x.Id, x.Key, x.Name, x.Description,
+                    Category = x.Category.Substring("Job Schedule: ".Length), x.ManifestJson })
+                .ToListAsync(token);
+            return Results.Ok(templates);
+        });
 
-//        group.MapGet("/{jobId:guid}/latest-report", async (Guid applicationId, Guid jobId, Guid tenantId,
-//            BuilderDbContext db, ScheduledReportArtifactStore artifacts, CancellationToken token) =>
-//        {
-//            var job = await db.ScheduledJobs.AsNoTracking().SingleOrDefaultAsync(
-//                x => x.Id == jobId && x.ApplicationId == applicationId && x.TenantId == tenantId && x.ActionType == "report.generate", token);
-//            if (job is null) return Results.NotFound();
-//            var path = artifacts.GetLatestPath(jobId);
-//            return path is null
-//                ? Results.NotFound("No report export has been generated for this schedule yet.")
-//                : Results.File(path, "text/csv; charset=utf-8", $"{job.Key}-latest.csv");
-//        });
+        group.MapGet("/{jobId:guid}/latest-report", async (Guid applicationId, Guid jobId, Guid tenantId,
+            BuilderDbContext db, IHttpContextAccessor accessor, ScheduledReportArtifactStore artifacts,
+            CancellationToken token) =>
+        {
+            var app = await FindEditableApplication(db, applicationId, tenantId, token);
+            if (app is null) return Results.NotFound();
+            if (!ApplicationEditingPolicy.CanEdit(accessor.HttpContext?.User ?? new(), app)) return Results.Forbid();
+            var job = await db.ScheduledJobs.AsNoTracking().SingleOrDefaultAsync(x => x.Id == jobId &&
+                x.ApplicationId == applicationId && x.TenantId == tenantId && x.ActionType == "report.generate", token);
+            if (job is null) return Results.NotFound();
+            var path = artifacts.GetLatestPath(jobId);
+            return path is null
+                ? Results.NotFound("No report export has been generated for this schedule yet.")
+                : Results.File(path, "text/csv; charset=utf-8", $"{job.Key}-latest.csv");
+        });
 
-//        group.MapGet("/templates", async (Guid applicationId, Guid tenantId, BuilderDbContext db, CancellationToken token) =>
-//        {
-//            if (!await db.Applications.AnyAsync(x => x.Id == applicationId && x.TenantId == tenantId, token)) return Results.NotFound();
-//            return Results.Ok(await db.Templates.AsNoTracking()
-//                .Where(x => x.IsBuiltIn && x.Category.StartsWith("Job Schedule:"))
-//                .OrderBy(x => x.Category).ThenBy(x => x.Name)
-//                .Select(x => new { x.Id, x.Key, x.Name, x.Description, Category = x.Category.Substring("Job Schedule: ".Length), x.ManifestJson })
-//                .ToListAsync(token));
-//        });
+        group.MapPost("", async (Guid applicationId, CreateScheduledJobRequest request, BuilderDbContext db,
+            IHttpContextAccessor accessor, TenantRuntimeContextFactory runtimeFactory,
+            ScheduledJobRegistrationService registration, CancellationToken token) =>
+        {
+            if (request.ApplicationId != applicationId) return Results.BadRequest("Application id mismatch.");
+            var app = await FindEditableApplication(db, applicationId, request.TenantId, token);
+            if (app is null) return Results.NotFound("Application not found.");
+            if (!ApplicationEditingPolicy.CanEdit(accessor.HttpContext?.User ?? new(), app)) return Results.Forbid();
+            if (string.IsNullOrWhiteSpace(request.Key) || request.Key.Trim().Length > 120)
+                return Results.BadRequest("Enter a job name up to 120 characters.");
+            var key = request.Key.Trim();
+            if (await db.ScheduledJobs.AnyAsync(x => x.TenantId == request.TenantId &&
+                x.ApplicationId == applicationId && x.Key == key, token))
+                return Results.Conflict("A scheduled job with this name already exists in the application.");
 
-//        group.MapPost("", async (Guid applicationId, CreateScheduledJobRequest request, BuilderDbContext db,
-//            ScheduledJobTimeZoneService timeZoneService, CancellationToken token) =>
-//        {
-//            if (request.ApplicationId != applicationId) return Results.BadRequest("Application id mismatch.");
-//            if (!await db.Applications.AnyAsync(x => x.Id == applicationId && x.TenantId == request.TenantId, token)) return Results.NotFound("Application not found.");
-//            if (string.IsNullOrWhiteSpace(request.Key) || request.Key.Length > 120) return Results.BadRequest("Enter a job name up to 120 characters.");
-//            if (await db.ScheduledJobs.AnyAsync(x => x.TenantId == request.TenantId && x.ApplicationId == applicationId && x.Key == request.Key.Trim(), token))
-//                return Results.Conflict("A scheduled job with this name already exists in the application.");
-//            var scheduleType = (request.ScheduleType ?? "recurring").Trim().ToLowerInvariant();
-//            if (scheduleType is not ("once" or "recurring")) return Results.BadRequest("Choose a one-time or recurring schedule.");
-//            if (scheduleType == "recurring" && (!IsSupportedCron(request.Schedule) || !ScheduledJobTimeZoneService.IsValidSchedule(request.Schedule))) return Results.BadRequest("Use a valid six-part cron schedule: second minute hour day month weekday.");
-//            if (!ScheduledJobTimeZoneService.IsValidTimeZone(request.TimeZoneId)) return Results.BadRequest("Choose a valid time zone.");
-//            DateTimeOffset? runAt = null;
-//            if (scheduleType == "once")
-//            {
-//                if (request.LocalRunAt is null) return Results.BadRequest("Choose the date and time for this one-time schedule.");
-//                try { runAt = ScheduledJobTimeZoneService.ConvertLocalTimeToUtc(request.LocalRunAt.Value, request.TimeZoneId); }
-//                catch (ArgumentException exception) { return Results.BadRequest(exception.Message); }
-//                if (runAt <= DateTimeOffset.UtcNow) return Results.BadRequest("Choose a future date and time.");
-//            }
-//            if (request.ActionType is not ("event.audit" or "notification.create" or "workflow.start" or "report.generate" or "email.send" or "http.request")) return Results.BadRequest("Choose a supported action type.");
-//            try
-//            {
-//                using var action = JsonDocument.Parse(request.ActionJson);
-//                if (action.RootElement.ValueKind != JsonValueKind.Object) return Results.BadRequest("Action details must be a JSON object.");
-//                if (!IsValidAction(request.ActionType, action.RootElement, out var actionError)) return Results.BadRequest(actionError);
-//            }
-//            catch (JsonException) { return Results.BadRequest("Action details must be valid JSON."); }
+            var scheduleType = (request.ScheduleType ?? "recurring").Trim().ToLowerInvariant();
+            if (scheduleType is not ("once" or "recurring"))
+                return Results.BadRequest("Choose a one-time or recurring schedule.");
+            if (!ScheduledJobTimeZones.TryGet(request.TimeZoneId, out _))
+                return Results.BadRequest("Choose a valid time zone.");
 
-//            var entity = new BuilderScheduledJob
-//            {
-//                TenantId = request.TenantId, ApplicationId = applicationId, Key = request.Key.Trim(),
-//                Schedule = scheduleType == "once" ? "once" : request.Schedule.Trim(), ScheduleType = scheduleType,
-//                RunAt = runAt, TimeZoneId = request.TimeZoneId, ActionType = request.ActionType, ActionJson = request.ActionJson,
-//                Enabled = true
-//            };
-//            db.ScheduledJobs.Add(entity);
-//            await db.SaveChangesAsync(token);
+            DateTimeOffset? runAt = null;
+            if (scheduleType == "once")
+            {
+                if (request.LocalRunAt is null) return Results.BadRequest("Choose the date and time for this one-time schedule.");
+                try { runAt = ConvertLocalTimeToUtc(request.LocalRunAt.Value, request.TimeZoneId); }
+                catch (ArgumentException exception) { return Results.BadRequest(exception.Message); }
+                if (runAt <= DateTimeOffset.UtcNow) return Results.BadRequest("Choose a future date and time.");
+            }
+            else
+            {
+                if (string.IsNullOrWhiteSpace(request.Schedule) || request.Schedule.Length > 200)
+                    return Results.BadRequest("Enter a recurring schedule using six cron fields.");
+                try { _ = ScheduledJobRegistrationService.ToHangfireCron(request.Schedule.Trim()); }
+                catch (ArgumentException exception) { return Results.BadRequest(exception.Message); }
+                catch (CronFormatException) { return Results.BadRequest("Use a valid six-field cron schedule with seconds set to 0."); }
+            }
 
-//            try
-//            {
-//                await timeZoneService.EnsureScheduledAsync(entity, token);
-//            }
-//            catch (Exception) when (!token.IsCancellationRequested)
-//            {
-//                db.ScheduledJobs.Remove(entity);
-//                await db.SaveChangesAsync(token);
-//                return Results.Problem("The job could not be registered with the scheduler. No job was saved.", statusCode: 503);
-//            }
-//            return Results.Created($"/api/v1/applications/{applicationId}/scheduled-jobs/{entity.Id}", entity);
-//        });
+            if (!ScheduledJobDefinitionValidator.IsSupportedAction(request.ActionType)) return Results.BadRequest("Choose a supported action type.");
+            if (string.IsNullOrWhiteSpace(request.ActionJson) || Encoding.UTF8.GetByteCount(request.ActionJson) > 100_000)
+                return Results.BadRequest("Action details are required and must be no larger than 100 KB.");
+            string actionJson;
+            try
+            {
+                using var action = JsonDocument.Parse(request.ActionJson);
+                if (action.RootElement.ValueKind != JsonValueKind.Object) return Results.BadRequest("Action details must be a JSON object.");
+                if (!ScheduledJobDefinitionValidator.IsValidAction(request.ActionType, action.RootElement, out var actionError)) return Results.BadRequest(actionError);
+                if (request.ActionType == "workflow.start")
+                {
+                    var workflowId = Guid.Parse(action.RootElement.GetProperty("workflowId").GetString()!);
+                    var recordId = Guid.Parse(action.RootElement.GetProperty("recordId").GetString()!);
+                    var workflow = await db.Workflows.AsNoTracking().SingleOrDefaultAsync(x => x.Id == workflowId &&
+                        x.TenantId == request.TenantId && x.ApplicationId == applicationId &&
+                        x.Status == DefinitionStatus.Published, token);
+                    if (workflow is null) return Results.BadRequest("Scheduled workflow starts require a published workflow in this application.");
+                    await using var runtime = await runtimeFactory.CreateAsync(request.TenantId, token);
+                    var record = await runtime.Records.AsNoTracking().SingleOrDefaultAsync(x => x.Id == recordId &&
+                        x.TenantId == request.TenantId, token);
+                    if (record is null || !await db.Objects.AnyAsync(x => x.Id == record.ObjectId &&
+                        x.TenantId == request.TenantId && x.ApplicationId == applicationId, token))
+                        return Results.BadRequest("The scheduled workflow record must belong to this application.");
+                }
+                actionJson = action.RootElement.GetRawText();
+            }
+            catch (JsonException) { return Results.BadRequest("Action details must be valid JSON."); }
 
-//        group.MapPatch("/{jobId:guid}/enabled", async (Guid applicationId, Guid jobId, SetScheduledJobEnabledRequest request,
-//            BuilderDbContext db, ScheduledJobTimeZoneService timeZoneService, CancellationToken token) =>
-//        {
-//            var job = await db.ScheduledJobs.SingleOrDefaultAsync(x => x.Id == jobId && x.ApplicationId == applicationId && x.TenantId == request.TenantId, token);
-//            if (job is null) return Results.NotFound();
-//            if (request.Enabled && string.Equals(job.ScheduleType, "once", StringComparison.OrdinalIgnoreCase) && job.RunAt <= DateTimeOffset.UtcNow)
-//                return Results.BadRequest("This one-time schedule has already passed. Create a new one-time schedule instead.");
-//            job.Enabled = request.Enabled;
-//            job.UpdatedAt = DateTimeOffset.UtcNow;
-//            job.Version++;
-//            await db.SaveChangesAsync(token);
-//            try { await timeZoneService.EnsureScheduledAsync(job, token); }
-//            catch (Exception) when (!token.IsCancellationRequested)
-//            {
-//                job.Enabled = !request.Enabled;
-//                job.Version++;
-//                await db.SaveChangesAsync(token);
-//                return Results.Problem("The scheduler could not be updated. The previous state was restored.", statusCode: 503);
-//            }
-//            return Results.Ok(new { job.Id, job.Enabled });
-//        });
+            var job = new BuilderScheduledJob
+            {
+                TenantId = request.TenantId,
+                ApplicationId = applicationId,
+                Key = key,
+                Schedule = scheduleType == "once" ? "once" : request.Schedule.Trim(),
+                ScheduleType = scheduleType,
+                RunAt = runAt,
+                TimeZoneId = request.TimeZoneId,
+                ActionType = request.ActionType,
+                ActionJson = actionJson,
+                Enabled = true
+            };
+            db.ScheduledJobs.Add(job);
+            await db.SaveChangesAsync(token);
+            try { await registration.RegisterAsync(db, job, token); }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+            catch (Exception)
+            {
+                try { await registration.RemoveAsync(db, job, token); }
+                catch (Exception) when (!token.IsCancellationRequested)
+                {
+                    // A stale scheduler entry is harmless: its executor reloads the
+                    // database row and skips the now-deleted/disabled job.
+                }
+                db.ScheduledJobs.Remove(job);
+                await db.SaveChangesAsync(token);
+                return Results.Problem("The job could not be registered with the durable scheduler.", statusCode: 503);
+            }
+            return Results.Created($"/api/v1/applications/{applicationId}/scheduled-jobs/{job.Id}",
+                new { job.Id, job.TenantId, job.ApplicationId, job.Key, job.Schedule, job.ScheduleType,
+                    job.RunAt, job.TimeZoneId, job.ActionType, job.ActionJson, job.Enabled, job.NextRunAt });
+        });
 
-//        group.MapDelete("/{jobId:guid}", async (Guid applicationId, Guid jobId, Guid tenantId,
-//            BuilderDbContext db, ICronTickerManager<CronTickerEntity> tickerManager,
-//            ITimeTickerManager<TimeTickerEntity> timeTickerManager, CancellationToken token) =>
-//        {
-//            var job = await db.ScheduledJobs.SingleOrDefaultAsync(x => x.Id == jobId &&
-//                x.ApplicationId == applicationId && x.TenantId == tenantId, token);
-//            if (job is null) return Results.NotFound();
-//            try
-//            {
-//                if (job.NextTickerId is { } nextTickerId && await db.TimeTickers.AnyAsync(x => x.Id == nextTickerId, token))
-//                    await timeTickerManager.DeleteAsync(nextTickerId, token);
-//                if (await db.CronTickers.AnyAsync(x => x.Id == job.Id, token))
-//                    await tickerManager.DeleteAsync(job.Id, token);
-//            }
-//            catch (Exception) when (!token.IsCancellationRequested)
-//            {
-//                return Results.Problem("The scheduler could not be updated. The job was not deleted.", statusCode: 503);
-//            }
-//            db.ScheduledJobs.Remove(job);
-//            await db.SaveChangesAsync(token);
-//            return Results.NoContent();
-//        });
+        group.MapPatch("/{jobId:guid}/enabled", async (Guid applicationId, Guid jobId,
+            SetScheduledJobEnabledRequest request, BuilderDbContext db, IHttpContextAccessor accessor,
+            ScheduledJobRegistrationService registration, ILogger<ScheduledJobsEndpoints> logger,
+            CancellationToken token) =>
+        {
+            var app = await FindEditableApplication(db, applicationId, request.TenantId, token);
+            if (app is null) return Results.NotFound();
+            if (!ApplicationEditingPolicy.CanEdit(accessor.HttpContext?.User ?? new(), app)) return Results.Forbid();
+            var job = await db.ScheduledJobs.SingleOrDefaultAsync(x => x.Id == jobId &&
+                x.ApplicationId == applicationId && x.TenantId == request.TenantId, token);
+            if (job is null) return Results.NotFound();
+            if (request.Enabled && string.Equals(job.ScheduleType, "once", StringComparison.OrdinalIgnoreCase) &&
+                job.RunAt <= DateTimeOffset.UtcNow)
+                return Results.BadRequest("This one-time schedule has passed. Create a new one-time schedule instead.");
+            job.Enabled = request.Enabled;
+            try
+            {
+                if (request.Enabled) await registration.RegisterAsync(db, job, token);
+                else await registration.RemoveAsync(db, job, token);
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+            catch (Exception exception)
+            {
+                // Keep provider/connection details in server logs; never return them to callers.
+                logger.LogError(exception, "Could not update scheduled job {JobId} registration.", job.Id);
+                if (request.Enabled)
+                {
+                    job.Enabled = false;
+                    await db.SaveChangesAsync(token);
+                }
+                return Results.Problem("The scheduler could not be updated. Please retry shortly.", statusCode: 503);
+            }
+            return Results.Ok(new { job.Id, job.Enabled, job.NextRunAt });
+        });
 
-//        return endpoints;
-//    }
+        group.MapDelete("/{jobId:guid}", async (Guid applicationId, Guid jobId, Guid tenantId,
+            BuilderDbContext db, IHttpContextAccessor accessor, ScheduledJobRegistrationService registration,
+            CancellationToken token) =>
+        {
+            var app = await FindEditableApplication(db, applicationId, tenantId, token);
+            if (app is null) return Results.NotFound();
+            if (!ApplicationEditingPolicy.CanEdit(accessor.HttpContext?.User ?? new(), app)) return Results.Forbid();
+            var job = await db.ScheduledJobs.SingleOrDefaultAsync(x => x.Id == jobId &&
+                x.ApplicationId == applicationId && x.TenantId == tenantId, token);
+            if (job is null) return Results.NotFound();
+            await registration.RemoveAsync(db, job, token);
+            db.ScheduledJobs.Remove(job);
+            await db.SaveChangesAsync(token);
+            return Results.NoContent();
+        });
+    }
 
-//    private static bool IsSupportedCron(string expression)
-//    {
-//        var parts = expression.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-//        return parts.Length == 6 && parts.All(x => x.Length <= 32 && x.All(c => char.IsAsciiLetterOrDigit(c) || c is '*' or '/' or ',' or '-' or '#'));
-//    }
+    private static Task<BuilderApplication?> FindEditableApplication(BuilderDbContext db, Guid applicationId,
+        Guid tenantId, CancellationToken token) => db.Applications.AsNoTracking()
+        .SingleOrDefaultAsync(x => x.Id == applicationId && x.TenantId == tenantId, token);
 
-//    private static bool IsValidAction(string actionType, JsonElement action, out string error)
-//    {
-//        string? Read(string key) => action.TryGetProperty(key, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
-//        bool ValidReportEmail()
-//        {
-//            if (!action.TryGetProperty("email", out var email)) return true;
-//            if (email.ValueKind != JsonValueKind.Object || !email.TryGetProperty("to", out var to) ||
-//                to.ValueKind != JsonValueKind.String || !MailAddress.TryCreate(to.GetString(), out _)) return false;
-//            foreach (var optional in new[] { "subject", "body" })
-//                if (email.TryGetProperty(optional, out var field) &&
-//                    (field.ValueKind != JsonValueKind.String || field.GetString()!.Length > (optional == "subject" ? 200 : 10_000))) return false;
-//            return true;
-//        }
-//        var valid = actionType switch
-//        {
-//            "notification.create" => !string.IsNullOrWhiteSpace(Read("recipientId")) && !string.IsNullOrWhiteSpace(Read("title")) && !string.IsNullOrWhiteSpace(Read("message")),
-//            "workflow.start" => Guid.TryParse(Read("workflowId"), out _) && Guid.TryParse(Read("recordId"), out _),
-//            "report.generate" => (Read("reportKey") is null || Read("reportKey")!.Length <= 120) && ValidReportEmail(),
-//            "email.send" => MailAddress.TryCreate(Read("to"), out _) && !string.IsNullOrWhiteSpace(Read("subject")) && !string.IsNullOrWhiteSpace(Read("body")),
-//            "http.request" => Uri.TryCreate(Read("url"), UriKind.Absolute, out var apiUri) && apiUri.Scheme == Uri.UriSchemeHttps &&
-//                string.IsNullOrEmpty(apiUri.UserInfo) && !IPAddress.TryParse(apiUri.Host, out _) &&
-//                Read("method") is { } method && new[] { "GET", "POST", "PUT", "PATCH", "DELETE" }.Contains(method, StringComparer.OrdinalIgnoreCase),
-//            _ => true
-//        };
-//        error = actionType switch
-//        {
-//            "notification.create" => "Notification actions need recipientId, title, and message.",
-//            "workflow.start" => "Workflow actions need valid workflowId and recordId values.",
-//            "report.generate" => "Report key must be 120 characters or fewer. Optional email delivery requires a valid recipient and a subject/body within the allowed length.",
-//            "email.send" => "Email actions need a valid to address, subject, and body.",
-//            "http.request" => "API actions need an HTTPS URL with a DNS hostname and a supported HTTP method.",
-//            _ => "Action details are invalid."
-//        };
-//        return valid;
-//    }
+    private static DateTimeOffset ConvertLocalTimeToUtc(DateTime localDateTime, string timeZoneId)
+    {
+        if (!ScheduledJobTimeZones.TryGet(timeZoneId, out var zone))
+            throw new ArgumentException("Choose a valid time zone.", nameof(timeZoneId));
+        var local = DateTime.SpecifyKind(localDateTime, DateTimeKind.Unspecified);
+        if (zone.IsInvalidTime(local))
+            throw new ArgumentException("That local time does not exist because the clocks move forward. Choose another time.", nameof(localDateTime));
+        var offsets = zone.IsAmbiguousTime(local) ? zone.GetAmbiguousTimeOffsets(local) : [zone.GetUtcOffset(local)];
+        return offsets.Select(offset => new DateTimeOffset(local, offset).ToUniversalTime()).Min();
+    }
+}
 
-//    internal static CronTickerEntity CreateTicker(BuilderScheduledJob job, ScheduledJobRetryOptions? retryOptions = null)
-//    {
-//        var message = new BuilderScheduledJobMessage(job.Id, job.TenantId, job.ApplicationId,
-//            job.Key, job.Schedule, job.ActionType, job.ActionJson, job.Enabled);
-//        var retryPolicy = (retryOptions ?? new ScheduledJobRetryOptions()).GetValidatedPolicy();
-//        return new CronTickerEntity
-//        {
-//            Id = job.Id,
-//            Function = "ExecuteBuilderScheduledJob",
-//            Description = $"{job.Key} · {job.ApplicationId}",
-//            Expression = job.Schedule,
-//            Request = TickerHelper.CreateTickerRequest(message),
-//            IsEnabled = job.Enabled,
-//            Retries = retryPolicy.Retries,
-//            RetryIntervals = retryPolicy.Intervals
-//        };
-//    }
-//}
-
-//public sealed record SetScheduledJobEnabledRequest(Guid TenantId, bool Enabled);
+public sealed record SetScheduledJobEnabledRequest(Guid TenantId, bool Enabled);

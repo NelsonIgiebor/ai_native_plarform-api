@@ -18,6 +18,21 @@ public sealed class BuilderAuthorizationService(BuilderDbContext db)
         return new { Read = granted.Contains("read"), Create = granted.Contains("create"), Update = granted.Contains("update"), Delete = granted.Contains("delete") };
     }
 
+    public async Task<bool> HasMenuPermission(Guid tenantId, Guid applicationId, string permissionKey,
+        ClaimsPrincipal user, CancellationToken token)
+    {
+        if (IsTenantAdministrator(user, tenantId)) return true;
+        if (IsBuilderApplicationUser(user) &&
+            (!Guid.TryParse(user.FindFirstValue("tenant_id"), out var tokenTenantId) || tokenTenantId != tenantId ||
+             !Guid.TryParse(user.FindFirstValue("builder_application_id"), out var tokenApplicationId) || tokenApplicationId != applicationId))
+            return false;
+        var permissionIds = await db.Permissions.AsNoTracking()
+            .Where(permission => permission.TenantId == tenantId && permission.ApplicationId == applicationId &&
+                permission.Key == permissionKey && permission.RecordState == RecordState.Active)
+            .Select(permission => permission.Id).ToArrayAsync(token);
+        return await HasGrant(tenantId, permissionIds, user, token);
+    }
+
     public async Task EnsureRecordAccess(Guid tenantId, Guid objectId, Guid recordId, string action, ClaimsPrincipal user, CancellationToken token)
     {
         if (IsTenantAdministrator(user, tenantId)) return;
@@ -99,8 +114,9 @@ public sealed class BuilderAuthorizationService(BuilderDbContext db)
             .Select(x => (Guid?)x.ApplicationId).SingleOrDefaultAsync(token)
             ?? throw new KeyNotFoundException("Object was not found for this tenant.");
         if (IsBuilderApplicationUser(user) &&
-            (!Guid.TryParse(user.FindFirstValue("builder_application_id"), out var tokenApplicationId) || tokenApplicationId != applicationId))
-            throw new UnauthorizedAccessException("This application-user token is not valid for the requested application.");
+            (!Guid.TryParse(user.FindFirstValue("tenant_id"), out var tokenTenantId) || tokenTenantId != tenantId ||
+             !Guid.TryParse(user.FindFirstValue("builder_application_id"), out var tokenApplicationId) || tokenApplicationId != applicationId))
+            throw new UnauthorizedAccessException("This application-user token is not valid for the requested tenant or application.");
         return applicationId;
     }
 
@@ -131,7 +147,7 @@ public sealed class BuilderAuthorizationService(BuilderDbContext db)
     private static string? UserId(ClaimsPrincipal user) => user.FindFirstValue(ClaimTypes.NameIdentifier) ?? user.FindFirstValue("sub") ?? user.FindFirstValue("user_id");
     private static bool IsBuilderApplicationUser(ClaimsPrincipal user) => user.HasClaim("builder_user", "true");
     private static bool IsTenantAdministrator(ClaimsPrincipal user, Guid tenantId) =>
-        user.IsInRole(BuilderRoleNames.SystemAdmin) ||
+        BuilderRoleNames.IsSystemAdmin(user) ||
         user.IsInRole(BuilderRoleNames.TenantAdmin) &&
         Guid.TryParse(user.FindFirstValue("tenant_id") ?? user.FindFirstValue("company_id") ?? user.FindFirstValue("companyId"), out var claimTenant) && claimTenant == tenantId;
     private static UnauthorizedAccessException Denied(string action) => new($"The current user is not authorized to {action} this resource.");

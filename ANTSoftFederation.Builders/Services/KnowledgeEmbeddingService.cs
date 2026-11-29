@@ -61,7 +61,7 @@ public sealed class KnowledgeEmbeddingService(
         var keyReference = configuration["AI:Embeddings:ApiKeyReference"];
         if (!string.IsNullOrWhiteSpace(keyReference))
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", secrets.Resolve(keyReference));
-        using var response = await clients.CreateClient("builders-connectors").SendAsync(request, token);
+        using var response = await clients.CreateClient("builders-public-outbound").SendAsync(request, token);
         response.EnsureSuccessStatusCode();
         using var json = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(token), cancellationToken: token);
         var numbers = json.RootElement.GetProperty("data")[0].GetProperty("embedding")

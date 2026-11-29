@@ -1,0 +1,29 @@
+﻿[
+  {
+    "id": "1698CDE4-E042-4379-AF0F-457A75D085A8",
+    "name": "1 ile 5 yıll arasi",
+    "startYear": 1,
+    "endYear": 5,
+    "unit": 14,
+    "unitInMinutes": 20160, 
+    "createdById": "FFC0E632-6440-4FED-B71F-E6C7491B168A"
+  },
+  {
+    "id": "C0E3EABD-4B3A-4EF8-84A8-13C906DCF40F",
+    "name": "6 ile 14 yıll arasi",
+    "startYear": 6,
+    "endYear": 15,
+    "unit": 20,
+    "unitInMinutes": 28800, 
+    "createdById": "FFC0E632-6440-4FED-B71F-E6C7491B168A"
+  },
+  {
+    "id": "9837EE83-D5BC-4EA0-ACD7-002597C33A98",
+    "name": "15 ustu",
+    "startYear": 15,
+    "endYear": 99,
+    "unit": 26,
+    "unitInMinutes": 37440, 
+    "createdById": "FFC0E632-6440-4FED-B71F-E6C7491B168A"
+  } 
+]

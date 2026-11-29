@@ -40,19 +40,29 @@ public sealed record GrantPermissionRequest(Guid TenantId, Guid PermissionId, st
 public sealed record CreateWorkflowRequest(Guid TenantId, Guid ApplicationId, string Key, string Name, string DefinitionJson);
 public sealed record UpdateWorkflowRequest(Guid TenantId, string Name, string DefinitionJson);
 public sealed record CreateConnectorRequest(Guid TenantId, Guid ApplicationId, string Key, string Name, string Type, string ConfigurationJson);
-public sealed record PublishApplicationRequest(Guid TenantId, Guid ApplicationId);
+public sealed record UpdateConnectorRequest(Guid TenantId, string Key, string Name, string ConfigurationJson, bool Enabled);
+public sealed record ConnectorCredentialSummary(Guid Id, string Scheme, bool Active, DateTimeOffset CreatedAt);
+public sealed record ConnectorSummary(Guid Id, Guid TenantId, Guid ApplicationId, string Key, string Name, string Type,
+    string ConfigurationJson, bool Enabled, IReadOnlyList<ConnectorCredentialSummary> Credentials);
+public sealed record PublishApplicationRequest(Guid TenantId, Guid ApplicationId, string Subdomain = "");
 public sealed record CreateRecordRelationshipRequest(Guid TenantId, Guid RelationshipId, Guid SourceRecordId, Guid TargetRecordId);
 public sealed record StartWorkflowRequest(Guid TenantId, Guid WorkflowId, Guid RecordId);
 public sealed record SubmitPurchaseApprovalRequest(Guid TenantId, Guid WorkflowId, Guid RecordId);
 public sealed record PurchaseApprovalDecisionRequest(Guid TenantId, string Decision, string? Comment = null);
-public sealed record CompleteWorkflowTaskRequest(Guid TenantId, Guid TaskId, string? Outcome = null);
+public sealed record CompleteWorkflowTaskRequest(Guid TenantId, Guid TaskId, string? Outcome = null, string? Comment = null);
+public sealed record WorkflowInboxTaskResponse(Guid Id, Guid TenantId, Guid WorkflowInstanceId, Guid WorkflowId,
+    Guid ApplicationId, string ApplicationName, string WorkflowName, Guid RecordId, string Name,
+    string? AssignedTo, bool Completed, bool Activated, DateTimeOffset? DueAt, DateTimeOffset CreatedAt,
+    bool IsApprovalTask, bool SupportsReturn, bool IsPurchaseApproval);
 public sealed record AssignWorkflowTaskRequest(Guid TenantId, string AssignedTo);
 public sealed record ExecuteConnectorRequest(Guid TenantId, Guid ConnectorId, string? PayloadJson);
 public sealed record CreateWorkflowTransitionRequest(Guid TenantId, Guid WorkflowId, string FromState, string ToState, string Action, string? ConditionJson);
 public sealed record TransitionWorkflowRequest(Guid TenantId, Guid InstanceId, string Action);
 public sealed record CreateReportRequest(Guid TenantId, Guid ApplicationId, Guid ObjectId, string Key, string Name, string DefinitionJson);
 public sealed record CreateDashboardRequest(Guid TenantId, Guid ApplicationId, string Key, string Name, string LayoutJson);
+public sealed record UpdateDashboardRequest(Guid TenantId, string Key, string Name, string LayoutJson);
 public sealed record CreateDashboardWidgetRequest(Guid TenantId, Guid DashboardId, string Key, string Type, string ConfigurationJson, int SortOrder);
+public sealed record UpdateDashboardWidgetOrderRequest(Guid TenantId, int SortOrder);
 public sealed record CreateCredentialRequest(Guid TenantId, Guid ConnectorId, string SecretReference, string Scheme);
 public sealed record CreateAuditEventRequest(Guid TenantId, string EventType, string ResourceType, Guid? ResourceId, string? DataJson);
 public sealed record ApproveApplicationVersionRequest(Guid TenantId, Guid VersionId, bool Approve, string? Reason);
@@ -80,9 +90,13 @@ public sealed record VectorKnowledgeSearchRequest(Guid TenantId, float[] Embeddi
 public sealed record SolutionDocumentSearchRequest(Guid TenantId, string Query, int Limit = 5);
 public sealed record SolutionDocumentSearchResult(Guid DocumentId, string Title, string? Source, int ChunkOrdinal, string Content, double Score);
 public sealed record AiPromptRequest(Guid TenantId, string Prompt, string? KnowledgeQuery = null);
-public sealed record EvaluateRulesRequest(Guid TenantId, string RulesJson, string DataJson);
-public sealed record EvaluateRulesResponse(bool Matched, IReadOnlyList<string> Errors, IReadOnlyList<string>? Actions = null);
+public sealed record EvaluateRulesRequest(Guid TenantId, string RulesJson, string DataJson, string? PreviousDataJson = null);
+public sealed record EvaluateRulesResponse(bool Matched, IReadOnlyList<string> Errors,
+    IReadOnlyList<string>? Actions = null, IReadOnlyList<string>? ValidationErrors = null);
 public sealed record CreateRuleRequest(Guid TenantId, Guid ApplicationId, string Key, string Name, string DefinitionJson, bool Enabled = true);
 public sealed record UpdateRuleRequest(Guid TenantId, string Key, string Name, string DefinitionJson, bool Enabled = true, int ExpectedVersion = 0);
+public sealed record RuleVersionSummary(Guid Id, Guid RuleId, int Revision, string Key, string Name, string DefinitionJson,
+    bool Enabled, string ChangeType, DateTimeOffset CreatedAt, string? CreatedByUserId);
+public sealed record RestoreRuleVersionRequest(Guid TenantId, int ExpectedVersion);
 public sealed record ExecuteRuleRequest(Guid TenantId, Guid RuleId, string DataJson);
 public sealed record CreateNotificationRequest(Guid TenantId, string RecipientId, string Title, string Message, string? Type = null, string? ActionUrl = null);

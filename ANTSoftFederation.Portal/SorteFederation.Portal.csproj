@@ -79,7 +79,6 @@
 	<ItemGroup>
 	  <ProjectReference Include="..\ANTSoftFederation.EncryptEFCoreColumn\SorteFederation.EncryptEFCoreColumn.csproj" />
 	  <ProjectReference Include="..\ANTSoftFederation.GlobalEnums\SorteFederation.GlobalEnums.csproj" />
-	  <ProjectReference Include="..\ANTSoftFederation.KeyVault\SorteFederation.KeyVault.csproj" />
 	  <ProjectReference Include="..\ANTSoftFederation.Logger\SorteFederation.Logger.csproj" />
 	  <ProjectReference Include="..\ANTSoftFederation.Mediator\SortetFederation.Mediator.csproj" />
 	  <ProjectReference Include="..\ANTSoftFederation.Models\SorteFederation.Models.csproj" />
@@ -88,8 +87,15 @@
 	</ItemGroup>
 
 	<ItemGroup>
+	  <Folder Include="Content\companies-logo\" />
 	  <Folder Include="logs\" />
 	  <Folder Include="Migrations\" />
+	</ItemGroup>
+
+	<ItemGroup>
+	  <None Update="Content\companies-logo\placeholder.txt">
+	    <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+	  </None>
 	</ItemGroup>
 
 

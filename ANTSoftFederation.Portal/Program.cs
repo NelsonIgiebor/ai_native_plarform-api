@@ -16,11 +16,9 @@ builder.Services.AddHttpClient("portal", client =>
 
 builder.Services.AddSingleton<ApiPerformanceMetrics>();
 
-// todo: Tps keyVault
-// builder.Host.UseTpsKeyVault("Antsoft", "vault");
-
 // Stdio owns the process lifetime and is intended for a console MCP host.
 // Aspire runs this project as an HTTP API without an interactive stdin stream.
+
 if (builder.Configuration.GetValue<bool>("Mcp:EnableStdioTransport"))
     builder.Services.AddMcpServer().WithStdioServerTransport().WithToolsFromAssembly();
 
@@ -103,7 +101,7 @@ await using (var scope = app.Services.CreateAsyncScope())
     await MasterSeed.SeedAsync(
         masterDb,
         scope.ServiceProvider.GetRequiredService<ISecurityService>(),
-        scope.ServiceProvider.GetRequiredService<SorteFederation.Shared.Realtime.IRealtimeEventBus>(),
+        scope.ServiceProvider.GetRequiredService<IRealtimeEventBus>(),
         scope.ServiceProvider.GetRequiredService<ILogger<Program>>(),
         CancellationToken.None);
 }

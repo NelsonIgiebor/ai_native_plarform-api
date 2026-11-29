@@ -15,17 +15,18 @@ public sealed class TenantAccessEndpointFilter : IEndpointFilter
             string.Equals(workspaceRole, "BuilderEditor", StringComparison.OrdinalIgnoreCase);
         var isWorkspaceAdmin = string.Equals(workspaceRole, "BuilderAdmin", StringComparison.OrdinalIgnoreCase);
         if (user.HasClaim("builder_workspace_user", "true") &&
-            context.HttpContext.Request.Method is "POST" or "PUT" or "PATCH" or "DELETE" && !RequiresDesignerRole(context.HttpContext))
+            context.HttpContext.Request.Method is "POST" or "PUT" or "PATCH" or "DELETE" &&
+            !RequiresDesignerRole(context.HttpContext) && !IsConnectorExecution(context.HttpContext))
             return ValueTask.FromResult<object?>(Results.Forbid());
         if (RequiresDesignerRole(context.HttpContext) &&
-            !user.IsInRole(BuilderRoleNames.SystemAdmin) &&
-            !user.IsInRole(BuilderRoleNames.TenantAdmin) &&
+            !BuilderRoleNames.IsSystemAdmin(user) &&
+            !BuilderRoleNames.IsTenantAdmin(user) &&
             !user.IsInRole(BuilderRoleNames.Developer) && !isWorkspaceEditor)
             return ValueTask.FromResult<object?>(Results.Forbid());
 
         if (RequiresGovernanceRole(context.HttpContext) &&
-            !user.IsInRole(BuilderRoleNames.SystemAdmin) &&
-            !user.IsInRole(BuilderRoleNames.TenantAdmin) &&
+            !BuilderRoleNames.IsSystemAdmin(user) &&
+            !BuilderRoleNames.IsTenantAdmin(user) &&
             !(HttpMethods.IsGet(context.HttpContext.Request.Method) && (isWorkspaceEditor || workspaceRole == "BuilderViewer")) &&
             !(isWorkspaceAdmin && context.HttpContext.Request.Method is "POST" or "PUT" or "PATCH"))
             return ValueTask.FromResult<object?>(Results.Forbid());
@@ -33,10 +34,10 @@ public sealed class TenantAccessEndpointFilter : IEndpointFilter
         // Deletion review endpoints resolve the request's tenant from the stored request
         // and enforce it in the endpoint itself; there is no client-supplied tenant id.
         if (context.HttpContext.Request.Path.StartsWithSegments("/api/v1/application-deletion-requests") &&
-            user.IsInRole(BuilderRoleNames.TenantAdmin))
+            BuilderRoleNames.IsTenantAdmin(user))
             return next(context);
 
-        if (user.IsInRole(BuilderRoleNames.SystemAdmin)) return next(context);
+        if (BuilderRoleNames.IsSystemAdmin(user)) return next(context);
 
         // Templates are global read-only choices for tenant application designers.
         // Creation and mutation are restricted to SystemAdmin on their endpoints.
@@ -45,7 +46,8 @@ public sealed class TenantAccessEndpointFilter : IEndpointFilter
             return next(context);
 
         var tenantId = FindTenantId(context);
-        var claim = user.FindFirstValue("tenant_id") ?? user.FindFirstValue("company_id") ?? user.FindFirstValue("companyId");
+        var claim = user.FindFirstValue("tenant_id") ?? user.FindFirstValue("tenantId") ??
+            user.FindFirstValue("company_id") ?? user.FindFirstValue("companyId");
         if (tenantId is null || !Guid.TryParse(claim, out var claimedTenant) || claimedTenant != tenantId)
             return ValueTask.FromResult<object?>(Results.Forbid());
 
@@ -63,7 +65,8 @@ public sealed class TenantAccessEndpointFilter : IEndpointFilter
          http.Request.Path.StartsWithSegments("/api/v1/forms") ||
          http.Request.Path.StartsWithSegments("/api/v1/relationships") ||
          http.Request.Path.StartsWithSegments("/api/v1/workflows") ||
-         http.Request.Path.StartsWithSegments("/api/v1/connectors") ||
+         (http.Request.Path.StartsWithSegments("/api/v1/connectors") &&
+          !(http.Request.Path.Value?.EndsWith("/execute", StringComparison.OrdinalIgnoreCase) ?? false)) ||
          http.Request.Path.StartsWithSegments("/api/v1/rules") ||
          http.Request.Path.StartsWithSegments("/api/v1/reports") ||
          http.Request.Path.StartsWithSegments("/api/v1/dashboards") ||
@@ -73,6 +76,11 @@ public sealed class TenantAccessEndpointFilter : IEndpointFilter
          http.Request.Path.StartsWithSegments("/api/v1/feature-flags") ||
          http.Request.Path.StartsWithSegments("/api/v1/scheduled-jobs") ||
          http.Request.Path.StartsWithSegments("/api/v1/platform-events"));
+
+    private static bool IsConnectorExecution(HttpContext http) =>
+        HttpMethods.IsPost(http.Request.Method) &&
+        http.Request.Path.Value?.EndsWith("/execute", StringComparison.OrdinalIgnoreCase) == true &&
+        http.Request.Path.StartsWithSegments("/api/v1/connectors");
 
     private static bool RequiresGovernanceRole(HttpContext http) =>
         http.Request.Path.StartsWithSegments("/api/v1/application-versions") ||

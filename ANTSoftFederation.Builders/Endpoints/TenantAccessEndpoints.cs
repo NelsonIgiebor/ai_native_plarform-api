@@ -332,7 +332,7 @@ public static class TenantAccessEndpoints
         });
     }
 
-    private static bool IsTenantAdmin(ClaimsPrincipal user) => user.IsInRole(BuilderRoleNames.SystemAdmin) || user.IsInRole(BuilderRoleNames.TenantAdmin);
+    private static bool IsTenantAdmin(ClaimsPrincipal user) => BuilderRoleNames.IsSystemAdmin(user) || user.IsInRole(BuilderRoleNames.TenantAdmin);
     private static bool TryTenant(ClaimsPrincipal user, out Guid tenantId) => Guid.TryParse(user.FindFirstValue("tenant_id") ?? user.FindFirstValue("company_id") ?? user.FindFirstValue("companyId"), out tenantId) && tenantId != Guid.Empty;
     private static string NormalizeKey(string? value) => (value ?? "").Trim().ToLowerInvariant().Replace(' ', '-');
     private static string? CleanDescription(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim()[..Math.Min(value.Trim().Length, 1000)];

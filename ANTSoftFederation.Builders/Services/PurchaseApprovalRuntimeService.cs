@@ -3,7 +3,6 @@ using System.Text.Json;
 using SorteFederation.Builders.Contracts;
 using SorteFederation.Builders.Data.Domain;
 using SorteFederation.Builders.Data.Enums;
-using SorteFederation.Shared.Models;
 using Microsoft.EntityFrameworkCore;
 
 namespace SorteFederation.Builders.Services;
@@ -14,8 +13,7 @@ public sealed class PurchaseApprovalRuntimeService(
     TenantRuntimeContextFactory factory,
     BuilderAuthorizationService authorization,
     IHttpContextAccessor accessor,
-    AuditService audit,
-    IMailKitService mailer)
+    AuditService audit)
 {
     public async Task<bool> IsApprovalWorkflow(Guid tenantId, Guid workflowId, CancellationToken token) =>
         await metadata.Workflows.AsNoTracking().AnyAsync(x => x.Id == workflowId && x.TenantId == tenantId &&
@@ -54,6 +52,7 @@ public sealed class PurchaseApprovalRuntimeService(
 
         using var data = JsonDocument.Parse(record.DataJson);
         var status = PurchaseApprovalRecordRules.FindField(data.RootElement, definition.StatusField);
+        var requesterUserId = PurchaseApprovalRecordRules.FindField(data.RootElement, definition.RequesterField);
         if (!string.Equals(status, definition.SubmittedStatus, StringComparison.OrdinalIgnoreCase) &&
             !string.Equals(status, definition.RejectedStatus, StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("Only a draft or rejected request can be submitted.");
@@ -95,11 +94,12 @@ public sealed class PurchaseApprovalRuntimeService(
             record.DataJson = PurchaseApprovalRecordRules.SetStatus(record.DataJson, definition.StatusField, "Cancelled");
             record.Version++;
             record.UpdatedAt = DateTimeOffset.UtcNow;
+            await QueueRequesterEmail(runtime, instance.Id, application.Id, request.TenantId, definition.Routing,
+                requesterEmployee, $"__purchase-request-cancelled-email-{instance.Version}", "Purchase request cancelled",
+                "Your purchase request was cancelled because no eligible approver was available.", token);
             await runtime.SaveChangesAsync(token);
             await WriteAudit(request.TenantId, "purchase.approval.cancelled-no-approver", instance.Id,
                 new { WorkflowId = workflow.Id, RecordId = record.Id, reason = "No eligible approver in the organization hierarchy." }, user, token);
-            await NotifyRequester(application.Id, request.TenantId, definition.Routing, requesterEmployee,
-                "Purchase request cancelled", "Your purchase request was cancelled because no eligible approver was available.", token);
             return instance;
         }
 
@@ -129,12 +129,19 @@ public sealed class PurchaseApprovalRuntimeService(
         record.DataJson = PurchaseApprovalRecordRules.SetStatus(record.DataJson, definition.StatusField, definition.PendingStatus);
         record.Version++;
         record.UpdatedAt = DateTimeOffset.UtcNow;
+        if (definition.Routing is not null)
+            await QueueRequesterEmail(runtime, instance.Id, application.Id, request.TenantId, definition.Routing,
+                requesterEmployee, $"__purchase-request-submitted-email-{instance.Version}", "Purchase request submitted",
+                $"Your request is awaiting approval from {routing!.EmployeeName}.", token);
+        else
+        {
+            var firstTask = instance.Tasks.FirstOrDefault(task => task.Activated && !task.Completed);
+            QueueRequesterApprovalStatusEmail(runtime, instance, requesterUserId, "waiting",
+                firstTask?.Name, instance.Tasks.Count(task => task.Activated && !task.Completed));
+        }
         await runtime.SaveChangesAsync(token);
         await WriteAudit(request.TenantId, "purchase.approval.submitted", instance.Id,
             new { WorkflowId = workflow.Id, WorkflowVersion = workflow.Version, RecordId = record.Id, application.PublishedVersion }, user, token);
-        if (definition.Routing is not null)
-            await NotifyRequester(application.Id, request.TenantId, definition.Routing, requesterEmployee,
-                "Purchase request submitted", $"Your request is awaiting approval from {routing!.EmployeeName}.", token);
         return instance;
     }
 
@@ -184,13 +191,25 @@ public sealed class PurchaseApprovalRuntimeService(
 
         task.Completed = true;
         task.CompletedAt = DateTimeOffset.UtcNow;
+        task.DecisionOutcome = decision == "approve" ? "approved" : "rejected";
+        task.DecisionComment = comment;
+        task.DecidedByUserId = actorId;
         task.Version++;
         task.UpdatedAt = DateTimeOffset.UtcNow;
         task.LastError = JsonSerializer.Serialize(new { decision, comment, decidedBy = actorId, workflowVersion = workflow.Version });
         var allTasks = await runtime.WorkflowTasks.Where(x => x.TenantId == tenantId && x.WorkflowInstanceId == task.WorkflowInstanceId).ToListAsync(token);
         if (decision == "reject")
         {
-            foreach (var pending in allTasks.Where(x => !x.Completed)) { pending.Completed = true; pending.Version++; pending.CompletedAt = DateTimeOffset.UtcNow; pending.LastError = "Closed because the request was rejected."; }
+            foreach (var pending in allTasks.Where(x => !x.Completed))
+            {
+                pending.Completed = true;
+                pending.Version++;
+                pending.CompletedAt = DateTimeOffset.UtcNow;
+                pending.DecisionOutcome = "cancelled";
+                pending.DecisionComment = null;
+                pending.DecidedByUserId = null;
+                pending.LastError = "Closed because the request was rejected.";
+            }
             task.WorkflowInstance.Status = WorkflowInstanceStatus.Completed;
             task.WorkflowInstance.CurrentState = definition.RejectedStatus;
             record.DataJson = PurchaseApprovalRecordRules.SetStatus(record.DataJson, definition.StatusField, definition.RejectedStatus);
@@ -214,18 +233,38 @@ public sealed class PurchaseApprovalRuntimeService(
         task.WorkflowInstance.UpdatedAt = DateTimeOffset.UtcNow;
         record.Version++;
         record.UpdatedAt = DateTimeOffset.UtcNow;
+        // Notify the requester after every decision, including an intermediate approval
+        // that advances the request to another active approval stage.
+        if (definition.Routing is not null)
+        {
+            using var requestData = JsonDocument.Parse(record.DataJson);
+            var isFinalApproval = decision == "approve" && allTasks.All(x => x.Completed);
+            var activeStages = allTasks.Count(x => x.Activated && !x.Completed);
+            var stageName = new string(task.Name.Where(character => !char.IsControl(character)).Take(120).ToArray()).Trim();
+            var message = decision == "reject"
+                ? $"Your purchase request was rejected at the '{stageName}' approval stage.{(string.IsNullOrWhiteSpace(comment) ? string.Empty : $" Comment: {comment}")}"
+                : isFinalApproval
+                    ? $"Your purchase request has been approved. Final approval stage: '{stageName}'."
+                    : $"The '{stageName}' approval stage approved your purchase request. It is now waiting at the next approval stage ({activeStages} active stage(s) remain).";
+            var subject = decision == "reject"
+                ? "Purchase request rejected"
+                : isFinalApproval ? "Purchase request approved" : "Purchase approval stage approved";
+            await QueueRequesterEmail(runtime, task.WorkflowInstanceId, workflow.ApplicationId, tenantId, definition.Routing,
+                PurchaseApprovalRecordRules.FindField(requestData.RootElement, definition.Routing.RequesterEmployeeField),
+                $"__purchase-request-outcome-email-{task.WorkflowInstance.Version}",
+                subject,
+                message, token);
+        }
+        else
+        {
+            var pendingApprovers = allTasks.Count(x => x.Activated && !x.Completed);
+            QueueRequesterApprovalDecisionEmail(runtime, task, requester, decision == "approve" ? "approved" : "rejected",
+                pendingApprovers);
+        }
         await runtime.SaveChangesAsync(token);
         var auditDecision = decision == "approve" ? "approved" : "rejected";
         await WriteAudit(tenantId, $"purchase.approval.{auditDecision}", task.WorkflowInstanceId,
             new { TaskId = task.Id, task.Name, RecordId = record.Id, comment, actorId, WorkflowId = workflow.Id, WorkflowVersion = workflow.Version, status = task.WorkflowInstance.CurrentState }, user, token);
-        if (definition.Routing is not null)
-        {
-            using var requestData = JsonDocument.Parse(record.DataJson);
-            await NotifyRequester(workflow.ApplicationId, tenantId, definition.Routing,
-                PurchaseApprovalRecordRules.FindField(requestData.RootElement, definition.Routing.RequesterEmployeeField),
-                decision == "approve" ? "Purchase request approved" : "Purchase request rejected",
-                decision == "approve" ? "Your purchase request has been approved." : $"Your purchase request was rejected. {comment}", token);
-        }
         return true;
     }
 
@@ -284,21 +323,86 @@ public sealed class PurchaseApprovalRuntimeService(
         return null;
     }
 
-    private async Task NotifyRequester(Guid applicationId, Guid tenantId, PurchaseApprovalRouting routing, string? employeeId,
-        string subject, string message, CancellationToken token)
+    private async Task QueueRequesterEmail(TenantRuntimeDbContext runtime, Guid workflowInstanceId,
+        Guid applicationId, Guid tenantId, PurchaseApprovalRouting routing, string? employeeId,
+        string nodeId, string subject, string message, CancellationToken token)
     {
-        if (!Guid.TryParse(employeeId, out var id)) return;
-        var employeeObjectId = await metadata.Objects.AsNoTracking().Where(x => x.TenantId == tenantId && x.ApplicationId == applicationId && x.Key == routing.EmployeeObjectKey)
-            .Select(x => (Guid?)x.Id).SingleOrDefaultAsync(token);
+        if (!Guid.TryParse(employeeId, out var requesterEmployeeId)) return;
+        if (await runtime.WorkflowActions.AnyAsync(action => action.TenantId == tenantId &&
+                action.WorkflowInstanceId == workflowInstanceId && action.NodeId == nodeId, token)) return;
+
+        var employeeObjectId = await metadata.Objects.AsNoTracking().Where(item => item.TenantId == tenantId &&
+                item.ApplicationId == applicationId && item.Key == routing.EmployeeObjectKey)
+            .Select(item => (Guid?)item.Id).SingleOrDefaultAsync(token);
         if (employeeObjectId is null) return;
-        await using var runtime = await factory.CreateAsync(tenantId, token);
-        var json = await runtime.Records.AsNoTracking().Where(x => x.TenantId == tenantId && x.ObjectId == employeeObjectId && x.Id == id)
-            .Select(x => x.DataJson).SingleOrDefaultAsync(token);
-        if (json is null) return;
-        using var document = JsonDocument.Parse(json);
-        var email = PurchaseApprovalRecordRules.FindField(document.RootElement, "work-email");
+        var employeeJson = await runtime.Records.AsNoTracking().Where(item => item.TenantId == tenantId &&
+                item.ObjectId == employeeObjectId && item.Id == requesterEmployeeId)
+            .Select(item => item.DataJson).SingleOrDefaultAsync(token);
+        if (employeeJson is null) return;
+        using var employee = JsonDocument.Parse(employeeJson);
+        var email = PurchaseApprovalRecordRules.FindField(employee.RootElement, "work-email");
         if (string.IsNullOrWhiteSpace(email)) return;
-        await mailer.SendAsync(new MailData(email, subject, $"<p>{System.Net.WebUtility.HtmlEncode(message)}</p>"), token);
+
+        runtime.WorkflowActions.Add(new BuilderWorkflowAction
+        {
+            TenantId = tenantId,
+            WorkflowInstanceId = workflowInstanceId,
+            NodeId = nodeId,
+            NodeType = "email-outcome",
+            PayloadJson = JsonSerializer.Serialize(new
+            {
+                recipientEmail = email,
+                subject,
+                body = $"<p>{System.Net.WebUtility.HtmlEncode(message)}</p>"
+            })
+        });
+    }
+
+    private static void QueueRequesterApprovalDecisionEmail(TenantRuntimeDbContext runtime,
+        BuilderWorkflowTask task, string? requesterId, string outcome, int pendingApprovers)
+    {
+        if (!Guid.TryParse(requesterId, out var requesterUserId)) return;
+
+        runtime.WorkflowActions.Add(new BuilderWorkflowAction
+        {
+            TenantId = task.TenantId,
+            WorkflowInstanceId = task.WorkflowInstanceId,
+            NodeId = $"__purchase-request-approval-decision-email:{task.Id:D}",
+            NodeType = "email-notification",
+            PayloadJson = JsonSerializer.Serialize(new
+            {
+                notificationKind = "approval-decision",
+                requesterId = requesterUserId.ToString("D"),
+                workflowId = task.WorkflowInstance.WorkflowId.ToString("D"),
+                outcome,
+                approvalStage = task.Name,
+                pendingApprovers,
+                comment = task.DecisionComment
+            })
+        });
+    }
+
+    private static void QueueRequesterApprovalStatusEmail(TenantRuntimeDbContext runtime,
+        BuilderWorkflowInstance instance, string? requesterId, string status, string? approvalStage, int pendingApprovers)
+    {
+        if (!Guid.TryParse(requesterId, out var requesterUserId)) return;
+
+        runtime.WorkflowActions.Add(new BuilderWorkflowAction
+        {
+            TenantId = instance.TenantId,
+            WorkflowInstanceId = instance.Id,
+            NodeId = $"__purchase-request-status-email:{instance.Version}",
+            NodeType = "email-notification",
+            PayloadJson = JsonSerializer.Serialize(new
+            {
+                notificationKind = "approval-status",
+                requesterId = requesterUserId.ToString("D"),
+                workflowId = instance.WorkflowId.ToString("D"),
+                outcome = status,
+                approvalStage,
+                pendingApprovers
+            })
+        });
     }
 
     private async Task<string?> GetEmployeePortalUserId(Guid applicationId, Guid tenantId, PurchaseApprovalRouting routing,
@@ -364,12 +468,13 @@ public sealed class PurchaseApprovalRuntimeService(
     {
         if (IsPrivileged(user) || string.IsNullOrWhiteSpace(assignedTo)) return;
         var actorId = PurchaseApprovalRecordRules.ActorId(user);
-        var roles = user.FindAll(ClaimTypes.Role).Concat(user.FindAll("role")).Select(x => x.Value);
+        var roles = user.FindAll("builder_app_role").Concat(user.FindAll(ClaimTypes.Role))
+            .Concat(user.FindAll("role")).Select(x => x.Value);
         if (!string.Equals(assignedTo, actorId, StringComparison.OrdinalIgnoreCase) && !roles.Contains(assignedTo, StringComparer.OrdinalIgnoreCase))
             throw new UnauthorizedAccessException("This approval task is assigned to another user or role.");
     }
 
-    private static bool IsPrivileged(ClaimsPrincipal user) => user.IsInRole(BuilderRoleNames.SystemAdmin) || user.IsInRole(BuilderRoleNames.TenantAdmin);
+    private static bool IsPrivileged(ClaimsPrincipal user) => BuilderRoleNames.IsSystemAdmin(user) || user.IsInRole(BuilderRoleNames.TenantAdmin);
     private ClaimsPrincipal CurrentUser() => accessor.HttpContext?.User ?? new ClaimsPrincipal();
     private async Task WriteAudit(Guid tenantId, string type, Guid resourceId, object details, ClaimsPrincipal user, CancellationToken token)
     {

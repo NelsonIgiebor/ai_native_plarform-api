@@ -1,6 +1,7 @@
 
 global using SorteFederation.Logger;
 using SorteFederation.BlobApi;
+using System.Net.Sockets;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -80,7 +81,42 @@ app.MapLogLevelHandler();
 await using (var scope = app.Services.CreateAsyncScope())
 {
     var blobDb = scope.ServiceProvider.GetRequiredService<BlobDbContext>();
-    await blobDb.Database.MigrateAsync();
+    var databaseConnection = blobDb.Database.GetDbConnection();
+    app.Logger.LogInformation("Applying Blob API migrations to PostgreSQL database {Database} on {DataSource}.",
+        databaseConnection.Database, databaseConnection.DataSource);
+    // Initial migrations may perform schema creation and index builds. Give PostgreSQL
+    // enough time to answer those commands before treating a slow startup as a failure.
+    blobDb.Database.SetCommandTimeout(TimeSpan.FromMinutes(3));
+    const int maxAttempts = 8;
+    for (var attempt = 1; ; attempt++)
+    {
+        try
+        {
+            await blobDb.Database.MigrateAsync();
+            break;
+        }
+        catch (Exception exception) when (attempt < maxAttempts && IsTransientDatabaseStartupError(exception))
+        {
+            var delay = TimeSpan.FromSeconds(Math.Min(30, Math.Pow(2, attempt)));
+            app.Logger.LogWarning(exception,
+                "Blob database migration attempt {Attempt}/{MaxAttempts} failed transiently. Retrying in {DelaySeconds} seconds.",
+                attempt, maxAttempts, delay.TotalSeconds);
+            await Task.Delay(delay, app.Lifetime.ApplicationStopping);
+        }
+    }
 }
 
 app.Run();
+
+static bool IsTransientDatabaseStartupError(Exception exception)
+{
+    for (Exception? current = exception; current is not null; current = current.InnerException)
+        if (current is TimeoutException or IOException or SocketException)
+            return true;
+
+    if (exception is Npgsql.PostgresException postgresException)
+        return postgresException.SqlState.StartsWith("08", StringComparison.Ordinal) ||
+               postgresException.SqlState == "57P03";
+
+    return exception is Npgsql.NpgsqlException;
+}

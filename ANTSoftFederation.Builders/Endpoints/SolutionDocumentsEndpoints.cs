@@ -46,8 +46,9 @@ public sealed class SolutionDocumentsEndpoints : IAppEndPoints
             Guid applicationId, Guid tenantId, IFormFile file, SolutionDocumentService service,
             CancellationToken token) => Results.Ok(await service.UploadAsync(tenantId, applicationId, file, token)))
             .DisableAntiforgery()
-            .RequireAuthorization(policy => policy.RequireRole(BuilderRoleNames.SystemAdmin,
-                BuilderRoleNames.TenantAdmin, BuilderRoleNames.Developer))
+            .RequireAuthorization(policy => policy.RequireAssertion(context =>
+                BuilderRoleNames.IsSystemAdmin(context.User) || context.User.IsInRole(BuilderRoleNames.TenantAdmin) ||
+                context.User.IsInRole(BuilderRoleNames.Developer)))
             .WithName("UploadBuilderSolutionDocument").WithTags("Solutions");
 
         endpoints.MapPost("/applications/{applicationId:guid}/solutions/search", async (
@@ -65,8 +66,9 @@ public sealed class SolutionDocumentsEndpoints : IAppEndPoints
         endpoints.MapPost("/knowledge/documents/{id:guid}/index", async (
             Guid id, Guid tenantId, KnowledgeEmbeddingService service, CancellationToken token) =>
             Results.Ok(new { ChunksIndexed = await service.IndexAsync(tenantId, id, token) }))
-            .RequireAuthorization(policy => policy.RequireRole(BuilderRoleNames.SystemAdmin,
-                BuilderRoleNames.TenantAdmin, BuilderRoleNames.Developer))
+            .RequireAuthorization(policy => policy.RequireAssertion(context =>
+                BuilderRoleNames.IsSystemAdmin(context.User) || context.User.IsInRole(BuilderRoleNames.TenantAdmin) ||
+                context.User.IsInRole(BuilderRoleNames.Developer)))
             .WithName("IndexBuilderKnowledgeDocument").WithTags("Solutions");
     }
 }

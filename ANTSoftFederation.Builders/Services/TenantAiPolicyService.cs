@@ -19,6 +19,8 @@ public sealed class TenantAiPolicyService(BuilderDbContext db, IConfiguration co
 {
     public async Task<ResolvedAiPolicy> ResolveAsync(Guid tenantId, string feature, CancellationToken token, string? userId = null)
     {
+        var designerFeature = IsDesignerFeature(feature);
+        var localModel = configuration["AI:Local:Model"] ?? "qwen3:8b";
         if (!string.IsNullOrWhiteSpace(userId))
         {
             var userModel = await db.AiUserModels.IgnoreQueryFilters().AsNoTracking().SingleOrDefaultAsync(x =>
@@ -35,11 +37,19 @@ public sealed class TenantAiPolicyService(BuilderDbContext db, IConfiguration co
         var stored = await db.AiTenantPolicies.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId, token);
         if (stored is not null)
         {
+            // Local Ollama is the built-in generation option for every tenant.
+            // Persisted tenant policies configure optional hosted providers; they
+            // must not remove access to the platform's local generation features.
+            if (designerFeature && stored.Mode.Equals("Disabled", StringComparison.OrdinalIgnoreCase))
+                return new ResolvedAiPolicy(tenantId, "Local", "ollama", null, localModel, null, null,
+                    "bearer", stored.MonthlyTokenLimit, stored.MonthlyRequestLimit,
+                    Math.Clamp(stored.MaxOutputTokens, 1, 32_000));
             var platformManaged = stored.Mode.Equals("PlatformManaged", StringComparison.OrdinalIgnoreCase);
+            var local = stored.Mode.Equals("Local", StringComparison.OrdinalIgnoreCase);
             return new ResolvedAiPolicy(tenantId, stored.Mode,
-                string.IsNullOrWhiteSpace(stored.Provider) && platformManaged ? configuration["AI:Provider"] ?? "openai-compatible" : stored.Provider,
+                local ? "ollama" : string.IsNullOrWhiteSpace(stored.Provider) && platformManaged ? configuration["AI:Provider"] ?? "openai-compatible" : stored.Provider,
                 stored.Endpoint ?? (platformManaged ? configuration["AI:Endpoint"] : null),
-                stored.Model ?? (platformManaged ? configuration["AI:Model"] : stored.Mode.Equals("Local", StringComparison.OrdinalIgnoreCase) ? configuration["AI:Local:Model"] ?? "qwen3:8b" : null),
+                stored.Model ?? (platformManaged ? configuration["AI:Model"] : local ? localModel : null),
                 stored.ApiKeyReference ?? (platformManaged ? configuration["AI:ApiKeyReference"] : null),
                 stored.PersonalApiKey,
                 platformManaged ? configuration["AI:AuthScheme"] ?? stored.AuthScheme : stored.AuthScheme,
@@ -47,17 +57,29 @@ public sealed class TenantAiPolicyService(BuilderDbContext db, IConfiguration co
         }
 
         var globalProvider = configuration["AI:Provider"] ?? "disabled";
-        var localDesignerDefault = feature.Equals("page-designer", StringComparison.OrdinalIgnoreCase) ||
-                                  feature.Equals("application-scaffold", StringComparison.OrdinalIgnoreCase);
         var mode = globalProvider.Equals("disabled", StringComparison.OrdinalIgnoreCase)
-            ? localDesignerDefault ? "Local" : "Disabled"
+            ? designerFeature ? "Local" : "Disabled"
             : globalProvider.Equals("local", StringComparison.OrdinalIgnoreCase) || globalProvider.Equals("ollama", StringComparison.OrdinalIgnoreCase)
                 ? "Local" : "PlatformManaged";
-        return new ResolvedAiPolicy(tenantId, mode, mode.Equals("Local", StringComparison.OrdinalIgnoreCase) && globalProvider.Equals("disabled", StringComparison.OrdinalIgnoreCase) ? "ollama" : globalProvider,
-            configuration["AI:Endpoint"], configuration["AI:Model"] ?? configuration["AI:Local:Model"] ?? "qwen3:8b", configuration["AI:ApiKeyReference"],
+        var resolvedProvider = mode.Equals("Local", StringComparison.OrdinalIgnoreCase) ? "ollama" : globalProvider;
+        var resolvedModel = mode.Equals("Local", StringComparison.OrdinalIgnoreCase)
+            ? configuration["AI:Local:Model"] ?? "qwen3:8b"
+            : configuration["AI:Model"];
+        return new ResolvedAiPolicy(tenantId, mode, resolvedProvider,
+            configuration["AI:Endpoint"], resolvedModel, configuration["AI:ApiKeyReference"],
             null,
             configuration["AI:AuthScheme"] ?? "bearer", 100_000, 1_000, 4_096);
     }
+
+    private static bool IsDesignerFeature(string feature) =>
+        feature.Equals("page-designer", StringComparison.OrdinalIgnoreCase) ||
+        feature.Equals("application-scaffold", StringComparison.OrdinalIgnoreCase) ||
+        feature.Equals("workflow-generation", StringComparison.OrdinalIgnoreCase) ||
+        feature.Equals("workflow-edit-proposal", StringComparison.OrdinalIgnoreCase) ||
+        feature.Equals("workflow-test-scenarios", StringComparison.OrdinalIgnoreCase) ||
+        feature.Equals("workflow-explanation", StringComparison.OrdinalIgnoreCase) ||
+        feature.Equals("rule-generation", StringComparison.OrdinalIgnoreCase) ||
+        feature.Equals("dashboard-generation", StringComparison.OrdinalIgnoreCase);
 
     public async Task<ResolvedAiPolicy> GetAsync(Guid tenantId, CancellationToken token) =>
         await ResolveAsync(tenantId, "platform", token);

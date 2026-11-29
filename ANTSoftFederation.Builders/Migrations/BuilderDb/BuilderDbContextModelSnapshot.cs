@@ -18,10 +18,88 @@ namespace SorteFederation.Builders.Migrations.BuilderDb
 #pragma warning disable 612, 618
             modelBuilder
                 .HasDefaultSchema("builders")
-                .HasAnnotation("ProductVersion", "10.0.14")
+                .HasAnnotation("ProductVersion", "10.0.15")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
+
+            modelBuilder.Entity("SorteFederation.Builders.Data.Domain.BuilderAiApplicationProposal", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("AcceptedResourceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("ApplicationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CreatedByUserId")
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Model")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)");
+
+                    b.Property<string>("OwnerUserId")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("PromptSha256")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("ProposalJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<string>("Provider")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.Property<string>("Purpose")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<byte>("RecordState")
+                        .HasColumnType("smallint");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UpdatedByUserId")
+                        .HasColumnType("text");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "OwnerUserId", "Status", "ExpiresAt");
+
+                    b.ToTable("AiApplicationProposals", "builders");
+                });
 
             modelBuilder.Entity("SorteFederation.Builders.Data.Domain.BuilderAiTenantPolicy", b =>
                 {
@@ -60,15 +138,15 @@ namespace SorteFederation.Builders.Migrations.BuilderDb
                         .HasMaxLength(160)
                         .HasColumnType("character varying(160)");
 
-                    b.Property<string>("PersonalApiKey")
-                        .HasMaxLength(4096)
-                        .HasColumnType("character varying(4096)");
-
                     b.Property<int>("MonthlyRequestLimit")
                         .HasColumnType("integer");
 
                     b.Property<long>("MonthlyTokenLimit")
                         .HasColumnType("bigint");
+
+                    b.Property<string>("PersonalApiKey")
+                        .HasMaxLength(4096)
+                        .HasColumnType("character varying(4096)");
 
                     b.Property<string>("Provider")
                         .IsRequired()
@@ -96,27 +174,6 @@ namespace SorteFederation.Builders.Migrations.BuilderDb
                         .IsUnique();
 
                     b.ToTable("AiTenantPolicies", "builders");
-                });
-
-            modelBuilder.Entity("SorteFederation.Builders.Data.Entities.BuilderAiUserModel", b =>
-                {
-                    b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uuid");
-                    b.Property<string>("ApiKey").IsRequired().HasMaxLength(4096).HasColumnType("character varying(4096)");
-                    b.Property<string>("AuthScheme").IsRequired().HasMaxLength(32).HasColumnType("character varying(32)");
-                    b.Property<DateTimeOffset>("CreatedAt").HasColumnType("timestamp with time zone");
-                    b.Property<string>("CreatedByUserId").HasColumnType("text");
-                    b.Property<string>("Endpoint").IsRequired().HasMaxLength(500).HasColumnType("character varying(500)");
-                    b.Property<string>("Model").IsRequired().HasMaxLength(160).HasColumnType("character varying(160)");
-                    b.Property<string>("Provider").IsRequired().HasMaxLength(80).HasColumnType("character varying(80)");
-                    b.Property<byte>("RecordState").HasColumnType("smallint");
-                    b.Property<Guid>("TenantId").HasColumnType("uuid");
-                    b.Property<DateTimeOffset>("UpdatedAt").HasColumnType("timestamp with time zone");
-                    b.Property<string>("UpdatedByUserId").HasColumnType("text");
-                    b.Property<int>("Version").HasColumnType("integer");
-                    b.Property<string>("UserId").IsRequired().HasMaxLength(200).HasColumnType("character varying(200)");
-                    b.HasKey("Id");
-                    b.HasIndex("TenantId", "UserId").IsUnique();
-                    b.ToTable("AiUserModels", "builders");
                 });
 
             modelBuilder.Entity("SorteFederation.Builders.Data.Domain.BuilderAiUsage", b =>
@@ -1507,6 +1564,61 @@ namespace SorteFederation.Builders.Migrations.BuilderDb
                     b.ToTable("Notifications", "builders");
                 });
 
+            modelBuilder.Entity("SorteFederation.Builders.Data.Domain.BuilderNotificationPreference", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CreatedByUserId")
+                        .HasColumnType("text");
+
+                    b.Property<bool>("InAppEnabled")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("RecipientId")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<byte>("RecordState")
+                        .HasColumnType("smallint");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UpdatedByUserId")
+                        .HasColumnType("text");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("WorkflowReminderEnabled")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("WorkflowTaskEmailEnabled")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true);
+
+                    b.Property<bool>("WorkflowTaskEnabled")
+                        .HasColumnType("boolean");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "RecipientId")
+                        .IsUnique();
+
+                    b.ToTable("NotificationPreferences", "builders");
+                });
+
             modelBuilder.Entity("SorteFederation.Builders.Data.Domain.BuilderObject", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1672,6 +1784,9 @@ namespace SorteFederation.Builders.Migrations.BuilderDb
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<Guid?>("ApplicationId")
+                        .HasColumnType("uuid");
+
                     b.Property<int>("Attempts")
                         .HasColumnType("integer");
 
@@ -1693,6 +1808,9 @@ namespace SorteFederation.Builders.Migrations.BuilderDb
 
                     b.Property<byte>("RecordState")
                         .HasColumnType("smallint");
+
+                    b.Property<Guid?>("RuleId")
+                        .HasColumnType("uuid");
 
                     b.Property<int>("Status")
                         .HasColumnType("integer");
@@ -1716,6 +1834,8 @@ namespace SorteFederation.Builders.Migrations.BuilderDb
                     b.HasKey("Id");
 
                     b.HasIndex("TenantId", "Status", "CreatedAt");
+
+                    b.HasIndex("TenantId", "ApplicationId", "RuleId", "Status", "CreatedAt");
 
                     b.ToTable("PlatformEvents", "builders");
                 });
@@ -1952,6 +2072,7 @@ namespace SorteFederation.Builders.Migrations.BuilderDb
                         .HasColumnType("text");
 
                     b.Property<int>("Version")
+                        .IsConcurrencyToken()
                         .HasColumnType("integer");
 
                     b.HasKey("Id");
@@ -2016,6 +2137,10 @@ namespace SorteFederation.Builders.Migrations.BuilderDb
                         .ValueGeneratedOnAdd()
                         .HasColumnType("text")
                         .HasDefaultValue("recurring");
+
+                    b.Property<string>("SchedulerJobId")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
 
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid");
@@ -2275,25 +2400,6 @@ namespace SorteFederation.Builders.Migrations.BuilderDb
                     b.ToTable("UserGroupMemberships", "builders");
                 });
 
-            modelBuilder.Entity("SorteFederation.Builders.Data.Entities.BuilderWorkflowApprovalPolicy", b =>
-                {
-                    b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uuid");
-                    b.Property<Guid>("ApplicationId").HasColumnType("uuid");
-                    b.Property<DateTimeOffset>("CreatedAt").HasColumnType("timestamp with time zone");
-                    b.Property<string>("CreatedByUserId").HasColumnType("text");
-                    b.Property<string>("Key").IsRequired().HasMaxLength(120).HasColumnType("character varying(120)");
-                    b.Property<string>("Name").IsRequired().HasMaxLength(160).HasColumnType("character varying(160)");
-                    b.Property<byte>("RecordState").HasColumnType("smallint");
-                    b.Property<string>("StepsJson").IsRequired().HasColumnType("jsonb");
-                    b.Property<Guid>("TenantId").HasColumnType("uuid");
-                    b.Property<DateTimeOffset>("UpdatedAt").HasColumnType("timestamp with time zone");
-                    b.Property<string>("UpdatedByUserId").HasColumnType("text");
-                    b.Property<int>("Version").HasColumnType("integer");
-                    b.HasKey("Id");
-                    b.HasIndex("TenantId", "ApplicationId", "Key").IsUnique();
-                    b.ToTable("WorkflowApprovalPolicies", "builders");
-                });
-
             modelBuilder.Entity("SorteFederation.Builders.Data.Domain.BuilderWorkflow", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2349,6 +2455,70 @@ namespace SorteFederation.Builders.Migrations.BuilderDb
                     b.ToTable("Workflows", "builders");
                 });
 
+            modelBuilder.Entity("SorteFederation.Builders.Data.Domain.BuilderWorkflowDelegation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ApplicationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CreatedByUserId")
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("DelegateUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("DelegatorRole")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<Guid?>("DelegatorUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("EndsAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<byte>("RecordState")
+                        .HasColumnType("smallint");
+
+                    b.Property<DateTimeOffset>("StartsAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UpdatedByUserId")
+                        .HasColumnType("text");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "ApplicationId", "DelegateUserId", "StartsAt", "EndsAt");
+
+                    b.HasIndex("TenantId", "ApplicationId", "DelegatorRole", "StartsAt", "EndsAt");
+
+                    b.HasIndex("TenantId", "ApplicationId", "DelegatorUserId", "StartsAt", "EndsAt");
+
+                    b.ToTable("WorkflowDelegations", "builders");
+                });
+
             modelBuilder.Entity("SorteFederation.Builders.Data.Domain.BuilderWorkflowInstance", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2387,6 +2557,12 @@ namespace SorteFederation.Builders.Migrations.BuilderDb
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("TriggerDataJson")
+                        .HasColumnType("text");
+
+                    b.Property<Guid?>("TriggerEventId")
+                        .HasColumnType("uuid");
+
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -2395,6 +2571,9 @@ namespace SorteFederation.Builders.Migrations.BuilderDb
 
                     b.Property<int>("Version")
                         .HasColumnType("integer");
+
+                    b.Property<string>("WorkflowDefinitionJson")
+                        .HasColumnType("text");
 
                     b.Property<Guid>("WorkflowId")
                         .HasColumnType("uuid");
@@ -2813,6 +2992,139 @@ namespace SorteFederation.Builders.Migrations.BuilderDb
                     b.ToTable("TenantTableMapping", "builders");
                 });
 
+            modelBuilder.Entity("SorteFederation.Builders.Data.Entities.BuilderAiUserModel", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ApiKey")
+                        .IsRequired()
+                        .HasMaxLength(4096)
+                        .HasColumnType("character varying(4096)");
+
+                    b.Property<string>("AuthScheme")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CreatedByUserId")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Endpoint")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("Model")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)");
+
+                    b.Property<string>("Provider")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.Property<byte>("RecordState")
+                        .HasColumnType("smallint");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UpdatedByUserId")
+                        .HasColumnType("text");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "UserId")
+                        .IsUnique();
+
+                    b.ToTable("AiUserModels", "builders");
+                });
+
+            modelBuilder.Entity("SorteFederation.Builders.Data.Entities.BuilderRuleVersion", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ApplicationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ChangeType")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CreatedByUserId")
+                        .HasColumnType("text");
+
+                    b.Property<string>("DefinitionJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Key")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<byte>("RecordState")
+                        .HasColumnType("smallint");
+
+                    b.Property<int>("Revision")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("RuleId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UpdatedByUserId")
+                        .HasColumnType("text");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "RuleId", "Revision")
+                        .IsUnique();
+
+                    b.HasIndex("TenantId", "ApplicationId", "RuleId", "CreatedAt");
+
+                    b.ToTable("RuleVersions", "builders");
+                });
+
             modelBuilder.Entity("SorteFederation.Builders.Data.Entities.BuilderUserFavouriteLink", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2870,6 +3182,745 @@ namespace SorteFederation.Builders.Migrations.BuilderDb
                         .IsUnique();
 
                     b.ToTable("UserFavouriteLinks", "builders");
+                });
+
+            modelBuilder.Entity("SorteFederation.Builders.Data.Entities.BuilderWorkflowApprovalPolicy", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ApplicationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CreatedByUserId")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Key")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)");
+
+                    b.Property<byte>("RecordState")
+                        .HasColumnType("smallint");
+
+                    b.Property<string>("StepsJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UpdatedByUserId")
+                        .HasColumnType("text");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "ApplicationId", "Key")
+                        .IsUnique();
+
+                    b.ToTable("WorkflowApprovalPolicies", "builders");
+                });
+
+            modelBuilder.Entity("SorteFederation.Builders.Data.Entities.Hr.Department", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CreatedByUserId")
+                        .HasColumnType("text");
+
+                    b.PrimitiveCollection<string[]>("EmailAddress")
+                        .HasColumnType("text[]");
+
+                    b.Property<bool?>("ExcludeFromTracking")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid?>("ManagerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ManagerName")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid?>("ParentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<byte>("RecordState")
+                        .HasColumnType("smallint");
+
+                    b.Property<bool?>("SendDailyDurationEmail")
+                        .HasColumnType("boolean");
+
+                    b.Property<int?>("ShiftMethodology")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UpdatedByUserId")
+                        .HasColumnType("text");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ParentId");
+
+                    b.ToTable("Departments", "builders");
+                });
+
+            modelBuilder.Entity("SorteFederation.Builders.Data.Entities.Hr.DepartmentShift", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CreatedByUserId")
+                        .HasColumnType("text");
+
+                    b.Property<Guid?>("DepartmentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("Friday")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("Monday")
+                        .HasColumnType("boolean");
+
+                    b.Property<byte>("RecordState")
+                        .HasColumnType("smallint");
+
+                    b.Property<bool>("Saturday")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid?>("ScheduleId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int?>("StaffCollarType")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("Sunday")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("Thursday")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("Tuesday")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UpdatedByUserId")
+                        .HasColumnType("text");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("Wednesday")
+                        .HasColumnType("boolean");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DepartmentId");
+
+                    b.HasIndex("ScheduleId");
+
+                    b.HasIndex("TenantId");
+
+                    b.ToTable("DepartmentShifts", "builders");
+                });
+
+            modelBuilder.Entity("SorteFederation.Builders.Data.Entities.Hr.JobTitle", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<bool?>("ApplyPenalty")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool?>("ApplyScore")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CreatedByUserId")
+                        .HasColumnType("text");
+
+                    b.Property<Guid?>("DepartmentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool?>("ExcludeFromDailyMail")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool?>("ExcludeFromTracking")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("JobSpecifications")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<byte>("RecordState")
+                        .HasColumnType("smallint");
+
+                    b.Property<string>("ShortName")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UpdatedByUserId")
+                        .HasColumnType("text");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DepartmentId");
+
+                    b.HasIndex("TenantId");
+
+                    b.ToTable("JobTitles", "builders");
+                });
+
+            modelBuilder.Entity("SorteFederation.Builders.Data.Entities.Hr.Personnel", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.PrimitiveCollection<string[]>("AdvanceApprovalList")
+                        .HasColumnType("text[]");
+
+                    b.Property<bool?>("AllowMobileAccess")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool?>("AlwaysAllowAccess")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTimeOffset?>("BlackListedDate")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CreatedByUserId")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("DateOfBirth")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("DepartmentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("EmailAddress")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("HiredDate")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("HomeAddress")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("JobTerminationNote")
+                        .HasColumnType("text");
+
+                    b.Property<Guid?>("JobTitleId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("ManagerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("MobilePassword")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("PersonnelCode")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("PhotoUrl")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("PlaceOfBirth")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<byte>("RecordState")
+                        .HasColumnType("smallint");
+
+                    b.Property<int?>("StaffCollarType")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("TelephoneNo")
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UpdatedByUserId")
+                        .HasColumnType("text");
+
+                    b.PrimitiveCollection<string[]>("VacationApprovalList")
+                        .HasColumnType("text[]");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DepartmentId");
+
+                    b.HasIndex("JobTitleId");
+
+                    b.HasIndex("ManagerId");
+
+                    b.HasIndex("TenantId");
+
+                    b.ToTable("Personnels", "builders");
+                });
+
+            modelBuilder.Entity("SorteFederation.Builders.Data.Entities.Hr.Schedule", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<bool?>("AllDay")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("AllowParticipantsNote")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Color")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CreatedByUserId")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("End")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<TimeSpan>("EndTime")
+                        .HasColumnType("interval");
+
+                    b.Property<bool?>("ForParticipantsGenerateQrCode")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Icon")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<bool>("IsOnline")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsSecret")
+                        .HasColumnType("boolean");
+
+                    b.Property<int?>("LatenessPenalty")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("LatenessTolerance")
+                        .HasColumnType("integer");
+
+                    b.Property<TimeSpan?>("LunchEnd")
+                        .HasColumnType("interval");
+
+                    b.Property<TimeSpan?>("LunchStart")
+                        .HasColumnType("interval");
+
+                    b.Property<byte?>("MeetingStatus")
+                        .HasColumnType("smallint");
+
+                    b.Property<string>("OnlineAccessKey")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("OnlineAddress")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("OnlineLink")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<byte>("RecordState")
+                        .HasColumnType("smallint");
+
+                    b.Property<bool?>("Repeat")
+                        .HasColumnType("boolean");
+
+                    b.Property<int?>("RepeatEnd")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("RepeatEndAfter")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("RepeatEndOnDate")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<byte?>("RepeatEndType")
+                        .HasColumnType("smallint");
+
+                    b.Property<int?>("RepeatEvery")
+                        .HasColumnType("integer");
+
+                    b.PrimitiveCollection<string[]>("RepeatOn")
+                        .HasColumnType("text[]");
+
+                    b.Property<byte?>("RepeatType")
+                        .HasColumnType("smallint");
+
+                    b.Property<bool?>("SendMailToAllParticipants")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool?>("SendRegistrationLinkToParticipants")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime>("Start")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<TimeSpan>("StartTime")
+                        .HasColumnType("interval");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UpdatedByUserId")
+                        .HasColumnType("text");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId");
+
+                    b.ToTable("Schedules", "builders");
+                });
+
+            modelBuilder.Entity("SorteFederation.Builders.Data.Entities.Hr.Vacation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CreatedByUserId")
+                        .HasColumnType("text");
+
+                    b.Property<Guid?>("DepartmentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Descriptions")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int?>("Duration")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("DurationInDays")
+                        .HasColumnType("integer");
+
+                    b.Property<double?>("DurationInMinutes")
+                        .HasColumnType("double precision");
+
+                    b.Property<DateTimeOffset>("EndDate")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<TimeSpan?>("EndTime")
+                        .HasColumnType("interval");
+
+                    b.Property<Guid?>("JobAssignToPersonnelId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("PersonnelId")
+                        .HasColumnType("uuid");
+
+                    b.Property<byte>("RecordState")
+                        .HasColumnType("smallint");
+
+                    b.Property<DateTimeOffset>("StartDate")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<TimeSpan?>("StartTime")
+                        .HasColumnType("interval");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UpdatedByUserId")
+                        .HasColumnType("text");
+
+                    b.Property<Guid?>("VacationTypeId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DepartmentId");
+
+                    b.HasIndex("PersonnelId");
+
+                    b.HasIndex("TenantId");
+
+                    b.HasIndex("VacationTypeId");
+
+                    b.ToTable("Vacations", "builders");
+                });
+
+            modelBuilder.Entity("SorteFederation.Builders.Data.Entities.Hr.VacationApprovalStep", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("ActionDate")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("ApproverId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Comments")
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CreatedByUserId")
+                        .HasColumnType("text");
+
+                    b.Property<byte>("RecordState")
+                        .HasColumnType("smallint");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("StepOrder")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UpdatedByUserId")
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("VacationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ApproverId");
+
+                    b.HasIndex("VacationId");
+
+                    b.ToTable("VacationApprovalSteps", "builders");
+                });
+
+            modelBuilder.Entity("SorteFederation.Builders.Data.Entities.Hr.VacationSetting", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CreatedByUserId")
+                        .HasColumnType("text");
+
+                    b.Property<int>("EndYear")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<byte>("RecordState")
+                        .HasColumnType("smallint");
+
+                    b.Property<int>("StartYear")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Unit")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("UnitInMinutes")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UpdatedByUserId")
+                        .HasColumnType("text");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("VacationSettings", "builders");
+                });
+
+            modelBuilder.Entity("SorteFederation.Builders.Data.Entities.Hr.VacationsType", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("BackGroundColor")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CreatedByUserId")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Descriptions")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("ForeGroundColor")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Icon")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int?>("LeaveUnit")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<bool?>("Payable")
+                        .HasColumnType("boolean");
+
+                    b.Property<byte>("RecordState")
+                        .HasColumnType("smallint");
+
+                    b.Property<string>("ResourceId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UpdatedByUserId")
+                        .HasColumnType("text");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId");
+
+                    b.ToTable("VacationsTypes", "builders");
                 });
 
             modelBuilder.Entity("SorteFederation.Builders.Data.Domain.BuilderApplication", b =>
@@ -3168,6 +4219,156 @@ namespace SorteFederation.Builders.Migrations.BuilderDb
                     b.Navigation("TenantIntegrationConfiguration");
                 });
 
+            modelBuilder.Entity("SorteFederation.Builders.Data.Entities.Hr.Department", b =>
+                {
+                    b.HasOne("SorteFederation.Builders.Data.Entities.Hr.Department", "ParentDepartment")
+                        .WithMany()
+                        .HasForeignKey("ParentId");
+
+                    b.Navigation("ParentDepartment");
+                });
+
+            modelBuilder.Entity("SorteFederation.Builders.Data.Entities.Hr.DepartmentShift", b =>
+                {
+                    b.HasOne("SorteFederation.Builders.Data.Entities.Hr.Department", "Department")
+                        .WithMany("DepartmentShifts")
+                        .HasForeignKey("DepartmentId");
+
+                    b.HasOne("SorteFederation.Builders.Data.Entities.Hr.Schedule", "Schedule")
+                        .WithMany()
+                        .HasForeignKey("ScheduleId");
+
+                    b.HasOne("SorteFederation.Builders.Data.Domain.Tenant", "Tenant")
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Department");
+
+                    b.Navigation("Schedule");
+
+                    b.Navigation("Tenant");
+                });
+
+            modelBuilder.Entity("SorteFederation.Builders.Data.Entities.Hr.JobTitle", b =>
+                {
+                    b.HasOne("SorteFederation.Builders.Data.Entities.Hr.Department", "Department")
+                        .WithMany()
+                        .HasForeignKey("DepartmentId");
+
+                    b.HasOne("SorteFederation.Builders.Data.Domain.Tenant", "Tenant")
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Department");
+
+                    b.Navigation("Tenant");
+                });
+
+            modelBuilder.Entity("SorteFederation.Builders.Data.Entities.Hr.Personnel", b =>
+                {
+                    b.HasOne("SorteFederation.Builders.Data.Entities.Hr.Department", "Department")
+                        .WithMany("Personnels")
+                        .HasForeignKey("DepartmentId");
+
+                    b.HasOne("SorteFederation.Builders.Data.Entities.Hr.JobTitle", "JobTitle")
+                        .WithMany("Personnels")
+                        .HasForeignKey("JobTitleId");
+
+                    b.HasOne("SorteFederation.Builders.Data.Entities.Hr.Personnel", "PersonnelManager")
+                        .WithMany()
+                        .HasForeignKey("ManagerId");
+
+                    b.HasOne("SorteFederation.Builders.Data.Domain.Tenant", "Tenant")
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Department");
+
+                    b.Navigation("JobTitle");
+
+                    b.Navigation("PersonnelManager");
+
+                    b.Navigation("Tenant");
+                });
+
+            modelBuilder.Entity("SorteFederation.Builders.Data.Entities.Hr.Schedule", b =>
+                {
+                    b.HasOne("SorteFederation.Builders.Data.Domain.Tenant", "Tenant")
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Tenant");
+                });
+
+            modelBuilder.Entity("SorteFederation.Builders.Data.Entities.Hr.Vacation", b =>
+                {
+                    b.HasOne("SorteFederation.Builders.Data.Entities.Hr.Department", "Department")
+                        .WithMany()
+                        .HasForeignKey("DepartmentId");
+
+                    b.HasOne("SorteFederation.Builders.Data.Entities.Hr.Personnel", "Personnel")
+                        .WithMany()
+                        .HasForeignKey("PersonnelId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("SorteFederation.Builders.Data.Domain.Tenant", "Tenant")
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("SorteFederation.Builders.Data.Entities.Hr.VacationsType", "VacationType")
+                        .WithMany("Vacation")
+                        .HasForeignKey("VacationTypeId");
+
+                    b.Navigation("Department");
+
+                    b.Navigation("Personnel");
+
+                    b.Navigation("Tenant");
+
+                    b.Navigation("VacationType");
+                });
+
+            modelBuilder.Entity("SorteFederation.Builders.Data.Entities.Hr.VacationApprovalStep", b =>
+                {
+                    b.HasOne("SorteFederation.Builders.Data.Entities.Hr.Personnel", "Approver")
+                        .WithMany()
+                        .HasForeignKey("ApproverId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("SorteFederation.Builders.Data.Entities.Hr.Vacation", "VacationRequest")
+                        .WithMany("VacationApprovalSteps")
+                        .HasForeignKey("VacationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Approver");
+
+                    b.Navigation("VacationRequest");
+                });
+
+            modelBuilder.Entity("SorteFederation.Builders.Data.Entities.Hr.VacationsType", b =>
+                {
+                    b.HasOne("SorteFederation.Builders.Data.Domain.Tenant", "Tenant")
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Tenant");
+                });
+
             modelBuilder.Entity("SorteFederation.Builders.Data.Domain.BuilderApplication", b =>
                 {
                     b.Navigation("MenuItems");
@@ -3244,6 +4445,28 @@ namespace SorteFederation.Builders.Migrations.BuilderDb
             modelBuilder.Entity("SorteFederation.Builders.Data.Domain.TenantIntegrationConfiguration", b =>
                 {
                     b.Navigation("TenantTableMappings");
+                });
+
+            modelBuilder.Entity("SorteFederation.Builders.Data.Entities.Hr.Department", b =>
+                {
+                    b.Navigation("DepartmentShifts");
+
+                    b.Navigation("Personnels");
+                });
+
+            modelBuilder.Entity("SorteFederation.Builders.Data.Entities.Hr.JobTitle", b =>
+                {
+                    b.Navigation("Personnels");
+                });
+
+            modelBuilder.Entity("SorteFederation.Builders.Data.Entities.Hr.Vacation", b =>
+                {
+                    b.Navigation("VacationApprovalSteps");
+                });
+
+            modelBuilder.Entity("SorteFederation.Builders.Data.Entities.Hr.VacationsType", b =>
+                {
+                    b.Navigation("Vacation");
                 });
 #pragma warning restore 612, 618
         }

@@ -190,6 +190,7 @@ namespace SorteFederation.Builders.Migrations.TenantRuntimeDb
                         .HasColumnType("text");
 
                     b.Property<int>("Version")
+                        .IsConcurrencyToken()
                         .HasColumnType("integer");
 
                     b.HasKey("Id");
@@ -375,6 +376,20 @@ namespace SorteFederation.Builders.Migrations.TenantRuntimeDb
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<string>("ExecutionStateJson")
+                        .IsRequired()
+                        .HasDefaultValueSql("'{}'::jsonb")
+                        .HasColumnType("jsonb");
+
+                    b.Property<string>("TriggerDataJson")
+                        .HasColumnType("jsonb");
+
+                    b.Property<string>("WorkflowDefinitionJson")
+                        .HasColumnType("jsonb");
+
+                    b.Property<Guid?>("TriggerEventId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("LastError")
                         .HasColumnType("text");
 
@@ -403,6 +418,7 @@ namespace SorteFederation.Builders.Migrations.TenantRuntimeDb
                         .HasColumnType("text");
 
                     b.Property<int>("Version")
+                        .IsConcurrencyToken()
                         .HasColumnType("integer");
 
                     b.Property<Guid>("WorkflowId")
@@ -412,11 +428,301 @@ namespace SorteFederation.Builders.Migrations.TenantRuntimeDb
 
                     b.HasIndex("TenantId", "CreatedAt");
 
+                    b.HasIndex("TenantId", "TriggerEventId")
+                        .IsUnique()
+                        .HasFilter("\"TriggerEventId\" IS NOT NULL");
+
                     b.HasIndex("TenantId", "WorkflowId", "RecordId")
                         .IsUnique()
                         .HasFilter("\"Status\" = 0");
 
                     b.ToTable("WorkflowInstances", "builders_runtime");
+                });
+
+            modelBuilder.Entity("SorteFederation.Builders.Data.Domain.BuilderWorkflowAction", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CreatedByUserId")
+                        .HasColumnType("text");
+
+                    b.Property<string>("LastError")
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)");
+
+                    b.Property<Guid?>("LeaseId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("NodeId")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("NodeType")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("PayloadJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<string>("ExecutionContextJson")
+                        .HasColumnType("jsonb");
+
+                    b.Property<DateTimeOffset?>("ProcessedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<byte>("RecordState")
+                        .HasColumnType("smallint");
+
+                    b.Property<DateTimeOffset?>("RetryAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UpdatedByUserId")
+                        .HasColumnType("text");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("WorkflowInstanceId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("WorkflowInstanceId");
+
+                    b.HasIndex("TenantId", "Status", "RetryAt");
+
+                    b.HasIndex("TenantId", "WorkflowInstanceId", "NodeId")
+                        .IsUnique();
+
+                    b.ToTable("WorkflowActions", "builders_runtime");
+                });
+
+            modelBuilder.Entity("SorteFederation.Builders.Data.Domain.BuilderWorkflowTriggerOutbox", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ActorUserId")
+                        .HasColumnType("text");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CreatedByUserId")
+                        .HasColumnType("text");
+
+                    b.Property<string>("DataJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<string>("WorkflowDefinitionJson")
+                        .HasColumnType("jsonb");
+
+                    b.Property<string>("EventName")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<Guid>("ObjectId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("LastError")
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)");
+
+                    b.Property<Guid?>("LeaseId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("ProcessedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("RecordId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("RecordVersion")
+                        .HasColumnType("integer");
+
+                    b.Property<byte>("RecordState")
+                        .HasColumnType("smallint");
+
+                    b.Property<DateTimeOffset?>("RetryAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UpdatedByUserId")
+                        .HasColumnType("text");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("WorkflowId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "Status", "RetryAt");
+
+                    b.ToTable("WorkflowTriggerOutbox", "builders_runtime");
+                });
+
+            modelBuilder.Entity("SorteFederation.Builders.Data.Domain.BuilderRuleTriggerOutbox", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ActorUserId")
+                        .HasColumnType("text");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CreatedByUserId")
+                        .HasColumnType("text");
+
+                    b.Property<string>("DataJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<string>("EventName")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<DateTimeOffset?>("LeaseAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("LeaseId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("LastError")
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)");
+
+                    b.Property<Guid>("ObjectId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("ProcessedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("RecordId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("RecordVersion")
+                        .HasColumnType("integer");
+
+                    b.Property<byte>("RecordState")
+                        .HasColumnType("smallint");
+
+                    b.Property<DateTimeOffset?>("RetryAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UpdatedByUserId")
+                        .HasColumnType("text");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "Status", "RetryAt");
+
+                    b.ToTable("RuleTriggerOutbox", "builders_runtime");
+                });
+
+            modelBuilder.Entity("SorteFederation.Builders.Data.Domain.BuilderWebhookReceipt", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("BodySha256")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<Guid>("ConnectorId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CreatedByUserId")
+                        .HasColumnType("text");
+
+                    b.Property<string>("DeliveryId")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<Guid>("RecordId")
+                        .HasColumnType("uuid");
+
+                    b.Property<byte>("RecordState")
+                        .HasColumnType("smallint");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UpdatedByUserId")
+                        .HasColumnType("text");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "ConnectorId", "DeliveryId")
+                        .IsUnique();
+
+                    b.ToTable("WebhookReceipts", "builders_runtime");
                 });
 
             modelBuilder.Entity("SorteFederation.Builders.Data.Domain.BuilderWorkflowTask", b =>
@@ -452,11 +758,26 @@ namespace SorteFederation.Builders.Migrations.TenantRuntimeDb
                     b.Property<DateTimeOffset?>("DueAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("DecisionComment")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<string>("DecisionOutcome")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("DecidedByUserId")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
                     b.Property<DateTimeOffset?>("EscalateAt")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("EscalateTo")
                         .HasColumnType("text");
+
+                    b.Property<string>("ExecutionContextJson")
+                        .HasColumnType("jsonb");
 
                     b.Property<string>("JoinKey")
                         .HasColumnType("text");
@@ -470,6 +791,32 @@ namespace SorteFederation.Builders.Migrations.TenantRuntimeDb
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.Property<int>("NotificationAttempts")
+                        .ValueGeneratedOnAdd()
+                        .HasDefaultValue(0)
+                        .HasColumnType("integer");
+
+                    b.Property<int>("NotificationGeneration")
+                        .ValueGeneratedOnAdd()
+                        .HasDefaultValue(0)
+                        .HasColumnType("integer");
+
+                    b.Property<string>("NotificationLastError")
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)");
+
+                    b.Property<DateTimeOffset?>("NotificationLeaseAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("NotificationLeaseId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("NotificationRetryAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("NotificationSentAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<byte>("RecordState")
                         .HasColumnType("smallint");
@@ -490,6 +837,7 @@ namespace SorteFederation.Builders.Migrations.TenantRuntimeDb
                         .HasColumnType("text");
 
                     b.Property<int>("Version")
+                        .IsConcurrencyToken()
                         .HasColumnType("integer");
 
                     b.Property<Guid>("WorkflowInstanceId")
@@ -502,6 +850,8 @@ namespace SorteFederation.Builders.Migrations.TenantRuntimeDb
                     b.HasIndex("TenantId", "Completed", "AssignedTo", "CreatedAt");
 
                     b.HasIndex("TenantId", "Completed", "Activated", "DueAt", "RetryAt");
+
+                    b.HasIndex("TenantId", "NotificationSentAt", "NotificationRetryAt", "NotificationLeaseAt");
 
                     b.ToTable("WorkflowTasks", "builders_runtime");
                 });
@@ -526,6 +876,15 @@ namespace SorteFederation.Builders.Migrations.TenantRuntimeDb
                         .IsRequired();
 
                     b.Navigation("WorkflowInstance");
+                });
+
+            modelBuilder.Entity("SorteFederation.Builders.Data.Domain.BuilderWorkflowAction", b =>
+                {
+                    b.HasOne("SorteFederation.Builders.Data.Domain.BuilderWorkflowInstance", null)
+                        .WithMany()
+                        .HasForeignKey("WorkflowInstanceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("SorteFederation.Builders.Data.Domain.BuilderSupportTicket", b =>

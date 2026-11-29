@@ -1,4 +1,3 @@
-using SorteFederation.EncryptEFCoreColumn;
 
 namespace SorteFederation.Builders.Data.Domain;
 

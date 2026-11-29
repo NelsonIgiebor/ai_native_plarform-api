@@ -11,34 +11,24 @@ public class LoadEmailSettings
         _scopeFactory = scopeFactory;
     }
 
-    public async Task<EmailSettings> EmailSettingAsync()
+    public async Task<EmailSettings> EmailSettingAsync(Guid tenantId)
     {
-        EmailSettings emailSettings = new();
-        try
+        if (tenantId == Guid.Empty) throw new ArgumentException("Tenant id is required to load SMTP configuration.", nameof(tenantId));
+        using var serviceScope = _scopeFactory.CreateScope();
+        var context = serviceScope.ServiceProvider.GetRequiredService<BuilderDbContext>();
+        var smtp = await context.TenantSmtpConfigurations.IgnoreQueryFilters().AsNoTracking()
+            .SingleOrDefaultAsync(configuration => configuration.TenantId == tenantId);
+        return smtp is null ? new EmailSettings() : new EmailSettings
         {
-            using var serviceScope = _scopeFactory.CreateScope();
-            using var context = serviceScope.ServiceProvider.GetService<BuilderDbContext>();
-
-            emailSettings = await context.TenantSmtpConfigurations 
-                                         .Select(k => new EmailSettings
-                                         {
-                                             Host = k.Host,
-                                             Port = k.Port,
-                                             From = k.From,
-                                             DisplayName = k.DisplayName,
-                                             UserName = k.UserName,
-                                             Password = k.Password,
-                                             EnableSsl = k.EnableSsl ,
-                                             UseStartTls = k.UseStartTls
-                                         })
-                                        .SingleOrDefaultAsync();
-            return emailSettings;
-
-        }
-        catch (Exception ex)
-        {
-            return emailSettings;
-        }
+            Host = smtp.Host,
+            Port = smtp.Port,
+            From = smtp.From,
+            DisplayName = smtp.DisplayName,
+            UserName = smtp.UserName,
+            Password = smtp.Password,
+            EnableSsl = smtp.EnableSsl,
+            UseStartTls = smtp.UseStartTls
+        };
 
     }
 }

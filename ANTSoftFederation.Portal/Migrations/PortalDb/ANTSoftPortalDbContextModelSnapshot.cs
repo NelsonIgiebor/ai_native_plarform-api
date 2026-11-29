@@ -531,9 +531,6 @@ namespace SorteFederation.Portal.Migrations.PortalDb
                         .IsRequired()
                         .HasColumnType("text");
 
-                    b.Property<Guid?>("CompanyId")
-                        .HasColumnType("uuid");
-
                     b.Property<string>("ContactPersonEmailAddress")
                         .IsRequired()
                         .HasColumnType("text");
@@ -1437,6 +1434,47 @@ namespace SorteFederation.Portal.Migrations.PortalDb
                     b.ToTable("Users");
                 });
 
+            modelBuilder.Entity("SorteFederation.Models.UserApplication", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ANTFedUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("CompanyApplicationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CreatedBy")
+                        .HasColumnType("text");
+
+                    b.Property<byte>("RecordState")
+                        .HasColumnType("smallint");
+
+                    b.Property<string>("Tenant")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ANTFedUserId", "CompanyApplicationId")
+                        .IsUnique();
+
+                    b.HasIndex("CompanyApplicationId");
+
+                    b.ToTable("UserApplications");
+                });
+
             modelBuilder.Entity("SorteFederation.Models.UserApplicationChat", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2026,6 +2064,25 @@ namespace SorteFederation.Portal.Migrations.PortalDb
                         .HasForeignKey("CompanyId");
 
                     b.Navigation("Company");
+                });
+
+            modelBuilder.Entity("SorteFederation.Models.UserApplication", b =>
+                {
+                    b.HasOne("SorteFederation.Models.User", "ANTFedUser")
+                        .WithMany()
+                        .HasForeignKey("ANTFedUserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("SorteFederation.Models.CompanyApplication", "CompanyApplication")
+                        .WithMany()
+                        .HasForeignKey("CompanyApplicationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("ANTFedUser");
+
+                    b.Navigation("CompanyApplication");
                 });
 
             modelBuilder.Entity("SorteFederation.Models.UserApplicationChat", b =>

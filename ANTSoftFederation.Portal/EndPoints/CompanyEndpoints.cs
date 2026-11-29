@@ -70,9 +70,48 @@ public class CompaniesEndPoints : IAppEndPoints
         .WithTags("Companies")
         .WithName("CreateCompany")
         .RequireAuthorization();
-         
-        group.MapPut("/companies/{id:guid}", async (Guid id, UpdateCompanyDto updateDto, ICompanyService companyService) =>
+
+        group.MapPost("/companies/{id:guid}/logo", async (
+            Guid id,
+            IFormFile file,
+            ClaimsPrincipal user,
+            ICompanyService companyService,
+            CancellationToken cancellationToken) =>
         {
+            if (!user.FindAll(ClaimTypes.Role).Any(claim => RoleNames.IsSuperAdminRole(claim.Value)))
+                return Results.Forbid();
+
+            try
+            {
+                var logoUrl = await companyService.UploadCompanyLogoAsync(id, file, cancellationToken);
+                return Results.Ok(new { logoUrl });
+            }
+            catch (InvalidOperationException ex)
+            {
+                return Results.BadRequest(ex.Message);
+            }
+        })
+        .WithTags("Companies")
+        .WithName("UploadCompanyLogo")
+        .DisableAntiforgery()
+        .RequireAuthorization();
+
+        group.MapGet("/companies/{id:guid}/logo", async (Guid id, ICompanyService companyService, CancellationToken cancellationToken) =>
+        {
+            var logo = await companyService.GetCompanyLogoAsync(id, cancellationToken);
+            return logo is null
+                ? Results.NotFound()
+                : Results.File(logo.FilePath, logo.ContentType);
+        })
+        .WithTags("Companies")
+        .WithName("GetCompanyLogo")
+        .RequireAuthorization();
+         
+        group.MapPut("/companies/{id:guid}", async (Guid id, UpdateCompanyDto updateDto, ClaimsPrincipal user, ICompanyService companyService) =>
+        {
+            if (!user.FindAll(ClaimTypes.Role).Any(claim => RoleNames.IsSuperAdminRole(claim.Value)))
+                return Results.Forbid();
+
             try
             {
                 var success = await companyService.UpdateCompanyAsync(id, updateDto);
@@ -95,8 +134,11 @@ public class CompaniesEndPoints : IAppEndPoints
         .WithName("UpdateCompany")
         .RequireAuthorization();
          
-        group.MapDelete("/companies/{id:guid}", async ( Guid id, ICompanyService companyService) =>
+        group.MapDelete("/companies/{id:guid}", async (Guid id, ClaimsPrincipal user, ICompanyService companyService) =>
         {
+            if (!user.FindAll(ClaimTypes.Role).Any(claim => RoleNames.IsSuperAdminRole(claim.Value)))
+                return Results.Forbid();
+
             try
             {
                 var success = await companyService.DeleteCompanyAsync(id);

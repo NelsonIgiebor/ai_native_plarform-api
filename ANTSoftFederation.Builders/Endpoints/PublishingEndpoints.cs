@@ -1,4 +1,5 @@
 using SorteFederation.Builders.Contracts;
+using SorteFederation.Builders.Endpoints.Application;
 using SorteFederation.Builders.Services;
 
 namespace SorteFederation.Builders.Endpoints;
@@ -49,11 +50,68 @@ public static IEndpointRouteBuilder MapPublishingEndpoints(IEndpointRouteBuilder
             try
             {
                 if (await drafts.IsPublishedForkDraftAsync(applicationId, request.TenantId, token))
-                    return Results.Ok(await drafts.PublishDraftAsync(applicationId, request.TenantId, ApplicationEditingPolicy.UserId(user), token));
-                return Results.Ok(await service.PublishApplication(request with { ApplicationId = applicationId }, token));
+                    return Results.Ok(await drafts.PublishDraftAsync(applicationId, request.TenantId,
+                        ApplicationEditingPolicy.UserId(user), token, BuilderRoleNames.IsSystemAdmin(user), request.Subdomain));
+                var strategy = db.Database.CreateExecutionStrategy();
+                var published = await strategy.ExecuteAsync(async () =>
+                {
+                    db.ChangeTracker.Clear();
+                    await using var transaction = await db.Database.BeginTransactionAsync(token);
+                    await TenantSubscriptionQuota.EnsureCanHostApplication(db, request.TenantId, applicationId, token,
+                        BuilderRoleNames.IsSystemAdmin(user));
+                    var current = await db.Applications.IgnoreQueryFilters().AsNoTracking().SingleOrDefaultAsync(x =>
+                        x.Id == applicationId && x.TenantId == request.TenantId, token);
+                    if (current?.Status != Data.Enums.DefinitionStatus.Draft)
+                        throw new InvalidOperationException("Only draft applications can be published.");
+                    var result = await service.PublishApplication(request with { ApplicationId = applicationId }, token,
+                        ApplicationEditingPolicy.UserId(user));
+                    await transaction.CommitAsync(token);
+                    return result;
+                });
+                return Results.Ok(published);
+            }
+            catch (HostedApplicationLimitException ex)
+            {
+                return Results.Conflict(new { code = "hosted_app_limit_reached", message = ex.Message,
+                    limit = ex.Limit, occupiedApplicationId = ex.OccupiedApplicationId,
+                    occupiedApplicationName = ex.OccupiedApplicationName });
             }
             catch (InvalidOperationException ex) { return Results.Conflict(new { message = ex.Message }); }
             catch (KeyNotFoundException ex) { return Results.NotFound(new { message = ex.Message }); }
+        }).RequireAuthorization().WithTags("Publishing");
+
+        endpoints.MapGet("/applications/{applicationId:guid}/source-export", async (
+            Guid applicationId, Guid tenantId, string? framework, ClaimsPrincipal user, BuilderDbContext db,
+            ApplicationSourceExportService exporter, CancellationToken token) =>
+        {
+            var isSystemAdmin = BuilderRoleNames.IsSystemAdmin(user);
+            var claimTenant = user.FindFirstValue("tenant_id") ?? user.FindFirstValue("company_id") ?? user.FindFirstValue("companyId");
+            if (tenantId == Guid.Empty || !isSystemAdmin &&
+                (!Guid.TryParse(claimTenant, out var userTenant) || userTenant != tenantId)) return Results.Forbid();
+            var app = await db.Applications.IgnoreQueryFilters().AsNoTracking().SingleOrDefaultAsync(x =>
+                x.Id == applicationId && x.TenantId == tenantId && x.RecordState == RecordState.Active, token);
+            if (app is null) return Results.NotFound();
+            if (!ApplicationEditingPolicy.CanEdit(user, app)) return Results.Forbid();
+            var selectedFramework = ApplicationSourceExportService.NormalizeFramework(framework);
+            if (selectedFramework is null)
+                return Results.BadRequest(new { message = "Choose Angular, Vue, or React for source export." });
+            try
+            {
+                var tenant = await db.Tenants.IgnoreQueryFilters().AsNoTracking().SingleOrDefaultAsync(x =>
+                    x.TenantId == tenantId && x.RecordState == RecordState.Active, token);
+                var today = DateOnly.FromDateTime(DateTime.UtcNow);
+                var paid = isSystemAdmin || tenant is { HasActiveSubscription: true } &&
+                    tenant.SubscriptionStartsOn <= today && tenant.SubscriptionEndsOn >= today && tenant.SubscriptionMaxApplications > 0;
+                if (!paid) return Results.Json(new { code = "source_export_requires_plan", message = "Source export is available on paid plans." }, statusCode: StatusCodes.Status403Forbidden);
+
+                var (content, fileName, version) = await exporter.ExportAsync(tenantId, applicationId,
+                    ApplicationEditingPolicy.UserId(user), selectedFramework, token);
+                return Results.File(content, "application/zip", fileName,
+                    lastModified: DateTimeOffset.UtcNow, entityTag: new Microsoft.Net.Http.Headers.EntityTagHeaderValue($"\"{applicationId:N}-{version}\""));
+            }
+            catch (KeyNotFoundException ex) { return Results.NotFound(new { message = ex.Message }); }
+            catch (InvalidOperationException ex) { return Results.Conflict(new { message = ex.Message }); }
+            catch (DirectoryNotFoundException ex) { return Results.Problem(ex.Message, statusCode: StatusCodes.Status503ServiceUnavailable); }
         }).RequireAuthorization().WithTags("Publishing");
 
         return endpoints;

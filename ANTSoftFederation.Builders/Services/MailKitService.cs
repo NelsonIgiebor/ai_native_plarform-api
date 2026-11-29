@@ -9,9 +9,9 @@ namespace SorteFederation.Builders.Services;
 
 public interface IMailKitService
 {
-    Task<bool> SendAsync(MailData mailData, CancellationToken ct = default);
-    Task<bool> SendWithAttachedFileAsync(MailDataWithAttachments mailData, CancellationToken ct = default);
-    Task<bool> SendWithAttachmentsAsync(MailData mailData, Multipart multipart, CancellationToken ct = default);
+    Task<bool> SendAsync(Guid tenantId, MailData mailData, CancellationToken ct = default);
+    Task<bool> SendWithAttachedFileAsync(Guid tenantId, MailDataWithAttachments mailData, CancellationToken ct = default);
+    Task<bool> SendWithAttachmentsAsync(Guid tenantId, MailData mailData, Multipart multipart, CancellationToken ct = default);
 }
 
 
@@ -28,11 +28,11 @@ public sealed class MailKitService : IMailKitService
         _logger = logger;
     }
 
-    public async Task<bool> SendAsync(MailData mailData, CancellationToken ct = default)
+    public async Task<bool> SendAsync(Guid tenantId, MailData mailData, CancellationToken ct = default)
     {
         try
         {
-            var settings = await LoadSettingsAsync();
+            var settings = await LoadSettingsAsync(tenantId);
 
             if (!ValidateSettings(settings))
                 return false;
@@ -53,11 +53,11 @@ public sealed class MailKitService : IMailKitService
         }
     }
 
-    public async Task<bool> SendWithAttachedFileAsync(MailDataWithAttachments mailData, CancellationToken ct = default)
+    public async Task<bool> SendWithAttachedFileAsync(Guid tenantId, MailDataWithAttachments mailData, CancellationToken ct = default)
     {
         try
         {
-            var settings = await LoadSettingsAsync();
+            var settings = await LoadSettingsAsync(tenantId);
 
             if (!ValidateSettings(settings))
                 return false;
@@ -92,11 +92,11 @@ public sealed class MailKitService : IMailKitService
         }
     }
 
-    public async Task<bool> SendWithAttachmentsAsync(MailData mailData, Multipart multipart, CancellationToken ct = default)
+    public async Task<bool> SendWithAttachmentsAsync(Guid tenantId, MailData mailData, Multipart multipart, CancellationToken ct = default)
     {
         try
         {
-            var settings = await LoadSettingsAsync();
+            var settings = await LoadSettingsAsync(tenantId);
 
             if (!ValidateSettings(settings))
                 return false;
@@ -119,11 +119,11 @@ public sealed class MailKitService : IMailKitService
         }
     }
      
-    private async Task<EmailSettings> LoadSettingsAsync()
+    private async Task<EmailSettings> LoadSettingsAsync(Guid tenantId)
     {
         using var scope = _serviceScopeFactory.CreateScope();
         var loadEmailSettings = scope.ServiceProvider.GetRequiredService<LoadEmailSettings>();
-        return await loadEmailSettings.EmailSettingAsync();
+        return await loadEmailSettings.EmailSettingAsync(tenantId);
     }
 
     private bool ValidateSettings(EmailSettings settings)

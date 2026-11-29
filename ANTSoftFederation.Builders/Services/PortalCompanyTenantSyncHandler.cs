@@ -33,7 +33,7 @@ public sealed class PortalCompanyTenantSyncHandler(BuilderDbContext db, ILogger<
         }
 
         if (message.EventName == RabbitMQTopics.CompanyDeleted)
-            tenant.RecordState = RecordState.Deleted;
+            tenant.RecordState = RecordState.Passive;
         else
         {
             tenant.Name = name!.Trim();

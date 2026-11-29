@@ -1,5 +1,3 @@
-using SorteFederation.GlobalEnums;
-
 namespace SorteFederation.Builders.Data.Domain;
 
 public abstract class BuilderEntity

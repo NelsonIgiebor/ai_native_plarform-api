@@ -49,6 +49,7 @@ public partial class ANTSoftPortalDbContext : DbContext
     public virtual DbSet<Company> Companies => Set<Company>();
     public virtual DbSet<CompanyAppVersion> CompanyAppVersions => Set<CompanyAppVersion>();
     public virtual DbSet<CompanyApplication> CompanyApplications => Set<CompanyApplication>();
+    public virtual DbSet<UserApplication> UserApplications => Set<UserApplication>();
     public virtual DbSet<CompanyApplicationLicence> CompanyApplicationLicences => Set<CompanyApplicationLicence>();
     public virtual DbSet<ApplicationModuleIssueMessage> ApplicationModuleIssueMessages => Set<ApplicationModuleIssueMessage>();
     public virtual DbSet<UserApplicationChat> UserApplicationChats => Set<UserApplicationChat>();
@@ -78,6 +79,10 @@ public partial class ANTSoftPortalDbContext : DbContext
     {
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(ANTSoftPortalDbContext).Assembly);
         base.OnModelCreating(modelBuilder);
+
+        modelBuilder.Entity<UserApplication>()
+            .HasIndex(access => new { access.ANTFedUserId, access.CompanyApplicationId })
+            .IsUnique();
 
         modelBuilder.HasPostgresExtension("vector");
 
@@ -119,7 +124,8 @@ public partial class ANTSoftPortalDbContext : DbContext
 
             if (entry.State == EntityState.Added)
             {
-                entity.Id = Guid.CreateVersion7();
+                if (entity.Id == Guid.Empty)
+                    entity.Id = Guid.CreateVersion7();
                 entity.CreatedAt = now;
                 entity.CreatedBy = actor;
                 entity.RecordState = RecordState.Active;

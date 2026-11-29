@@ -45,6 +45,13 @@ builder.Services
        {
            transforms.AddRequestTransform(context =>
            {
+               // The gateway is the trusted edge for tenant-host routing. Replace
+               // any client supplied value so downstream apps can safely resolve
+               // the requested tenant subdomain.
+               context.ProxyRequest.Headers.Remove("X-Sorte-Published-Host");
+               context.ProxyRequest.Headers.TryAddWithoutValidation(
+                   "X-Sorte-Published-Host", context.HttpContext.Request.Host.Host);
+
                if (context.HttpContext.Request.Headers.TryGetValue("api-version", out var apiVersion))
                {
                    context.ProxyRequest.Headers.Add("X-Api-Version", apiVersion.ToString());
@@ -103,6 +110,26 @@ builder.Services.AddAuthentication(options =>
         }
     };
 
+}).AddJwtBearer("BuilderAppUser", options =>
+{
+    var builderUsers = builder.Configuration.GetSection("Auth:BuilderUsers");
+    var secretKey = builder.Configuration["Auth:Jwt:Key"] ?? builder.Configuration["JwtSettings:SecretKey"]
+        ?? throw new InvalidOperationException("Auth:Jwt:Key configuration is required.");
+    if (Encoding.UTF8.GetByteCount(secretKey) < 32)
+        throw new InvalidOperationException("Auth:Jwt:Key must be configured with at least 32 bytes.");
+
+    options.TokenValidationParameters = new TokenValidationParameters
+    {
+        ValidateIssuer = true,
+        ValidIssuer = builderUsers["Issuer"] ?? "sorte.builder.users",
+        ValidateAudience = true,
+        ValidAudience = builderUsers["Audience"] ?? "antsoft.builder.apps",
+        ValidateLifetime = true,
+        ValidateIssuerSigningKey = true,
+        IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secretKey)),
+        ClockSkew = TimeSpan.FromMinutes(1),
+        NameClaimType = ClaimTypes.NameIdentifier
+    };
 }).AddScheme<GatewayBasicAuthenticationOptions, GatewayBasicAuthenticationHandler>("GatewayBasic", options =>
 {
     var section = builder.Configuration.GetSection("GatewayBasicAuth");

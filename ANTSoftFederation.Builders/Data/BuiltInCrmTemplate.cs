@@ -38,7 +38,7 @@ public static class BuiltInCrmTemplate
         template.Name = "CRM Starter";
         template.Category = "CRM";
         template.Description = Description;
-        template.PreviewImageUrl = "/browser/templates/sales-crm.svg";
+        template.PreviewImageUrl = "/templates/sales-crm.svg";
         template.ManifestVersion = manifest.Version;
         template.ManifestJson = manifestJson;
         template.ThemeJson = validatedTheme;

@@ -1,5 +1,3 @@
-using System.Net;
-using System.Net.Sockets;
 using System.Text;
 
 namespace SorteFederation.Builders.Services;
@@ -11,60 +9,125 @@ public sealed class ConnectorExecutionService(BuilderDbContext db, IHttpClientFa
         .Where(host => !string.IsNullOrWhiteSpace(host))
         .Select(host => host.Trim().TrimEnd('.'))
         .ToHashSet(StringComparer.OrdinalIgnoreCase);
-    public async Task<IResult> Execute(ExecuteConnectorRequest request, CancellationToken token)
+    public Task<IResult> Execute(ExecuteConnectorRequest request, CancellationToken token) =>
+        Execute(request, accessor.HttpContext?.User ?? new System.Security.Claims.ClaimsPrincipal(), token);
+
+    public async Task<string> ExecuteWorkflowAction(Guid tenantId, Guid applicationId, Guid connectorId,
+        Guid workflowActionId, string payloadJson, CancellationToken token)
+    {
+        if (workflowActionId == Guid.Empty)
+            throw new ArgumentException("A workflow action id is required for idempotent connector delivery.", nameof(workflowActionId));
+        if (!await db.Connectors.AsNoTracking().AnyAsync(connector => connector.Id == connectorId &&
+                connector.TenantId == tenantId && connector.ApplicationId == applicationId && connector.Enabled, token))
+            throw new InvalidOperationException("Workflow integration must be enabled and belong to the workflow application.");
+        var worker = new System.Security.Claims.ClaimsPrincipal(new System.Security.Claims.ClaimsIdentity(
+            [new System.Security.Claims.Claim(System.Security.Claims.ClaimTypes.Role, BuilderRoleNames.SystemAdmin)], "workflow-connector-worker"));
+        string responseBody = string.Empty;
+        var result = await Execute(new ExecuteConnectorRequest(tenantId, connectorId, payloadJson), worker, token,
+            workflowActionId.ToString("N"), body => responseBody = body);
+        var statusCode = (result as IStatusCodeHttpResult)?.StatusCode ?? StatusCodes.Status500InternalServerError;
+        if (statusCode is < 200 or >= 300)
+            throw new HttpRequestException($"Workflow connector returned HTTP {statusCode}.");
+        return responseBody;
+    }
+
+    private async Task<IResult> Execute(ExecuteConnectorRequest request,
+        System.Security.Claims.ClaimsPrincipal user, CancellationToken token, string? idempotencyKey = null,
+        Action<string>? captureResponseBody = null)
     {
         var connector = await db.Connectors.FindAsync([request.ConnectorId], token);
 
         if (connector is null || connector.TenantId != request.TenantId) return Results.NotFound();
 
-        var user = accessor.HttpContext?.User ?? new System.Security.Claims.ClaimsPrincipal();
         var applicationId = connector.ApplicationId;
         if (!await authorization.HasPermission(request.TenantId, applicationId, "connector", "execute", user, token))
             return Results.Forbid();
 
         if (!connector.Enabled) return Results.Problem("Connector is disabled.", statusCode: StatusCodes.Status409Conflict);
 
-        var supportedTypes = new[] { "http", "rest", "webhook", "erp", "crm", "hr" };
+        var supportedTypes = new[] { "http", "rest" };
         if (!supportedTypes.Contains(connector.Type.Trim(), StringComparer.OrdinalIgnoreCase))
             return Results.BadRequest($"Connector type '{connector.Type}' is not supported by the installed connector adapters.");
 
-        using var config = JsonDocument.Parse(connector.ConfigurationJson);
-
-        if (!config.RootElement.TryGetProperty("url", out var urlProperty) || !Uri.TryCreate(urlProperty.GetString(), UriKind.Absolute, out var url)) 
+        JsonDocument config;
+        try { config = JsonDocument.Parse(connector.ConfigurationJson); }
+        catch (JsonException) { return Results.BadRequest("Connector configuration is not valid JSON."); }
+        using var parsedConfig = config;
+        var configRoot = config.RootElement;
+        if (configRoot.ValueKind != JsonValueKind.Object || !configRoot.TryGetProperty("url", out var urlProperty) ||
+            urlProperty.ValueKind != JsonValueKind.String || !Uri.TryCreate(urlProperty.GetString(), UriKind.Absolute, out var url))
             return Results.BadRequest("Connector configuration requires a valid absolute url.");
 
-        if (!string.Equals(url.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)) return Results.BadRequest("Only HTTPS connector URLs are allowed.");
+        if (!string.Equals(url.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase) ||
+            !string.IsNullOrEmpty(url.UserInfo) || !string.IsNullOrEmpty(url.Query) || !string.IsNullOrEmpty(url.Fragment))
+            return Results.BadRequest("Connector URLs must use HTTPS and must not contain credentials, query strings or fragments.");
         if (!_allowedHosts.Contains(url.IdnHost.TrimEnd('.'))) return Results.BadRequest("Connector host is not present in Builders:Connectors:AllowedHosts.");
-        if (!await IsSafeDestination(url, token)) return Results.BadRequest("Connector URL resolves to a local or private network address, which is not allowed.");
+        if (!await IsSafeDestination(url, token)) return Results.BadRequest("Connector URL must resolve to a public network address.");
 
-        var method = config.RootElement.TryGetProperty("method", out var methodProperty) ? methodProperty.GetString() : "POST";
+        var method = configRoot.TryGetProperty("method", out var methodProperty)
+            ? methodProperty.ValueKind == JsonValueKind.String ? methodProperty.GetString() : null
+            : "POST";
         var methodName = string.IsNullOrWhiteSpace(method) ? "POST" : method.Trim().ToUpperInvariant();
-        if (methodName is "CONNECT" or "TRACE" or "OPTIONS")
+        if (methodName is not ("GET" or "POST" or "PUT" or "PATCH" or "DELETE" or "HEAD"))
             return Results.BadRequest("Connector method is invalid or not allowed.");
-        using var message = new HttpRequestMessage(new HttpMethod(methodName), url);
+        var timeoutSeconds = configRoot.TryGetProperty("timeoutSeconds", out var timeoutProperty) &&
+            timeoutProperty.ValueKind == JsonValueKind.Number && timeoutProperty.TryGetInt32(out var configuredTimeout) && configuredTimeout is >= 1 and <= 120
+                ? configuredTimeout : 30;
         var credential = await db.ConnectorCredentials.AsNoTracking().SingleOrDefaultAsync(x => x.ConnectorId == connector.Id && x.TenantId == request.TenantId && x.Active, token);
+        string? secret = null;
         if (credential is not null)
         {
-            var secret = secrets.Resolve(credential.SecretReference);
-            if (string.Equals(credential.Scheme, "bearer", StringComparison.OrdinalIgnoreCase)) message.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", secret);
-            else if (string.Equals(credential.Scheme, "api-key", StringComparison.OrdinalIgnoreCase)) message.Headers.TryAddWithoutValidation("X-API-Key", secret);
-            else throw new InvalidOperationException($"Unsupported connector credential scheme '{credential.Scheme}'.");
+            secret = secrets.ResolveForTenant(request.TenantId, credential.SecretReference);
+            if (!string.Equals(credential.Scheme, "bearer", StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(credential.Scheme, "api-key", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException($"Unsupported connector credential scheme '{credential.Scheme}'.");
         }
 
-        if (!string.IsNullOrWhiteSpace(request.PayloadJson)) message.Content = JsonContent.Create(JsonSerializer.Deserialize<JsonElement>(request.PayloadJson));
+        if (request.PayloadJson is not null && Encoding.UTF8.GetByteCount(request.PayloadJson) > 1_048_576)
+            return Results.BadRequest("Connector request payload exceeds the 1 MB limit.");
+        string? payload;
+        try
+        {
+            payload = string.IsNullOrWhiteSpace(request.PayloadJson)
+                ? null
+                : JsonSerializer.Deserialize<JsonElement>(request.PayloadJson).GetRawText();
+        }
+        catch (JsonException)
+        {
+            return Results.BadRequest("Connector request payload must be valid JSON.");
+        }
         HttpResponseMessage? response = null;
         Exception? lastError = null;
-        for (var attempt = 1; attempt <= 3; attempt++)
+        var maxAttempts = methodName is "GET" or "HEAD" or "PUT" or "DELETE" ? 3 : 1;
+        for (var attempt = 1; attempt <= maxAttempts; attempt++)
         {
+            using var message = new HttpRequestMessage(new HttpMethod(methodName), url);
+            if (credential is not null && secret is not null)
+            {
+                if (string.Equals(credential.Scheme, "bearer", StringComparison.OrdinalIgnoreCase))
+                    message.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", secret);
+                else
+                    message.Headers.TryAddWithoutValidation("X-API-Key", secret);
+            }
+            // The same durable workflow action keeps this key across outbox retries.
+            // Receivers can use it to avoid repeating effects after an ambiguous timeout.
+            if (idempotencyKey is not null)
+                message.Headers.TryAddWithoutValidation("Idempotency-Key", idempotencyKey);
+            if (payload is not null)
+                message.Content = new StringContent(payload, Encoding.UTF8, "application/json");
             try
             {
-                response = await clients.CreateClient("builders-connectors").SendAsync(message, token);
-                if ((int)response.StatusCode < 500 || attempt == 3) break;
+                var client = clients.CreateClient("builders-public-outbound");
+                client.Timeout = TimeSpan.FromSeconds(timeoutSeconds);
+                response = await client.SendAsync(message, token);
+                if ((int)response.StatusCode < 500 || attempt == maxAttempts) break;
+                response.Dispose();
+                response = null;
             }
-            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+            catch (Exception ex) when (ex is HttpRequestException || ex is TaskCanceledException && !token.IsCancellationRequested)
             {
                 lastError = ex;
-                if (attempt == 3) break;
+                if (attempt == maxAttempts) break;
             }
             await Task.Delay(TimeSpan.FromMilliseconds(200 * attempt), token);
         }
@@ -73,55 +136,32 @@ public sealed class ConnectorExecutionService(BuilderDbContext db, IHttpClientFa
             await audit.Record(new CreateAuditEventRequest(request.TenantId, "connector.failed", "connector", connector.Id,
                 JsonSerializer.Serialize(new { method = methodName, error = lastError?.GetType().Name ?? "NoResponse" })),
                 user, accessor.HttpContext?.TraceIdentifier, token);
-            throw new HttpRequestException("Connector execution failed after three attempts.", lastError);
+            throw new HttpRequestException($"Connector execution failed after {maxAttempts} attempt(s).", lastError);
         }
 
-        if (response.Content.Headers.ContentLength is > MaxResponseBytes)
+        using var finalResponse = response;
+        if (finalResponse.Content.Headers.ContentLength is > MaxResponseBytes)
             return Results.Problem("Connector response exceeds the 4 MB limit.", statusCode: StatusCodes.Status502BadGateway);
-        await response.Content.LoadIntoBufferAsync((int)MaxResponseBytes, token);
-        var body = await response.Content.ReadAsStringAsync(token);
-        if (Encoding.UTF8.GetByteCount(body) > MaxResponseBytes)
-            return Results.Problem("Connector response exceeds the 4 MB limit.", statusCode: StatusCodes.Status502BadGateway);
+        await using var responseStream = await finalResponse.Content.ReadAsStreamAsync(token);
+        using var responseBuffer = new MemoryStream();
+        var chunk = new byte[81920];
+        while (true)
+        {
+            var count = await responseStream.ReadAsync(chunk, token);
+            if (count == 0) break;
+            if (responseBuffer.Length + count > MaxResponseBytes)
+                return Results.Problem("Connector response exceeds the 4 MB limit.", statusCode: StatusCodes.Status502BadGateway);
+            await responseBuffer.WriteAsync(chunk.AsMemory(0, count), token);
+        }
+        var body = Encoding.UTF8.GetString(responseBuffer.GetBuffer(), 0, (int)responseBuffer.Length);
+        captureResponseBody?.Invoke(body);
         await audit.Record(new CreateAuditEventRequest(request.TenantId, "connector.executed", "connector", connector.Id,
-            JsonSerializer.Serialize(new { method = methodName, statusCode = (int)response.StatusCode })),
+            JsonSerializer.Serialize(new { method = methodName, statusCode = (int)finalResponse.StatusCode })),
             user, accessor.HttpContext?.TraceIdentifier, token);
-        return Results.Content(body, response.Content.Headers.ContentType?.ToString() ?? "application/json", statusCode: (int)response.StatusCode);
+        return Results.Content(body, finalResponse.Content.Headers.ContentType?.ToString() ?? "application/json", statusCode: (int)finalResponse.StatusCode);
     }
 
     private static async Task<bool> IsSafeDestination(Uri url, CancellationToken token)
-    {
-        IPAddress[] addresses;
-        if (IPAddress.TryParse(url.Host, out var literal)) addresses = [literal];
-        else try { addresses = await Dns.GetHostAddressesAsync(url.IdnHost, token); }
-        catch (SocketException) { return false; }
-        return addresses.Length > 0 && addresses.All(IsPublicAddress);
-    }
-
-    private static bool IsPublicAddress(IPAddress address)
-    {
-        if (IPAddress.IsLoopback(address) || address.IsIPv4MappedToIPv6 || address.Equals(IPAddress.Any) || address.Equals(IPAddress.IPv6Any) || address.Equals(IPAddress.IPv6Loopback)) return false;
-        if (address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork)
-        {
-            var bytes = address.GetAddressBytes();
-            return !(bytes[0] == 0 || bytes[0] == 10 || bytes[0] == 127 ||
-                (bytes[0] == 100 && bytes[1] is >= 64 and <= 127) ||
-                (bytes[0] == 169 && bytes[1] == 254) ||
-                (bytes[0] == 172 && bytes[1] >= 16 && bytes[1] <= 31) ||
-                (bytes[0] == 192 && (bytes[1] == 0 || bytes[1] == 168)) ||
-                (bytes[0] == 198 && bytes[1] is 18 or 19) || bytes[0] >= 224);
-        }
-        if (address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6)
-        {
-            var bytes = address.GetAddressBytes();
-            var documentationRange = bytes[0] == 0x20 && bytes[1] == 0x01 && bytes[2] == 0x0d && bytes[3] == 0xb8;
-            var uniqueLocalRange = (bytes[0] & 0xfe) == 0xfc;
-            var siteLocalRange = bytes[0] == 0xfe && (bytes[1] & 0xc0) == 0xc0;
-            var teredoRange = bytes[0] == 0x20 && bytes[1] == 0x01 && bytes[2] == 0 && bytes[3] == 0;
-            var sixToFourRange = bytes[0] == 0x20 && bytes[1] == 0x02;
-            return !address.IsIPv6LinkLocal && !address.IsIPv6Multicast &&
-                !siteLocalRange && !teredoRange && !sixToFourRange && !uniqueLocalRange && !documentationRange;
-        }
-        return false;
-    }
+        => await PublicOutboundSockets.HasPublicAddressAsync(url.IdnHost, token);
 
 }

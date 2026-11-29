@@ -49,7 +49,7 @@ public sealed class TemplatesEndpoints : IAppEndPoints
             var release = await TemplateReleaseService.EnsureReleaseAsync(db, entity, token);
             await db.SaveChangesAsync(token);
             return Results.Created($"/templates/{entity.Id}", new { entity.Id, entity.Name, entity.BlueprintVersion, CurrentReleaseId = release.Id });
-        }).RequireAuthorization(policy => policy.RequireRole(BuilderRoleNames.SystemAdmin));
+        }).RequireAuthorization(policy => policy.RequireAssertion(context => BuilderRoleNames.IsSystemAdmin(context.User)));
 
         group.MapPut("/{id:guid}", async (Guid id, UpdateTemplateRequest request, BuilderDbContext db, CancellationToken token) =>
         {
@@ -71,7 +71,7 @@ public sealed class TemplatesEndpoints : IAppEndPoints
             var release = await TemplateReleaseService.EnsureReleaseAsync(db, entity, token);
             await db.SaveChangesAsync(token);
             return Results.Ok(new { entity.Id, entity.Name, entity.BlueprintVersion, CurrentReleaseId = release.Id });
-        }).RequireAuthorization(policy => policy.RequireRole(BuilderRoleNames.SystemAdmin));
+        }).RequireAuthorization(policy => policy.RequireAssertion(context => BuilderRoleNames.IsSystemAdmin(context.User)));
 
         group.MapDelete("/{id:guid}", async (Guid id, BuilderDbContext db, CancellationToken token) =>
         {
@@ -84,7 +84,7 @@ public sealed class TemplatesEndpoints : IAppEndPoints
             entity.Version++;
             await db.SaveChangesAsync(token);
             return Results.NoContent();
-        }).RequireAuthorization(policy => policy.RequireRole(BuilderRoleNames.SystemAdmin));
+        }).RequireAuthorization(policy => policy.RequireAssertion(context => BuilderRoleNames.IsSystemAdmin(context.User)));
 
         return endpoints;
     }

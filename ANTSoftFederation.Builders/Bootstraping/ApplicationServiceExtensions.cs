@@ -78,6 +78,28 @@ public static class ApplicationServiceExtensions
             client.Timeout = TimeSpan.FromSeconds(30);
         })
         .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+        builder.Services.AddHttpClient("builders-public-outbound", client =>
+        {
+            client.Timeout = TimeSpan.FromSeconds(30);
+        })
+        .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+        {
+            AllowAutoRedirect = false,
+            UseProxy = false,
+            ConnectCallback = PublicOutboundSockets.ConnectAsync
+        });
+        builder.Services.AddHttpClient("builders-ai-outbound", client =>
+        {
+            // Inference has its own bounded cancellation token; avoid HttpClient's
+            // default timeout silently truncating long local/cloud model responses.
+            client.Timeout = Timeout.InfiniteTimeSpan;
+        })
+        .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+        {
+            AllowAutoRedirect = false,
+            UseProxy = false,
+            ConnectCallback = PublicOutboundSockets.ConnectAsync
+        });
         builder.Services.AddHttpClient("blob-documents", client => client.Timeout = TimeSpan.FromMinutes(2));
 
         builder.Services.AddDbContext<BuilderDbContext>(options =>
@@ -189,6 +211,15 @@ public static class ApplicationServiceExtensions
                     }
 
                     var db = context.HttpContext.RequestServices.GetRequiredService<BuilderDbContext>();
+                    var tenantIsActive = await db.Tenants.IgnoreQueryFilters().AsNoTracking()
+                        .AnyAsync(tenant => tenant.TenantId == tenantId && tenant.RecordState == RecordState.Active,
+                            context.HttpContext.RequestAborted);
+                    if (!tenantIsActive)
+                    {
+                        context.Fail("This tenant is not active.");
+                        return;
+                    }
+
                     var account = await db.ApplicationUsers.IgnoreQueryFilters().AsNoTracking()
                         .Where(user => user.Id == userId && user.TenantId == tenantId && user.RecordState == RecordState.Active)
                         .Select(user => new { user.IsActive, user.SecurityVersion })
@@ -227,6 +258,15 @@ public static class ApplicationServiceExtensions
                         return;
                     }
                     var db = context.HttpContext.RequestServices.GetRequiredService<BuilderDbContext>();
+                    var tenantIsActive = await db.Tenants.IgnoreQueryFilters().AsNoTracking()
+                        .AnyAsync(tenant => tenant.TenantId == tenantId && tenant.RecordState == RecordState.Active,
+                            context.HttpContext.RequestAborted);
+                    if (!tenantIsActive)
+                    {
+                        context.Fail("This tenant is not active.");
+                        return;
+                    }
+
                     var valid = await db.WorkspaceAccess.IgnoreQueryFilters().AsNoTracking()
                         .AnyAsync(x => x.Id == accessId && x.TenantId == tenantId && x.UserId == userId && x.IsActive &&
                             x.RecordState == RecordState.Active && x.SecurityVersion == version &&
@@ -241,6 +281,14 @@ public static class ApplicationServiceExtensions
         {
             options.DefaultPolicy = new AuthorizationPolicyBuilder(JwtBearerDefaults.AuthenticationScheme, "BuilderWorkspace")
                 .RequireAuthenticatedUser().Build();
+            // A named policy is distinct from an authentication scheme when passed to
+            // endpoint.RequireAuthorization(string). Keep this alias so legacy routes
+            // using RequireAuthorization("Bearer") don't fail policy resolution.
+            options.AddPolicy(JwtBearerDefaults.AuthenticationScheme, policy =>
+            {
+                policy.AddAuthenticationSchemes(JwtBearerDefaults.AuthenticationScheme);
+                policy.RequireAuthenticatedUser();
+            });
             options.AddPolicy("BuilderAppUser", policy =>
             {
                 policy.AddAuthenticationSchemes("BuilderAppUser");
@@ -250,6 +298,7 @@ public static class ApplicationServiceExtensions
         });
 
         builder.Services.AddScoped<BuilderMetadataService>();
+        builder.Services.AddScoped<ApplicationSourceExportService>();
         builder.Services.AddScoped<DesignerStudioCatalogSyncService>();
         builder.Services.AddScoped<TemplateUpdateService>();
         builder.Services.AddScoped<PublishedApplicationDraftService>();
@@ -271,6 +320,8 @@ public static class ApplicationServiceExtensions
         builder.Services.AddHostedService<PlatformEventWorker>();
         
         builder.Services.AddHostedService<WorkflowExecutionWorker>();
+        builder.Services.AddHostedService<WorkflowActionOutboxWorker>();
+        builder.Services.AddHostedService<RuleTriggerOutboxWorker>();
         builder.Services.AddScoped<DynamicQueryService>();
         builder.Services.AddScoped<TenantWorkflowRuntimeService>();
         builder.Services.AddScoped<PurchaseApprovalRuntimeService>();
@@ -290,13 +341,13 @@ public static class ApplicationServiceExtensions
         builder.Services.AddScoped<FeatureFlagService>();
         builder.Services.AddScoped<RulesRuntimeService>();
         builder.Services.AddScoped<RuleDefinitionService>();
+        builder.Services.AddScoped<RuleRecordActionService>();
         builder.Services.AddScoped<NotificationService>();
         builder.Services.AddScoped<PlatformActionDispatcher>();
         builder.Services.AddScoped<IScheduledJobActionDispatcher, ScheduledJobActionDispatcher>();
-        
-        //builder.Services.AddScoped<ScheduledJobTimeZoneService>();
-        //builder.Services.Configure<ScheduledJobRetryOptions>(builder.Configuration.GetSection("ScheduledJobs:Retry"));
-        //builder.Services.AddHostedService<ScheduledJobTickerReconciler>();
+        builder.Services.AddScoped<ScheduledJobRegistrationService>();
+        builder.Services.AddTransient<ScheduledJobExecutor>();
+        builder.Services.AddHostedService<ScheduledJobRegistrationReconciler>();
 
         builder.Services.AddScoped<IScheduledJobActionHandler, PlatformScheduledActionHandler>();
         builder.Services.AddScoped<IScheduledJobActionHandler, ScheduledNotificationActionHandler>();
@@ -308,11 +359,8 @@ public static class ApplicationServiceExtensions
         builder.Services.Configure<ScheduledEmailOptions>(builder.Configuration.GetSection("ScheduledJobs:Mail"));
         builder.Services.Configure<ScheduledApiOptions>(builder.Configuration.GetSection("ScheduledJobs:Api"));
 
-        builder.Services.AddHttpClient<ScheduledApiActionHandler>(client => client.Timeout = TimeSpan.FromSeconds(30))
-            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
-
         builder.Services.AddScoped<IScheduledJobActionHandler>(provider =>
-            provider.GetRequiredService<ScheduledApiActionHandler>());
+            ActivatorUtilities.CreateInstance<ScheduledApiActionHandler>(provider));
 
         /*  var defaultConnection = builder.Configuration.GetConnectionString("SorteBuilderDb2026")
               ?? builder.Configuration.GetConnectionString("builders-db")

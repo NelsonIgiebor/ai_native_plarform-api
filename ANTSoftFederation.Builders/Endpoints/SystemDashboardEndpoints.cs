@@ -19,7 +19,7 @@ public static class SystemDashboardEndpoints
             IMemoryCache cache,
             CancellationToken ct) =>
         {
-            var systemAdmin = principal.IsInRole(BuilderRoleNames.SystemAdmin);
+            var systemAdmin = BuilderRoleNames.IsSystemAdmin(principal);
             var tenantAdmin = principal.IsInRole(BuilderRoleNames.TenantAdmin);
             if (!systemAdmin && !tenantAdmin) return (IResult)Results.Forbid();
 

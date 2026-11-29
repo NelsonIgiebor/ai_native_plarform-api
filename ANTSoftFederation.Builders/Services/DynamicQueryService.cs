@@ -4,6 +4,7 @@ using SorteFederation.Builders.Data.Domain;
 using Microsoft.EntityFrameworkCore;
 using System.Text.Json;
 using System.Security.Claims;
+using System.Globalization;
 
 namespace SorteFederation.Builders.Services;
 
@@ -44,7 +45,7 @@ public sealed class DynamicQueryService(TenantRuntimeContextFactory factory, Bui
 
     private async Task EnsureQueryFieldsAllowed(DynamicQueryRequest request, System.Security.Claims.ClaimsPrincipal user, CancellationToken token)
     {
-        if (user.IsInRole(BuilderRoleNames.SystemAdmin) || user.IsInRole(BuilderRoleNames.TenantAdmin)) return;
+        if (BuilderRoleNames.IsSystemAdmin(user) || user.IsInRole(BuilderRoleNames.TenantAdmin)) return;
         var restricted = user.Claims.Where(x => x.Type == "builder_field_read" && x.Value.StartsWith(request.ObjectId + ":", StringComparison.OrdinalIgnoreCase)).Select(x => x.Value[(request.ObjectId.ToString().Length + 1)..]).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var fields = request.Filters?.Select(x => x.Field).Append(request.SortField ?? "").Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.OrdinalIgnoreCase) ?? [];
         var selectedFields = fields.ToArray();
@@ -91,10 +92,10 @@ public sealed class DynamicQueryService(TenantRuntimeContextFactory factory, Bui
             "eq" => string.Equals(actualText, expected, StringComparison.OrdinalIgnoreCase),
             "contains" => actualText.Contains(expected ?? string.Empty, StringComparison.OrdinalIgnoreCase),
             "in" => (expected ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Contains(actualText, StringComparer.OrdinalIgnoreCase),
-            "gt" => decimal.TryParse(actualText, out var gt) && decimal.TryParse(expected, out var gtExpected) && gt > gtExpected,
-            "gte" => decimal.TryParse(actualText, out var gte) && decimal.TryParse(expected, out var gteExpected) && gte >= gteExpected,
-            "lt" => decimal.TryParse(actualText, out var lt) && decimal.TryParse(expected, out var ltExpected) && lt < ltExpected,
-            "lte" => decimal.TryParse(actualText, out var lte) && decimal.TryParse(expected, out var lteExpected) && lte <= lteExpected,
+            "gt" => decimal.TryParse(actualText, NumberStyles.Number, CultureInfo.InvariantCulture, out var gt) && decimal.TryParse(expected, NumberStyles.Number, CultureInfo.InvariantCulture, out var gtExpected) && gt > gtExpected,
+            "gte" => decimal.TryParse(actualText, NumberStyles.Number, CultureInfo.InvariantCulture, out var gte) && decimal.TryParse(expected, NumberStyles.Number, CultureInfo.InvariantCulture, out var gteExpected) && gte >= gteExpected,
+            "lt" => decimal.TryParse(actualText, NumberStyles.Number, CultureInfo.InvariantCulture, out var lt) && decimal.TryParse(expected, NumberStyles.Number, CultureInfo.InvariantCulture, out var ltExpected) && lt < ltExpected,
+            "lte" => decimal.TryParse(actualText, NumberStyles.Number, CultureInfo.InvariantCulture, out var lte) && decimal.TryParse(expected, NumberStyles.Number, CultureInfo.InvariantCulture, out var lteExpected) && lte <= lteExpected,
             _ => false
         };
     }

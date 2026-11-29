@@ -14,6 +14,13 @@ public static class BuilderWorkspaceEndpoints
             return result is null ? (IResult)Results.Unauthorized() : Results.Ok(result);
         }).AllowAnonymous().WithName("BuilderWorkspaceLogin");
 
+        workspace.MapPost("/signup", async (IndividualWorkspaceSignupRequest request, BuilderWorkspaceAuthService service, CancellationToken ct) =>
+        {
+            try { return Results.Ok(await service.SignUpIndividual(request, ct)); }
+            catch (ArgumentException ex) { return Results.BadRequest(new { message = ex.Message }); }
+            catch (InvalidOperationException ex) { return Results.Conflict(new { message = ex.Message }); }
+        }).AllowAnonymous().RequireRateLimiting("builders-api").WithName("SignUpIndividualBuilderWorkspace");
+
         workspace.MapPost("/refresh", async (ClaimsPrincipal user, BuilderWorkspaceAuthService service, CancellationToken ct) =>
         {
             var result = await service.Refresh(user, ct);

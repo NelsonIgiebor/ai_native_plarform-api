@@ -25,7 +25,7 @@ public static class BuiltInPurchaseTemplate
         template.Name = "Purchase Starter";
         template.Category = "Purchasing";
         template.Description = Description;
-        template.PreviewImageUrl = "/browser/templates/purchase-management.svg";
+        template.PreviewImageUrl = "/templates/purchase-management.svg";
         template.ManifestVersion = manifest.Version;
         template.ManifestJson = manifestJson;
         template.ThemeJson = validatedTheme;

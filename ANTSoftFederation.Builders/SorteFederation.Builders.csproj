@@ -5,6 +5,18 @@
 		<Nullable>enable</Nullable>
 		<ImplicitUsings>enable</ImplicitUsings>
 		<UserSecretsId>e0b4b4ce-6e52-4e6f-b2d2-18b11c3afa3a</UserSecretsId>
+		
+		<DockerDefaultTargetOS>Linux</DockerDefaultTargetOS>
+
+		<ContainerBaseImage>mcr.microsoft.com/dotnet/aspnet:10.0</ContainerBaseImage>
+		<ContainerRuntimeIdentifier>linux-x64</ContainerRuntimeIdentifier>
+		<!--<ContainerRegistry>registry.docker.bakelor.com</ContainerRegistry>
+		<ContainerRepository>apps/vipasx-api-web</ContainerRepository>-->
+
+		<ContainerUser>root</ContainerUser>
+		<Company>Sorte</Company>
+		<PlatformTarget>AnyCPU</PlatformTarget>
+		
 	</PropertyGroup>
 
 	<ItemGroup>
@@ -13,7 +25,8 @@
 
 	<ItemGroup>
 		<PackageReference Include="Hangfire.AspNetCore" Version="1.8.25" /> 
-		<PackageReference Include="Hangfire.SQLite" Version="1.4.2" />
+		<PackageReference Include="Hangfire.PostgreSql" Version="1.21.1" />
+		<PackageReference Include="Cronos" Version="0.13.0" />
 		<PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.15" />
 		<PackageReference Include="Microsoft.Extensions.AI" Version="10.11.0" />
 		<PackageReference Include="NAudio" Version="3.3.0" />
@@ -36,6 +49,7 @@
 
 		<!--<PackageReference Include="Microsoft.AspNetCore.SignalR.Protocols.MessagePack" Version="10.0.12" />-->
 
+		<PackageReference Include="EntityFrameworkCore.Data.AutoHistory" Version="10.0.0" />
 		<PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.15" />
 
 		<PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.15" />
@@ -88,11 +102,13 @@
 		<ProjectReference Include="..\ANTSoftFederation.GlobalEnums\SorteFederation.GlobalEnums.csproj" />
 		<ProjectReference Include="..\ANTSoftFederation.KeyVault\SorteFederation.KeyVault.csproj" />
 		<ProjectReference Include="..\ANTSoftFederation.Logger\SorteFederation.Logger.csproj" />
+		<ProjectReference Include="..\ANTSoftFederation.Models\SorteFederation.Models.csproj" />
 		<ProjectReference Include="..\ANTSoftFederation.ServiceDefaults\SorteFederation.ServiceDefaults.csproj" />
 		<ProjectReference Include="..\ANTSoftFederation.Shared\SorteFederation.Shared.csproj" />
 	</ItemGroup>
 
 	<ItemGroup>
+		<Folder Include="Endpoints\Builder\" />
 		<Folder Include="logs\" />
 		<Folder Include="Metadata\" />
 		<Folder Include="LocalData\" />
@@ -100,6 +116,20 @@
 
 	<ItemGroup>
 		<Content Update="wwwroot\**\*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+		<Content Remove="SourceExportTemplate\**\*" />
+		<Content Remove="SourceExportTemplateVue\**\*" />
+		<Content Remove="SourceExportTemplateReact\**\*" />
+		<None Remove="SourceExportTemplate\**\*" />
+		<None Remove="SourceExportTemplateVue\**\*" />
+		<None Remove="SourceExportTemplateReact\**\*" />
+		<Content Include="SourceExportTemplate\**\*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+		<Content Include="SourceExportTemplateVue\**\*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+		<Content Include="SourceExportTemplateReact\**\*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<EmbeddedResource Include="Data\Seed\vacationtypes.json" />
+		<EmbeddedResource Include="Data\Seed\vacationtsettings.json" />
 	</ItemGroup>
 
 	<ItemGroup>

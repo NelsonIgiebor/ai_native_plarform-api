@@ -1,4 +1,6 @@
-﻿namespace SorteFederation.BlobApi;
+using Npgsql;
+
+namespace SorteFederation.BlobApi;
 
 public static class ApplicationServiceExtensions
 {
@@ -34,11 +36,27 @@ public static class ApplicationServiceExtensions
                     return Task.CompletedTask;
                 }
             };
+        }).AddJwtBearer("BuilderAppUser", options =>
+        {
+            var builderUsers = builder.Configuration.GetSection("Auth:BuilderUsers");
+            options.TokenValidationParameters = new TokenValidationParameters
+            {
+                ValidateIssuer = true,
+                ValidIssuer = builderUsers["Issuer"] ?? "sorte.builder.users",
+                ValidateAudience = true,
+                ValidAudience = builderUsers["Audience"] ?? "antsoft.builder.apps",
+                ValidateIssuerSigningKey = true,
+                IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey)),
+                ValidateLifetime = true,
+                ClockSkew = TimeSpan.FromMinutes(1),
+                NameClaimType = ClaimTypes.NameIdentifier
+            };
         });
         builder.Services.ConfigureCorsPolicy();
 
         builder.Services.AddAuthorization();
         builder.Services.AddScoped<ApplicationDocumentService>();
+        builder.Services.AddScoped<ApplicationFileService>();
 
         builder.Services.AddServiceDiscovery();
 
@@ -121,9 +139,19 @@ public static class ApplicationServiceExtensions
 
         services.AddDbContext<T>(options =>
         {
-            options.UseNpgsql(connectionStr, npgsqlOptions =>
+            var postgresConnectionBuilder = new NpgsqlConnectionStringBuilder(connectionStr);
+            if (postgresConnectionBuilder.Timeout > 0)
+                postgresConnectionBuilder.Timeout = Math.Max(postgresConnectionBuilder.Timeout, 60);
+            if (postgresConnectionBuilder.CommandTimeout > 0)
+                postgresConnectionBuilder.CommandTimeout = Math.Max(postgresConnectionBuilder.CommandTimeout, 180);
+            var postgresConnection = postgresConnectionBuilder.ConnectionString;
+            options.UseNpgsql(postgresConnection, npgsqlOptions =>
             {
                 npgsqlOptions.UseVector();
+                npgsqlOptions.EnableRetryOnFailure(
+                    maxRetryCount: 5,
+                    maxRetryDelay: TimeSpan.FromSeconds(10),
+                    errorCodesToAdd: null);
             });
 
             options.ConfigureWarnings(x => x

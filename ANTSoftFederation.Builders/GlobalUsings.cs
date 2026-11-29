@@ -34,7 +34,6 @@ global using SorteFederation.GlobalEnums;
 global using Microsoft.EntityFrameworkCore.Diagnostics;
 global using Microsoft.AspNetCore.Http.Connections;
 global using Hangfire;
-global using Hangfire.SQLite;
 
 global using SorteFederation.EncryptEFCoreColumn;
 global using SorteFederation.Shared;
@@ -56,4 +55,5 @@ global using SorteFederation.Builders.Plugins;
 global using SorteFederation.Builders.Data.Enums;
 global using Polly;
 
-
+global using SorteFederation.Builders.Data.Entities;
+global using SorteFederation.Builders.Data.Entities.Hr;

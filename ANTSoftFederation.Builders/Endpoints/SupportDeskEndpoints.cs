@@ -28,8 +28,9 @@ public sealed class SupportDeskEndpoints : IAppEndPoints
             .WithName("CommentOnBuilderSupportTicket");
         group.MapPost("/{id:guid}/resolve", (Guid id, ResolveSupportTicketRequest request,
             SupportDeskService service, CancellationToken token) => service.ResolveAsync(id, request, token))
-            .RequireAuthorization(policy => policy.RequireRole(BuilderRoleNames.SystemAdmin,
-                BuilderRoleNames.TenantAdmin, BuilderRoleNames.Developer))
+            .RequireAuthorization(policy => policy.RequireAssertion(context =>
+                BuilderRoleNames.IsSystemAdmin(context.User) || context.User.IsInRole(BuilderRoleNames.TenantAdmin) ||
+                context.User.IsInRole(BuilderRoleNames.Developer)))
             .WithName("ResolveBuilderSupportTicket");
     }
 }

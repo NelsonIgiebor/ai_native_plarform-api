@@ -1,7 +1,6 @@
 ﻿
 
-using OtpNet;
-using System.Text;
+using OtpNet; 
 
 namespace SorteFederation.Portal.Services;
 
@@ -49,7 +48,7 @@ public static class OtpService
 
     private static string GenerateSecretKeyFromUser(string userIdentifier)
     {
-        var serverSecret = "TPSFedOtpSecretKey";
+        var serverSecret = "SorteOtpSecretKey";
         var combined = $"{userIdentifier}:{serverSecret}";
 
         using (var sha256 = SHA256.Create())

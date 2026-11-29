@@ -8,7 +8,7 @@ Required production settings:
 
 - `ConnectionStrings__ANTPortalDb` (normally injected by Aspire)
 - `Auth__Jwt__Key`, `Auth__Jwt__Issuer`, and `Auth__Jwt__Audience`
-- `Encryption__Key` (a stable 16-, 24-, or 32-byte AES key; the committed Development key is for local use only)
+- `Encryption__Key` (a stable 16-, 24-, or 32-byte AES key; the committed Development key is for local use only). Standalone Compose supplies this from `BUILDER_ENCRYPTION_KEY` in the root `.env` file.
 - `Vault__Address` and `Vault__Token` when Vault-backed secrets are enabled
 
 Optional AI settings:

@@ -7,6 +7,20 @@ namespace SorteFederation.Builders.Services;
 
 public sealed class FormRuntimeService(BuilderDbContext metadata)
 {
+    public async Task<bool> CanReadFieldAsync(Guid tenantId, Guid objectId, string fieldKey,
+        System.Security.Claims.ClaimsPrincipal? user, CancellationToken token)
+    {
+        if (IsElevated(user)) return true;
+        var field = await metadata.Fields.AsNoTracking().SingleOrDefaultAsync(x =>
+            x.TenantId == tenantId && x.ObjectId == objectId && x.Key == fieldKey, token);
+        if (field is null) return false;
+        var claims = user?.Claims.Where(x => x.Type == "builder_field_read").Select(x => x.Value)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase) ?? [];
+        var hasClaimAllowList = claims.Any(x => x.StartsWith(objectId + ":", StringComparison.OrdinalIgnoreCase));
+        return (!hasClaimAllowList || claims.Contains($"{objectId}:{field.Key}")) &&
+            HasFieldRoleAccess(field, "readRoles", UserRoles(user));
+    }
+
     // The client may preview formulas, but persisted values are always derived here.
     public async Task<string> PrepareForWrite(Guid tenantId, Guid objectId, string dataJson, CancellationToken token)
     {
@@ -21,9 +35,29 @@ public sealed class FormRuntimeService(BuilderDbContext metadata)
             if (field.Type == BuilderFieldType.Lookup && config.RootElement.TryGetProperty("lookup", out var lookup))
             {
                 if (!values.TryGetValue(field.Key, out var raw) || raw is not JsonElement value || value.ValueKind == JsonValueKind.Null || value.ValueKind == JsonValueKind.String && string.IsNullOrWhiteSpace(value.GetString())) continue;
+                var applicationId = await metadata.Objects.AsNoTracking()
+                    .Where(x => x.TenantId == tenantId && x.Id == objectId)
+                    .Select(x => (Guid?)x.ApplicationId).SingleOrDefaultAsync(token);
+                Guid? configuredTargetObjectId = null;
+                if (lookup.TryGetProperty("targetObjectId", out var targetId) && targetId.ValueKind == JsonValueKind.String &&
+                    Guid.TryParse(targetId.GetString(), out var parsedTargetId))
+                    configuredTargetObjectId = parsedTargetId;
+                else if (lookup.TryGetProperty("targetObjectKey", out var targetKey) && targetKey.ValueKind == JsonValueKind.String &&
+                         !string.IsNullOrWhiteSpace(targetKey.GetString()))
+                {
+                    if (applicationId is not null)
+                        configuredTargetObjectId = await metadata.Objects.AsNoTracking()
+                            .Where(x => x.TenantId == tenantId && x.ApplicationId == applicationId && x.Key == targetKey.GetString())
+                            .Select(x => (Guid?)x.Id).SingleOrDefaultAsync(token);
+                }
+                var targetObjectId = applicationId is null || configuredTargetObjectId is null
+                    ? null
+                    : await metadata.Objects.AsNoTracking().Where(x => x.Id == configuredTargetObjectId &&
+                            x.TenantId == tenantId && x.ApplicationId == applicationId)
+                        .Select(x => (Guid?)x.Id).SingleOrDefaultAsync(token);
                 if (value.ValueKind != JsonValueKind.String || !Guid.TryParse(value.GetString(), out var recordId) ||
-                    !lookup.TryGetProperty("targetObjectId", out var target) || !Guid.TryParse(target.GetString(), out var targetObjectId) ||
-                    !await metadata.Records.AsNoTracking().AnyAsync(x => x.Id == recordId && x.TenantId == tenantId && x.ObjectId == targetObjectId, token))
+                    targetObjectId is null ||
+                    !await metadata.Records.AsNoTracking().AnyAsync(x => x.Id == recordId && x.TenantId == tenantId && x.ObjectId == targetObjectId.Value, token))
                     throw new ArgumentException($"Field '{field.Key}' must reference a record in its configured lookup table.");
             }
             if (field.Type == BuilderFieldType.Decimal && config.RootElement.TryGetProperty("formula", out var formula))
@@ -116,11 +150,16 @@ public sealed class FormRuntimeService(BuilderDbContext metadata)
             var fieldAllowedByClaim = !restricted || fieldClaims.Contains($"{request.ObjectId}:{field.Key}");
             var fieldAllowedByRole = elevated || HasFieldRoleAccess(field, "writeRoles", roles);
             var calculated = IsCalculated(field);
+            var canSupplyField = !field.ReadOnly && fieldAllowedByClaim && fieldAllowedByRole;
             if (request.ForWrite && !calculated && present && changed && (!fieldAllowedByClaim || !fieldAllowedByRole))
                 errors.Add($"You do not have write permission for field '{field.Key}'.");
             if (request.ForWrite && field.ReadOnly && !calculated && present && changed) errors.Add($"Field '{field.Key}' is read-only.");
             var exists = present && value.ValueKind != JsonValueKind.Null && (value.ValueKind != JsonValueKind.String || !string.IsNullOrWhiteSpace(value.GetString()));
-            if (field.Required && !exists) errors.Add($"Field '{field.Key}' is required.");
+            // A caller cannot satisfy a required input that they are not allowed to
+            // provide. Keep it required for writable fields (and full validation),
+            // while allowing server-managed/read-only fields to be omitted on writes.
+            if (field.Required && !exists && (!request.ForWrite || canSupplyField || calculated))
+                errors.Add($"Field '{field.Key}' is required.");
             if (exists && !IsCompatible(field.Type, value)) errors.Add($"Field '{field.Key}' has an invalid value for type '{field.Type}'.");
             if (exists) ApplyRules(field, value, errors);
         }
@@ -134,7 +173,7 @@ public sealed class FormRuntimeService(BuilderDbContext metadata)
     }
 
     private static bool IsElevated(System.Security.Claims.ClaimsPrincipal? user) =>
-        user?.IsInRole(BuilderRoleNames.SystemAdmin) == true || user?.IsInRole(BuilderRoleNames.TenantAdmin) == true;
+        BuilderRoleNames.IsSystemAdmin(user) || user?.IsInRole(BuilderRoleNames.TenantAdmin) == true;
 
     public static bool CanReadField(BuilderField field, System.Security.Claims.ClaimsPrincipal? user) =>
         IsElevated(user) || HasFieldRoleAccess(field, "readRoles", UserRoles(user));
@@ -147,7 +186,7 @@ public sealed class FormRuntimeService(BuilderDbContext metadata)
         field.ConfigurationJson.Contains("\"formula\"", StringComparison.Ordinal);
 
     private static HashSet<string> UserRoles(System.Security.Claims.ClaimsPrincipal? user) =>
-        user?.Claims.Where(x => x.Type is System.Security.Claims.ClaimTypes.Role or "role")
+        user?.Claims.Where(x => x.Type is System.Security.Claims.ClaimTypes.Role or "role" or "builder_app_role")
             .Select(x => x.Value).ToHashSet(StringComparer.OrdinalIgnoreCase) ?? [];
 
     private static bool HasFieldRoleAccess(BuilderField field, string accessKey, HashSet<string> roles)

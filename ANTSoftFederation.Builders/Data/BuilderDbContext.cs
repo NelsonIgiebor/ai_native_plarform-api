@@ -1,5 +1,5 @@
 
-using SorteFederation.Builders.Data.Entities;
+using SorteFederation.Models;
 using DefinitionStatus = SorteFederation.Builders.Data.Enums.DefinitionStatus;
 
 namespace SorteFederation.Builders.Data;
@@ -8,9 +8,9 @@ public sealed class BuilderDbContext(DbContextOptions<BuilderDbContext> options,
     IEncryptionProvider provider,
     IHttpContextAccessor? accessor = null
     ) : DbContext(options)
-{ 
+{
     private bool IsHttpRequest => accessor?.HttpContext is not null;
-    private bool IsSystemAdmin => accessor?.HttpContext?.User.IsInRole(BuilderRoleNames.SystemAdmin) == true;
+    private bool IsSystemAdmin => BuilderRoleNames.IsSystemAdmin(accessor?.HttpContext?.User);
     private string? CurrentUserId => accessor?.HttpContext is { } context ? ApplicationEditingPolicy.UserId(context.User) : null;
     private bool IsTenantAdmin => accessor?.HttpContext?.User.IsInRole(BuilderRoleNames.TenantAdmin) == true;
     private bool IsWorkspaceDesigner => ApplicationEditingPolicy.HasWorkspaceRole(accessor?.HttpContext?.User ?? new ClaimsPrincipal(), "BuilderAdmin", "BuilderEditor", "BuilderViewer");
@@ -49,6 +49,7 @@ public sealed class BuilderDbContext(DbContextOptions<BuilderDbContext> options,
     public DbSet<BuilderPermissionGrant> PermissionGrants => Set<BuilderPermissionGrant>();
     public DbSet<BuilderWorkflow> Workflows => Set<BuilderWorkflow>();
     public DbSet<BuilderWorkflowApprovalPolicy> WorkflowApprovalPolicies => Set<BuilderWorkflowApprovalPolicy>();
+    public DbSet<BuilderWorkflowDelegation> WorkflowDelegations => Set<BuilderWorkflowDelegation>();
     public DbSet<BuilderConnector> Connectors => Set<BuilderConnector>();
     public DbSet<BuilderRecordRelationship> RecordRelationships => Set<BuilderRecordRelationship>();
     public DbSet<BuilderWorkflowInstance> WorkflowInstances => Set<BuilderWorkflowInstance>();
@@ -64,17 +65,47 @@ public sealed class BuilderDbContext(DbContextOptions<BuilderDbContext> options,
     public DbSet<BuilderScheduledJob> ScheduledJobs => Set<BuilderScheduledJob>();
     public DbSet<BuilderKnowledgeDocument> KnowledgeDocuments => Set<BuilderKnowledgeDocument>();
     public DbSet<BuilderRule> Rules => Set<BuilderRule>();
+    public DbSet<BuilderRuleVersion> RuleVersions => Set<BuilderRuleVersion>();
     public DbSet<BuilderNotification> Notifications => Set<BuilderNotification>();
+    public DbSet<BuilderNotificationPreference> NotificationPreferences => Set<BuilderNotificationPreference>();
     public DbSet<BuilderPlatformEvent> PlatformEvents => Set<BuilderPlatformEvent>();
     public DbSet<BuilderAiTenantPolicy> AiTenantPolicies => Set<BuilderAiTenantPolicy>();
+    public DbSet<BuilderAiApplicationProposal> AiApplicationProposals => Set<BuilderAiApplicationProposal>();
     public DbSet<BuilderAiUserModel> AiUserModels => Set<BuilderAiUserModel>();
     public DbSet<BuilderAiUsage> AiUsage => Set<BuilderAiUsage>();
     public DbSet<BuilderAiUsagePeriod> AiUsagePeriods => Set<BuilderAiUsagePeriod>();
     public DbSet<BuilderUserFavouriteLink> UserFavouriteLinks => Set<BuilderUserFavouriteLink>();
 
-    /*public DbSet<TimeTickerEntity> TimeTickers { get; set; }
-    public DbSet<CronTickerEntity> CronTickers { get; set; }
-    public DbSet<CronTickerOccurrenceEntity<CronTickerEntity>> CronTickerOccurrences { get; set; }*/
+
+    #region  Sorte Federation human resources
+    public DbSet<Department> Departments => Set<Department>();
+    public DbSet<DepartmentShift> DepartmentShifts => Set<DepartmentShift>();
+    public DbSet<JobTitle> JobTitles => Set<JobTitle>();
+    public DbSet<Schedule> Schedules => Set<Schedule>();
+    public DbSet<Vacation> Vacations => Set<Vacation>();
+    public DbSet<VacationsType> VacationsTypes => Set<VacationsType>();
+    public DbSet<Personnel> Personnels => Set<Personnel>();
+    public DbSet<VacationApprovalStep> VacationApprovalSteps => Set<VacationApprovalStep>();
+    public DbSet<VacationSetting> VacationSettings => Set<VacationSetting>();
+
+    #endregion
+
+
+    #region Sorte Federation User Management
+    /*
+        public DbSet<Role> Roles { get; set; }
+        public DbSet<User> Users { get; set; }
+        public DbSet<UserRole> UserRoles { get; set; }
+        public DbSet<UserGroup> AppUserGroups { get; set; }
+        public DbSet<Group> Groups { get; set; }
+        public DbSet<GroupPermission> GroupPermissions { get; set; }
+        public DbSet<GroupRole> GroupRoles { get; set; }
+        public DbSet<RefreshToken> RefreshTokens { get; set; }
+        public DbSet<Permission> AppPermissions { get; set; }
+        public DbSet<RolePermission> RolePermissions { get; set; }
+        public DbSet<UserPermission> UserPermissions { get; set; }
+        */
+    #endregion
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -115,6 +146,16 @@ public sealed class BuilderDbContext(DbContextOptions<BuilderDbContext> options,
         modelBuilder.Entity<TenantTableMapping>().Property(x => x.DestinationFieldName).HasMaxLength(160);
         modelBuilder.Entity<TenantTableMapping>().Property(x => x.SourceFieldDescription).HasMaxLength(1000);
         modelBuilder.Entity<BuilderApplication>().Property(x => x.CreatedByUserId).HasMaxLength(200);
+        modelBuilder.Entity<BuilderAiApplicationProposal>().ToTable("AiApplicationProposals");
+        modelBuilder.Entity<BuilderAiApplicationProposal>().Property(x => x.OwnerUserId).HasMaxLength(200).IsRequired();
+        modelBuilder.Entity<BuilderAiApplicationProposal>().Property(x => x.Purpose).HasMaxLength(40).IsRequired();
+        modelBuilder.Entity<BuilderAiApplicationProposal>().Property(x => x.PromptSha256).HasMaxLength(64).IsRequired();
+        modelBuilder.Entity<BuilderAiApplicationProposal>().Property(x => x.Provider).HasMaxLength(80).IsRequired();
+        modelBuilder.Entity<BuilderAiApplicationProposal>().Property(x => x.Model).HasMaxLength(160).IsRequired();
+        modelBuilder.Entity<BuilderAiApplicationProposal>().Property(x => x.ProposalJson).HasColumnType("jsonb").IsRequired();
+        modelBuilder.Entity<BuilderAiApplicationProposal>().Property(x => x.Status).HasMaxLength(16).IsRequired();
+        modelBuilder.Entity<BuilderAiApplicationProposal>().Property(x => x.Version).IsConcurrencyToken();
+        modelBuilder.Entity<BuilderAiApplicationProposal>().HasIndex(x => new { x.TenantId, x.OwnerUserId, x.Status, x.ExpiresAt });
         modelBuilder.Entity<BuilderApplicationUser>().ToTable("ApplicationUsers");
         modelBuilder.Entity<BuilderApplicationUser>().Property(x => x.Email).HasMaxLength(320).IsRequired();
         modelBuilder.Entity<BuilderApplicationUser>().Property(x => x.NormalizedEmail).HasMaxLength(320).IsRequired();
@@ -125,16 +166,21 @@ public sealed class BuilderDbContext(DbContextOptions<BuilderDbContext> options,
         modelBuilder.Entity<BuilderApplicationMembership>().Property(x => x.Role).HasMaxLength(80).IsRequired();
         modelBuilder.Entity<BuilderApplicationMembership>().HasIndex(x => new { x.TenantId, x.ApplicationId, x.UserId }).IsUnique();
         modelBuilder.Entity<BuilderApplicationUser>().HasAlternateKey(x => new { x.TenantId, x.Id });
+
         modelBuilder.Entity<BuilderApplicationMembership>().HasOne<BuilderApplication>().WithMany()
             .HasForeignKey(x => new { x.TenantId, x.ApplicationId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Cascade);
+
         modelBuilder.Entity<BuilderApplicationMembership>().HasOne(x => x.User).WithMany(x => x.Memberships)
             .HasForeignKey(x => new { x.TenantId, x.UserId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Cascade);
+
         modelBuilder.Entity<BuilderWorkspaceAccess>().ToTable("BuilderWorkspaceAccess");
         modelBuilder.Entity<BuilderWorkspaceAccess>().Property(x => x.Role).HasMaxLength(32).IsRequired();
         modelBuilder.Entity<BuilderWorkspaceAccess>().HasIndex(x => new { x.TenantId, x.UserId }).IsUnique();
+
         modelBuilder.Entity<BuilderWorkspaceAccess>().HasOne(x => x.User).WithMany()
             .HasForeignKey(x => new { x.TenantId, x.UserId })
             .HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Cascade);
+
         modelBuilder.Entity<BuilderApplicationRole>().ToTable("ApplicationRoles");
         modelBuilder.Entity<BuilderApplicationRole>().Property(x => x.Key).HasMaxLength(100).IsRequired();
         modelBuilder.Entity<BuilderApplicationRole>().Property(x => x.Name).HasMaxLength(160).IsRequired();
@@ -245,6 +291,12 @@ public sealed class BuilderDbContext(DbContextOptions<BuilderDbContext> options,
         modelBuilder.Entity<BuilderWorkflowApprovalPolicy>().Property(x => x.Name).HasMaxLength(160).IsRequired();
         modelBuilder.Entity<BuilderWorkflowApprovalPolicy>().Property(x => x.StepsJson).HasColumnType("jsonb").IsRequired();
         modelBuilder.Entity<BuilderWorkflowApprovalPolicy>().HasIndex(x => new { x.TenantId, x.ApplicationId, x.Key }).IsUnique();
+        modelBuilder.Entity<BuilderWorkflowDelegation>().ToTable("WorkflowDelegations");
+        modelBuilder.Entity<BuilderWorkflowDelegation>().Property(x => x.Reason).HasMaxLength(500);
+        modelBuilder.Entity<BuilderWorkflowDelegation>().Property(x => x.DelegatorRole).HasMaxLength(120);
+        modelBuilder.Entity<BuilderWorkflowDelegation>().HasIndex(x => new { x.TenantId, x.ApplicationId, x.DelegatorUserId, x.StartsAt, x.EndsAt });
+        modelBuilder.Entity<BuilderWorkflowDelegation>().HasIndex(x => new { x.TenantId, x.ApplicationId, x.DelegateUserId, x.StartsAt, x.EndsAt });
+        modelBuilder.Entity<BuilderWorkflowDelegation>().HasIndex(x => new { x.TenantId, x.ApplicationId, x.DelegatorRole, x.StartsAt, x.EndsAt });
         modelBuilder.Entity<BuilderConnector>().Property(x => x.ConfigurationJson).HasColumnType("jsonb");
         modelBuilder.Entity<BuilderRelationship>().HasIndex(x => new { x.TenantId, x.SourceObjectId, x.Key }).IsUnique();
         modelBuilder.Entity<BuilderPermission>().HasIndex(x => new { x.TenantId, x.ApplicationId, x.Key }).IsUnique();
@@ -256,6 +308,18 @@ public sealed class BuilderDbContext(DbContextOptions<BuilderDbContext> options,
         modelBuilder.Entity<BuilderRecordRelationship>().HasIndex(x => new { x.TenantId, x.RelationshipId, x.SourceRecordId, x.TargetRecordId }).IsUnique();
         modelBuilder.Entity<BuilderWorkflowInstance>().HasIndex(x => new { x.TenantId, x.WorkflowId, x.RecordId }).IsUnique();
         modelBuilder.Entity<BuilderWorkflowInstance>().Property(x => x.CurrentState).HasMaxLength(120);
+        modelBuilder.Entity<BuilderWorkflowInstance>().Ignore(x => x.ExecutionStateJson);
+        modelBuilder.Entity<BuilderWorkflowTask>().Ignore(x => x.ExecutionContextJson);
+        modelBuilder.Entity<BuilderWorkflowTask>().Ignore(x => x.NotificationLeaseId);
+        modelBuilder.Entity<BuilderWorkflowTask>().Ignore(x => x.NotificationLeaseAt);
+        modelBuilder.Entity<BuilderWorkflowTask>().Ignore(x => x.NotificationRetryAt);
+        modelBuilder.Entity<BuilderWorkflowTask>().Ignore(x => x.NotificationSentAt);
+        modelBuilder.Entity<BuilderWorkflowTask>().Ignore(x => x.NotificationGeneration);
+        modelBuilder.Entity<BuilderWorkflowTask>().Ignore(x => x.NotificationAttempts);
+        modelBuilder.Entity<BuilderWorkflowTask>().Ignore(x => x.NotificationLastError);
+        modelBuilder.Entity<BuilderWorkflowTask>().Ignore(x => x.DecisionOutcome);
+        modelBuilder.Entity<BuilderWorkflowTask>().Ignore(x => x.DecisionComment);
+        modelBuilder.Entity<BuilderWorkflowTask>().Ignore(x => x.DecidedByUserId);
         modelBuilder.Entity<BuilderWorkflowInstance>().HasMany(x => x.Tasks).WithOne(x => x.WorkflowInstance).HasForeignKey(x => x.WorkflowInstanceId).OnDelete(DeleteBehavior.Cascade);
         modelBuilder.Entity<BuilderWorkflow>().HasMany(x => x.Transitions).WithOne().HasForeignKey(x => x.WorkflowId).OnDelete(DeleteBehavior.Cascade);
         modelBuilder.Entity<BuilderWorkflowTransition>().Property(x => x.ConditionJson).HasColumnType("jsonb");
@@ -279,16 +343,31 @@ public sealed class BuilderDbContext(DbContextOptions<BuilderDbContext> options,
         modelBuilder.Entity<BuilderScheduledJob>().HasIndex(x => new { x.TenantId, x.ApplicationId, x.Key }).IsUnique();
         modelBuilder.Entity<BuilderFeatureFlag>().Property(x => x.RulesJson).HasColumnType("jsonb");
         modelBuilder.Entity<BuilderScheduledJob>().Property(x => x.ActionJson).HasColumnType("jsonb");
+        modelBuilder.Entity<BuilderScheduledJob>().Property(x => x.SchedulerJobId).HasMaxLength(200);
         modelBuilder.Entity<BuilderScheduledJob>().Property(x => x.TimeZoneId).HasDefaultValue("Europe/Istanbul");
         modelBuilder.Entity<BuilderScheduledJob>().Property(x => x.ScheduleType).HasDefaultValue("recurring");
         modelBuilder.Entity<BuilderKnowledgeDocument>().Property(x => x.MetadataJson).HasColumnType("jsonb");
         modelBuilder.Entity<BuilderKnowledgeDocument>().HasIndex(x => new { x.TenantId, x.Key }).IsUnique();
         modelBuilder.Entity<BuilderRule>().HasIndex(x => new { x.TenantId, x.ApplicationId, x.Key }).IsUnique();
         modelBuilder.Entity<BuilderRule>().Property(x => x.DefinitionJson).HasColumnType("jsonb");
+        modelBuilder.Entity<BuilderRule>().Property(x => x.Version).IsConcurrencyToken();
+        modelBuilder.Entity<BuilderRuleVersion>().ToTable("RuleVersions");
+        modelBuilder.Entity<BuilderRuleVersion>().Property(x => x.DefinitionJson).HasColumnType("jsonb").IsRequired();
+        modelBuilder.Entity<BuilderRuleVersion>().Property(x => x.Key).HasMaxLength(160).IsRequired();
+        modelBuilder.Entity<BuilderRuleVersion>().Property(x => x.Name).HasMaxLength(300).IsRequired();
+        modelBuilder.Entity<BuilderRuleVersion>().Property(x => x.ChangeType).HasMaxLength(40).IsRequired();
+        modelBuilder.Entity<BuilderRuleVersion>().HasIndex(x => new { x.TenantId, x.RuleId, x.Revision }).IsUnique();
+        modelBuilder.Entity<BuilderRuleVersion>().HasIndex(x => new { x.TenantId, x.ApplicationId, x.RuleId, x.CreatedAt });
         modelBuilder.Entity<BuilderNotification>().HasIndex(x => new { x.TenantId, x.RecipientId, x.ReadAt });
         modelBuilder.Entity<BuilderNotification>().Property(x => x.RecipientId).HasMaxLength(200);
+        modelBuilder.Entity<BuilderNotificationPreference>().ToTable("NotificationPreferences");
+        modelBuilder.Entity<BuilderNotificationPreference>().Property(x => x.RecipientId).HasMaxLength(200).IsRequired();
+        modelBuilder.Entity<BuilderNotificationPreference>().Property(x => x.WorkflowTaskEmailEnabled).HasDefaultValue(true);
+        modelBuilder.Entity<BuilderNotificationPreference>().Property(x => x.Version).IsConcurrencyToken();
+        modelBuilder.Entity<BuilderNotificationPreference>().HasIndex(x => new { x.TenantId, x.RecipientId }).IsUnique();
         modelBuilder.Entity<BuilderPlatformEvent>().Property(x => x.PayloadJson).HasColumnType("jsonb");
         modelBuilder.Entity<BuilderPlatformEvent>().HasIndex(x => new { x.TenantId, x.Status, x.CreatedAt });
+        modelBuilder.Entity<BuilderPlatformEvent>().HasIndex(x => new { x.TenantId, x.ApplicationId, x.RuleId, x.Status, x.CreatedAt });
         modelBuilder.Entity<BuilderAiTenantPolicy>().HasIndex(x => x.TenantId).IsUnique();
         modelBuilder.Entity<BuilderAiTenantPolicy>().Property(x => x.Mode).HasMaxLength(32);
         modelBuilder.Entity<BuilderAiTenantPolicy>().Property(x => x.Provider).HasMaxLength(80);
@@ -369,6 +448,7 @@ public sealed class BuilderDbContext(DbContextOptions<BuilderDbContext> options,
 
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
+        EnsureRuleVersionsAreAppendOnly();
         EnsureTenantWrites();
         EnsureApplicationWritesAsync(CancellationToken.None).GetAwaiter().GetResult();
         return base.SaveChanges(acceptAllChangesOnSuccess);
@@ -379,9 +459,17 @@ public sealed class BuilderDbContext(DbContextOptions<BuilderDbContext> options,
 
     public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
     {
+        EnsureRuleVersionsAreAppendOnly();
         EnsureTenantWrites();
         await EnsureApplicationWritesAsync(cancellationToken);
         return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
+
+    private void EnsureRuleVersionsAreAppendOnly()
+    {
+        if (ChangeTracker.Entries<BuilderRuleVersion>().Any(entry =>
+                entry.State is EntityState.Modified or EntityState.Deleted))
+            throw new InvalidOperationException("Business rule revisions are append-only and cannot be changed or deleted.");
     }
 
     private async Task EnsureApplicationWritesAsync(CancellationToken token)
@@ -411,7 +499,7 @@ public sealed class BuilderDbContext(DbContextOptions<BuilderDbContext> options,
             // governed by their runtime permissions, not design ownership.
             if (entry.Entity is BuilderObject or BuilderApplicationScreen or BuilderApplicationModule or BuilderApplicationMenuItem
                 or BuilderApplicationVersion or BuilderWorkflow or BuilderConnector or BuilderPermission or BuilderReport
-                or BuilderDashboard or BuilderFeatureFlag or BuilderScheduledJob or BuilderRule or BuilderEmailTemplate)
+                or BuilderDashboard or BuilderFeatureFlag or BuilderScheduledJob or BuilderRule or BuilderRuleVersion or BuilderEmailTemplate)
             {
                 appIds.Add((Guid)entry.Property("ApplicationId").CurrentValue!);
                 if (entry.State != EntityState.Added) appIds.Add((Guid)entry.Property("ApplicationId").OriginalValue!);
@@ -460,8 +548,25 @@ public sealed class BuilderDbContext(DbContextOptions<BuilderDbContext> options,
     private void EnsureTenantWrites()
     {
         if (!IsHttpRequest || IsSystemAdmin) return;
-        if (ChangeTracker.Entries<BuilderEntity>().Any(entry =>
-            (entry.State is EntityState.Added or EntityState.Modified or EntityState.Deleted) &&
+        var changed = ChangeTracker.Entries<BuilderEntity>()
+            .Where(entry => entry.State is EntityState.Added or EntityState.Modified or EntityState.Deleted)
+            .ToArray();
+
+        // Public individual signup creates exactly one account and its workspace
+        // membership under a newly-created tenant. Keep this exception bound to
+        // that endpoint and those two added entity types; all other tenant writes
+        // still require the authenticated tenant or a SystemAdmin.
+        var request = accessor?.HttpContext?.Request;
+        var isIndividualSignup = accessor?.HttpContext?.User.Identity?.IsAuthenticated != true &&
+            request is not null && request.Method == HttpMethods.Post &&
+            request.Path.Value?.EndsWith("/builder-workspace/signup", StringComparison.OrdinalIgnoreCase) == true;
+        if (isIndividualSignup && changed.Length == 2 &&
+            changed.All(entry => entry.State == EntityState.Added) &&
+            changed.Count(entry => entry.Entity is BuilderApplicationUser) == 1 &&
+            changed.Count(entry => entry.Entity is BuilderWorkspaceAccess) == 1)
+            return;
+
+        if (changed.Any(entry =>
             entry.Metadata.FindProperty(nameof(BuilderEntity.TenantId)) is not null &&
             (CurrentTenantId == Guid.Empty || entry.Entity.TenantId != CurrentTenantId ||
              entry.State != EntityState.Added && entry.OriginalValues.GetValue<Guid>(nameof(BuilderEntity.TenantId)) != CurrentTenantId)))

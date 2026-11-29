@@ -7,7 +7,7 @@ public static class ApplicationEditingPolicy
     public static bool CanEdit(ClaimsPrincipal user, BuilderApplication app)
     {
         if (user.Identity?.IsAuthenticated != true) return false;
-        if (user.IsInRole(BuilderRoleNames.SystemAdmin)) return true;
+        if (BuilderRoleNames.IsSystemAdmin(user)) return true;
         if (!Guid.TryParse(user.FindFirstValue("tenant_id") ?? user.FindFirstValue("company_id")
             ?? user.FindFirstValue("companyId"), out var tenant) || tenant != app.TenantId) return false;
         return user.IsInRole(BuilderRoleNames.TenantAdmin) || HasWorkspaceRole(user, "BuilderAdmin", "BuilderEditor")
@@ -17,7 +17,7 @@ public static class ApplicationEditingPolicy
     public static bool CanView(ClaimsPrincipal user, BuilderApplication app)
     {
         if (user.Identity?.IsAuthenticated != true) return false;
-        if (user.IsInRole(BuilderRoleNames.SystemAdmin)) return true;
+        if (BuilderRoleNames.IsSystemAdmin(user)) return true;
         if (!Guid.TryParse(user.FindFirstValue("tenant_id") ?? user.FindFirstValue("company_id")
             ?? user.FindFirstValue("companyId"), out var tenant) || tenant != app.TenantId) return false;
         return user.IsInRole(BuilderRoleNames.TenantAdmin) || HasWorkspaceRole(user, "BuilderAdmin", "BuilderEditor", "BuilderViewer")

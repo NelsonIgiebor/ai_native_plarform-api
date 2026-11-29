@@ -1,7 +1,5 @@
 using System.Diagnostics;
 using System.Net.Http.Headers;
-using System.Text.Json;
-using SorteFederation.Builders.Services;
 using Microsoft.Extensions.AI;
 using OllamaSharp;
 using OllamaSharp.Models;
@@ -10,8 +8,10 @@ namespace SorteFederation.Builders.Services;
 
 public sealed record AiCompletionResult(string Provider, string Model, string? Content, long InputTokens, long OutputTokens, bool IsEstimated);
 
-public sealed class AiInferenceTimeoutException(TimeSpan timeout, Exception? innerException = null)
-    : TimeoutException($"Local AI generation exceeded its {timeout.TotalMinutes:0}-minute timeout. Increase AI:Local:RequestTimeoutSeconds or use a smaller prompt/model.", innerException);
+public sealed class AiRequestPolicyException(string message) : InvalidOperationException(message);
+
+public sealed class AiInferenceTimeoutException(TimeSpan timeout, Exception? innerException = null, string provider = "Local AI")
+    : TimeoutException($"{provider} generation exceeded its {timeout.TotalMinutes:0}-minute timeout. Increase the configured AI request timeout or use a smaller prompt/model.", innerException);
 
 public static class LocalAiTimeoutOptions
 {
@@ -38,8 +38,20 @@ public sealed class AiInferenceService(
         string systemPrompt, string userPrompt, int? maxOutputTokens, bool jsonResponse, CancellationToken token,
         string? requestedProvider = null, string? requestedModel = null)
     {
-        var userId = httpContextAccessor.HttpContext is { } context ? ApplicationEditingPolicy.UserId(context.User) : null;
+        var currentUser = httpContextAccessor.HttpContext?.User;
+        var userId = currentUser is not null ? ApplicationEditingPolicy.UserId(currentUser) : null;
+        var isSystemAdmin = BuilderRoleNames.IsSystemAdmin(currentUser);
         var policy = await policies.ResolveAsync(tenantId, feature, token, userId);
+        if (isSystemAdmin)
+        {
+            // Platform administrators are not constrained by a tenant's AI quota or
+            // a tenant-level Disabled policy. Provider credentials still come from
+            // configured platform/user settings; absent one, use the local default.
+            if (policy.Mode.Equals("Disabled", StringComparison.OrdinalIgnoreCase))
+                policy = policy with { Mode = "Local", Provider = "ollama", Endpoint = null,
+                    Model = configuration["AI:Local:Model"] ?? "qwen3:8b", ApiKeyReference = null, ApiKey = null };
+            policy = policy with { MonthlyTokenLimit = 0, MonthlyRequestLimit = 0, MaxOutputTokens = 32_000 };
+        }
         var localModel = configuration["AI:Local:Model"] ?? "qwen3:8b";
         // A user's saved cloud model is an optional alternative; local Ollama remains the default choice.
         if (requestedProvider?.Equals("ollama", StringComparison.OrdinalIgnoreCase) == true &&
@@ -51,19 +63,19 @@ public sealed class AiInferenceService(
                 policy = workspacePolicy with { Mode = "Local", Provider = "ollama", Endpoint = null, Model = localModel, ApiKeyReference = null, ApiKey = null };
         }
         if (policy.Mode.Equals("Disabled", StringComparison.OrdinalIgnoreCase))
-            throw new InvalidOperationException("AI is disabled for this tenant.");
+            throw new AiRequestPolicyException("AI is disabled for this tenant.");
 
         if (!string.IsNullOrWhiteSpace(requestedProvider) || !string.IsNullOrWhiteSpace(requestedModel))
         {
             if (!policy.Mode.Equals("CustomerCloud", StringComparison.OrdinalIgnoreCase) &&
                 !policy.Mode.Equals("Local", StringComparison.OrdinalIgnoreCase) &&
                 !policy.Mode.Equals("PlatformManaged", StringComparison.OrdinalIgnoreCase))
-                throw new InvalidOperationException("The selected AI provider is not available for this workspace.");
+                throw new AiRequestPolicyException("The selected AI provider is not available for this workspace.");
             if (!string.IsNullOrWhiteSpace(requestedProvider) && !requestedProvider.Equals(policy.Provider, StringComparison.OrdinalIgnoreCase))
-                throw new InvalidOperationException("Choose a provider configured for this workspace first.");
+                throw new AiRequestPolicyException("Choose a provider configured for this workspace first.");
             if (!string.IsNullOrWhiteSpace(requestedModel) &&
                 !requestedModel.Equals(policy.Model ?? (policy.Mode.Equals("Local", StringComparison.OrdinalIgnoreCase) ? localModel : null), StringComparison.OrdinalIgnoreCase))
-                throw new InvalidOperationException("The selected model is not configured for this account.");
+                throw new AiRequestPolicyException("The selected model is not configured for this account.");
         }
 
         var maximumOutput = Math.Clamp(maxOutputTokens ?? policy.MaxOutputTokens, 1, policy.MaxOutputTokens);
@@ -141,7 +153,7 @@ public sealed class AiInferenceService(
                 "Local Ollama inference for tenant {TenantId} using model {Model} exceeded {TimeoutSeconds} seconds after {ElapsedSeconds} seconds.",
                 policy.TenantId, policy.Model ?? configuration["AI:Local:Model"] ?? "qwen3:8b",
                 requestTimeout.TotalSeconds, timer.Elapsed.TotalSeconds);
-            throw new AiInferenceTimeoutException(requestTimeout, exception);
+            throw new AiInferenceTimeoutException(requestTimeout, exception, "Local Ollama");
         }
     }
 
@@ -181,18 +193,34 @@ public sealed class AiInferenceService(
             else request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", secret);
         }
 
-        using var response = await clients.CreateClient("builders-connectors").SendAsync(request, token);
-        response.EnsureSuccessStatusCode();
-        using var json = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(token), cancellationToken: token);
-        var root = json.RootElement;
-        var content = root.TryGetProperty("choices", out var choices) && choices.GetArrayLength() > 0 &&
-                      choices[0].TryGetProperty("message", out var message) && message.TryGetProperty("content", out var value)
-            ? value.GetString()
-            : root.TryGetProperty("content", out var direct) ? direct.GetString() : null;
-        var inputTokens = ReadUsage(root, "prompt_tokens", "input_tokens");
-        var outputTokens = ReadUsage(root, "completion_tokens", "output_tokens");
-        return new AiCompletionResult(policy.Provider.Length == 0 ? "openai-compatible" : policy.Provider,
-            model, content, inputTokens, outputTokens, inputTokens == 0 || outputTokens == 0);
+        var requestTimeout = TimeSpan.FromSeconds(int.TryParse(configuration["AI:Cloud:RequestTimeoutSeconds"], out var configuredTimeout)
+            ? Math.Clamp(configuredTimeout, 30, 1800)
+            : 300);
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+        timeout.CancelAfter(requestTimeout);
+        try
+        {
+            using var response = await clients.CreateClient("builders-ai-outbound").SendAsync(request,
+                HttpCompletionOption.ResponseHeadersRead, timeout.Token);
+            response.EnsureSuccessStatusCode();
+            using var json = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(timeout.Token), cancellationToken: timeout.Token);
+            var root = json.RootElement;
+            var content = root.TryGetProperty("choices", out var choices) && choices.GetArrayLength() > 0 &&
+                          choices[0].TryGetProperty("message", out var message) && message.TryGetProperty("content", out var value)
+                ? value.GetString()
+                : root.TryGetProperty("content", out var direct) ? direct.GetString() : null;
+            var inputTokens = ReadUsage(root, "prompt_tokens", "input_tokens");
+            var outputTokens = ReadUsage(root, "completion_tokens", "output_tokens");
+            return new AiCompletionResult(policy.Provider.Length == 0 ? "openai-compatible" : policy.Provider,
+                model, content, inputTokens, outputTokens, inputTokens == 0 || outputTokens == 0);
+        }
+        catch (OperationCanceledException exception) when (!token.IsCancellationRequested)
+        {
+            logger.LogWarning(exception,
+                "Cloud AI inference for tenant {TenantId} using model {Model} exceeded {TimeoutSeconds} seconds.",
+                policy.TenantId, model, requestTimeout.TotalSeconds);
+            throw new AiInferenceTimeoutException(requestTimeout, exception, "Cloud AI");
+        }
     }
 
     private static long ReadUsage(JsonElement root, string primary, string fallback) =>
@@ -202,31 +230,7 @@ public sealed class AiInferenceService(
 
     private static async Task EnsurePublicEndpointAsync(Uri uri, CancellationToken token)
     {
-        var addresses = System.Net.IPAddress.TryParse(uri.DnsSafeHost, out var literal)
-            ? [literal]
-            : await System.Net.Dns.GetHostAddressesAsync(uri.DnsSafeHost, token);
-        if (addresses.Length == 0 || addresses.Any(address => !IsPublicAddress(address)))
-            throw new InvalidOperationException("The AI endpoint must resolve only to public network addresses.");
-    }
-
-    public static bool IsPublicAddress(System.Net.IPAddress address)
-    {
-        if (address.IsIPv4MappedToIPv6) address = address.MapToIPv4();
-        if (System.Net.IPAddress.IsLoopback(address) || address.Equals(System.Net.IPAddress.Any) ||
-            address.Equals(System.Net.IPAddress.IPv6Any) || address.Equals(System.Net.IPAddress.IPv6None) ||
-            address.IsIPv6LinkLocal || address.IsIPv6SiteLocal || address.IsIPv6Multicast) return false;
-        if (address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6)
-        {
-            var bytes = address.GetAddressBytes();
-            return (bytes[0] & 0xfe) != 0xfc; // block unique-local fc00::/7
-        }
-        if (address.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork) return false;
-        var b = address.GetAddressBytes();
-        return b[0] != 0 && b[0] != 10 && b[0] != 127 && b[0] < 224 &&
-            !(b[0] == 100 && b[1] is >= 64 and <= 127) &&
-            !(b[0] == 169 && b[1] == 254) &&
-            !(b[0] == 172 && b[1] is >= 16 and <= 31) &&
-            !(b[0] == 192 && b[1] == 168) &&
-            !(b[0] == 198 && b[1] is 18 or 19);
+        if (!await PublicOutboundSockets.HasPublicAddressAsync(uri.DnsSafeHost, token))
+            throw new InvalidOperationException("The AI endpoint must resolve to a public network address.");
     }
 }

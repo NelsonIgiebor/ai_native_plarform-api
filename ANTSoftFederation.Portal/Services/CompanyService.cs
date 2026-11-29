@@ -1,22 +1,27 @@
  
-using SorteFederation.Shared.Realtime;
-
 namespace SorteFederation.ANTApplications.Services;
 
 public class CompanyService : BaseService, ICompanyService
 {
+    private const long MaxCompanyLogoBytes = 5 * 1024 * 1024;
     private readonly ANTSoftPortalDbContext _context;
     private readonly IRealtimeEventBus _eventBus;
+    private readonly IWebHostEnvironment _environment;
+    private readonly ISecurityService _securityService;
 
-    public CompanyService(ANTSoftPortalDbContext context, IRealtimeEventBus eventBus)
+    public CompanyService(ANTSoftPortalDbContext context, IRealtimeEventBus eventBus, IWebHostEnvironment environment,
+        ISecurityService securityService)
     {
         _context = context;
         _eventBus = eventBus;
+        _environment = environment;
+        _securityService = securityService;
     }
 
     public async Task<(IEnumerable<CompanyListDto> Companies, int TotalCount)> GetCompaniesAsync(int page = 1, int pageSize = 10, string? search = null)
     {
         var query = _context.Companies.AsQueryable();
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
 
         // Apply search filter if provided
         if (!string.IsNullOrWhiteSpace(search))
@@ -33,12 +38,35 @@ public class CompanyService : BaseService, ICompanyService
             .Take(pageSize)
             .Select(c => new CompanyListDto
             {
-               // CompanyId = c.Id,
+                Id = c.Id,
                 Name = c.Name,
-                IsIntegrator = c.IsIntegrator,
+                LogoUrl = c.LogoUrl,
+                ContactPersonName = c.ContactPersonName,
+                RegistrationNo = c.RegistrationNo,
                 CreatedAt = c.CreatedAt, 
                 UpdatedAt = c.UpdatedAt,
-                IsActive = c.RecordState == RecordState.Active
+                IsActive = c.RecordState == RecordState.Active,
+                Applications = c.CompanyApplications
+                    .Select(application => new CompanyApplicationSummaryDto
+                    {
+                        Id = application.Id,
+                        Name = application.Application.Name,
+                        ContractDate = application.ContractDate,
+                        InstallationDate = application.InstallationDate
+                    })
+                    .ToList(),
+                SubscriptionPlan = _context.TenantSubscriptions
+                    .Where(subscription => subscription.PortalTenantId == c.Id
+                        && subscription.Status == TenantSubscriptionStatus.Active
+                        && subscription.StartsOn <= today
+                        && subscription.EndsOn >= today)
+                    .OrderByDescending(subscription => subscription.StartsOn)
+                    .Select(subscription => new CompanySubscriptionPlanDto
+                    {
+                        Name = subscription.PlanName,
+                        Description = subscription.Plan.Description
+                    })
+                    .FirstOrDefault()
             })
             .ToListAsync();
 
@@ -53,6 +81,14 @@ public class CompanyService : BaseService, ICompanyService
             {
                 Id = c.Id,
                 Name = c.Name,
+                ContactPersonName = c.ContactPersonName,
+                ContactPersonEmailAddress = c.ContactPersonEmailAddress,
+                ContactPersonTelephoneNo = c.ContactPersonTelephoneNo,
+                RegistrationNo = c.RegistrationNo,
+                TaxOfficeName = c.TaxOfficeName,
+                TaxNumber = c.TaxNumber,
+                Address = c.Address,
+                LogoUrl = c.LogoUrl,
                 IsIntegrator = c.IsIntegrator,
                 
                 CreatedAt = c.CreatedAt,
@@ -82,47 +118,200 @@ public class CompanyService : BaseService, ICompanyService
         var tenantAdminRole = await _context.Roles.SingleOrDefaultAsync(role => role.Name == RoleNames.TenantAdmin)
             ?? throw new InvalidOperationException("The Tenant Admin role must be seeded before creating a company.");
 
-        await using var transaction = await _context.Database.BeginTransactionAsync();
-        var company = new Company
+        var strategy = _context.Database.CreateExecutionStrategy();
+        var companyId = Guid.Empty;
+
+        await strategy.ExecuteAsync(async () =>
         {
-            Name = name,
-            IsIntegrator = createDto.IsIntegrator,
-            ContactPersonEmailAddress = contactEmail,
-            CreatedBy = createDto.CreatedBy
-        };
+            // Retry attempts reuse this scoped DbContext. Clear entities from a failed
+            // attempt so the next attempt can rebuild and save the complete unit.
+            _context.ChangeTracker.Clear();
 
-        _context.Companies.Add(company);
-        var tenantAdmin = new User
+            await using var transaction = await _context.Database.BeginTransactionAsync();
+            var company = new Company
+            {
+                Name = name,
+                IsIntegrator = createDto.IsIntegrator,
+                ContactPersonName = createDto.ContactPersonName?.Trim() ?? string.Empty,
+                ContactPersonTelephoneNo = createDto.ContactPersonTelephoneNo?.Trim() ?? string.Empty,
+                RegistrationNo = createDto.RegistrationNo?.Trim() ?? string.Empty,
+                TaxOfficeName = createDto.TaxOfficeName?.Trim() ?? string.Empty,
+                TaxNumber = createDto.TaxNumber?.Trim() ?? string.Empty,
+                Address = createDto.Address?.Trim() ?? string.Empty,
+                LogoUrl = createDto.LogoUrl?.Trim() ?? string.Empty,
+                ContactPersonEmailAddress = contactEmail,
+                CreatedBy = createDto.CreatedBy
+            };
+
+            var salt = _securityService.GetpasswordSalt();
+            var password = _securityService.GetpasswordHash(salt, "ChangeMe123!");
+
+            _context.Companies.Add(company);
+            var tenantAdmin = new User
+            {
+                DisplayName = name,
+                Password = password,
+                Salt = salt,
+                Username = contactEmail,
+                Email = contactEmail,
+                TelePhone = string.Empty,
+                CompanyId = company.Id,
+                EmailVerified = false,
+                IsSystemAccount = false,
+                ChangePasswordOnFirstLogin = true,
+                CreatedBy = createDto.CreatedBy
+            };
+            _context.Users.Add(tenantAdmin);
+            _context.UserRoles.Add(new UserRole { UserId = tenantAdmin.Id, RoleId = tenantAdminRole.Id });
+
+            // Grant access to company applications that already exist. Company
+            // application links added later are handled by CompanyApplicationService.
+            var existingCompanyApplicationIds = await _context.CompanyApplications
+                .Where(application => application.CompanyId == company.Id && application.RecordState == RecordState.Active)
+                .Select(application => application.Id)
+                .ToListAsync();
+            foreach (var companyApplicationId in existingCompanyApplicationIds)
+                _context.UserApplications.Add(new UserApplication
+                {
+                    ANTFedUserId = tenantAdmin.Id,
+                    CompanyApplicationId = companyApplicationId,
+                    CreatedBy = createDto.CreatedBy
+                });
+
+            // User permissions are included in the login token so this tenant
+            // administrator receives every permission currently defined by Portal.
+            var permissionIds = await _context.Permissions
+                .Where(permission => permission.RecordState == RecordState.Active)
+                .Select(permission => permission.Id)
+                .ToListAsync();
+            foreach (var permissionId in permissionIds)
+                _context.UserPermissions.Add(new UserPermission
+                {
+                    UserId = tenantAdmin.Id,
+                    PermissionId = permissionId,
+                    CreatedBy = createDto.CreatedBy
+                });
+
+            await _context.SaveChangesAsync(acceptAllChangesOnSuccess: false);
+            await transaction.CommitAsync();
+            _context.ChangeTracker.AcceptAllChanges();
+            companyId = company.Id;
+        });
+
+        await PublishCompanyEventAsync(RabbitMQTopics.CompanyCreated, companyId, name);
+
+        return companyId;
+    }
+
+    public async Task<string> UploadCompanyLogoAsync(Guid id, IFormFile file, CancellationToken cancellationToken = default)
+    {
+        if (file is null || file.Length == 0)
+            throw new InvalidOperationException("Choose an image file to upload.");
+        if (file.Length > MaxCompanyLogoBytes)
+            throw new InvalidOperationException("Company logos must be 5 MB or smaller.");
+
+        var company = await _context.Companies.FirstOrDefaultAsync(item => item.Id == id, cancellationToken)
+            ?? throw new InvalidOperationException("Company not found.");
+
+        await using var input = file.OpenReadStream();
+        var signature = new byte[12];
+        var bytesRead = await input.ReadAsync(signature.AsMemory(0, signature.Length), cancellationToken);
+        var (extension, contentType) = GetCompanyLogoFormat(signature, bytesRead);
+        if (extension is null || contentType is null)
+            throw new InvalidOperationException("Upload a valid PNG, JPEG, WebP, or GIF image.");
+
+        input.Position = 0;
+        var directory = Path.Combine(_environment.ContentRootPath, "contents", "companies-logo");
+        Directory.CreateDirectory(directory);
+
+        var fileName = $"{company.Id:D}{extension}";
+        var destinationPath = Path.Combine(directory, fileName);
+        var temporaryPath = Path.Combine(directory, $".{company.Id:D}.{Guid.NewGuid():N}.tmp");
+
+        try
         {
-            DisplayName = name,
-            Username = contactEmail,
-            Email = contactEmail,
-            TelePhone = string.Empty,
-            CompanyId = company.Id,
-            EmailVerified = false,
-            IsSystemAccount = false,
-            ChangePasswordOnFirstLogin = true,
-            CreatedBy = createDto.CreatedBy
-        };
-        _context.Users.Add(tenantAdmin);
-        _context.UserRoles.Add(new UserRole { UserId = tenantAdmin.Id, RoleId = tenantAdminRole.Id });
-        await _context.SaveChangesAsync();
-        await transaction.CommitAsync();
+            await using (var output = new FileStream(temporaryPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, useAsync: true))
+                await input.CopyToAsync(output, cancellationToken);
 
-        await PublishCompanyEventAsync(RabbitMQTopics.CompanyCreated, company.Id, company.Name);
+            File.Move(temporaryPath, destinationPath, overwrite: true);
+            company.LogoUrl = $"/portal/companies/{company.Id:D}/logo";
+            await _context.SaveChangesAsync(cancellationToken);
 
-        return company.Id;
+            foreach (var oldExtension in new[] { ".png", ".jpg", ".webp", ".gif" })
+            {
+                var oldPath = Path.Combine(directory, $"{company.Id:D}{oldExtension}");
+                if (!string.Equals(oldPath, destinationPath, StringComparison.OrdinalIgnoreCase) && File.Exists(oldPath))
+                    File.Delete(oldPath);
+            }
+
+            return company.LogoUrl;
+        }
+        finally
+        {
+            if (File.Exists(temporaryPath)) File.Delete(temporaryPath);
+        }
+    }
+
+    public async Task<CompanyLogoFile?> GetCompanyLogoAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        var company = await _context.Companies.AsNoTracking()
+            .Where(item => item.Id == id)
+            .Select(item => new { item.Id, item.LogoUrl })
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (company is null || string.IsNullOrWhiteSpace(company.LogoUrl)) return null;
+
+        var directory = Path.Combine(_environment.ContentRootPath, "contents", "companies-logo");
+        foreach (var (extension, contentType) in new[]
+                 {
+                     (".png", "image/png"), (".jpg", "image/jpeg"), (".webp", "image/webp"), (".gif", "image/gif")
+                 })
+        {
+            var path = Path.Combine(directory, $"{company.Id:D}{extension}");
+            if (File.Exists(path)) return new CompanyLogoFile(path, contentType);
+        }
+
+        return null;
+    }
+
+    private static (string? Extension, string? ContentType) GetCompanyLogoFormat(byte[] bytes, int length)
+    {
+        if (length >= 8 && bytes.AsSpan(0, 8).SequenceEqual(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 }))
+            return (".png", "image/png");
+        if (length >= 3 && bytes[0] == 0xff && bytes[1] == 0xd8 && bytes[2] == 0xff)
+            return (".jpg", "image/jpeg");
+        if (length >= 12 && bytes.AsSpan(0, 4).SequenceEqual("RIFF"u8) && bytes.AsSpan(8, 4).SequenceEqual("WEBP"u8))
+            return (".webp", "image/webp");
+        if (length >= 6 && (bytes.AsSpan(0, 6).SequenceEqual("GIF87a"u8) || bytes.AsSpan(0, 6).SequenceEqual("GIF89a"u8)))
+            return (".gif", "image/gif");
+        return (null, null);
     }
 
     public async Task<bool> UpdateCompanyAsync(Guid id, UpdateCompanyDto updateDto)
     {
-        var company = await _context.Companies.FindAsync(id);
+        var name = updateDto.Name?.Trim();
+        var email = updateDto.ContactPersonEmailAddress?.Trim();
+        if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(email) || !new EmailAddressAttribute().IsValid(email))
+            throw new InvalidOperationException("A company name and valid contact email address are required.");
+
+        var company = await _context.Companies.SingleOrDefaultAsync(item => item.Id == id);
         
         if (company == null)
             return false;
 
-        company.Name = updateDto.Name;
-        company.IsIntegrator = updateDto.IsIntegrator;
+        if (await _context.Users.AnyAsync(user => user.CompanyId != id && (user.Username == email || user.Email == email)))
+            throw new InvalidOperationException("A user with this contact email address already exists.");
+
+        company.Name = name;
+        company.ContactPersonName = updateDto.ContactPersonName?.Trim() ?? string.Empty;
+        company.ContactPersonEmailAddress = email;
+        company.ContactPersonTelephoneNo = updateDto.ContactPersonTelephoneNo?.Trim() ?? string.Empty;
+        company.RegistrationNo = updateDto.RegistrationNo?.Trim() ?? string.Empty;
+        company.TaxOfficeName = updateDto.TaxOfficeName?.Trim() ?? string.Empty;
+        company.TaxNumber = updateDto.TaxNumber?.Trim() ?? string.Empty;
+        company.Address = updateDto.Address?.Trim() ?? string.Empty;
+        if (updateDto.IsIntegrator.HasValue)
+            company.IsIntegrator = updateDto.IsIntegrator;
         company.UpdatedBy = updateDto.UpdatedBy;
         company.UpdatedAt = DateTime.UtcNow;
 

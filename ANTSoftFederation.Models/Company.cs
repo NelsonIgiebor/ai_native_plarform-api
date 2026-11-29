@@ -10,8 +10,6 @@ public partial class Company: BaseEntity
         CompanyApplicationLicences = new HashSet<CompanyApplicationLicence>();
     }
      
-    public Guid? CompanyId { get; set; }
-
     [Required]
     public string Name { get; set; }
 

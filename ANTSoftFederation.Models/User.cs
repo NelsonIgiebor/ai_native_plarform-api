@@ -29,6 +29,7 @@ public class User : BaseEntity
     public bool? ChangePasswordOnFirstLogin { get; set; } = false;
     public TwoFactorType? TwoFactorType { get; set; } = null;
     public DateTimeOffset? LastLoginDate { get; set; }
+
     public Guid? CompanyId { get; set; }
     public Company? Company { get; set; }
 

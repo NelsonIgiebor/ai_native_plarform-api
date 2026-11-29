@@ -1,0 +1,472 @@
+@if (!manifest()) {
+  <main class="loading">
+    <p>{{ error() || "Loading application…" }}</p>
+  </main>
+} @else if (mustChangePassword()) {
+  <main class="login-shell">
+    <form class="login-card" (ngSubmit)="changeInitialPassword()">
+      <p class="eyebrow">ACCOUNT SECURITY</p>
+      <h1>Set a new password</h1>
+      <p>Your administrator provided a temporary password. Choose a new password to continue.</p>
+      @if (error()) {
+        <div class="message error" role="alert">{{ error() }}</div>
+      }
+      <label>New password<input name="newPassword" type="password" [(ngModel)]="newPassword" autocomplete="new-password" minlength="12" required /></label>
+      <label>Confirm new password<input name="confirmPassword" type="password" [(ngModel)]="confirmPassword" autocomplete="new-password" minlength="12" required /></label>
+      <small>Use at least 12 characters. You will sign in again after updating it.</small>
+      <button type="submit" [disabled]="busy()">{{ busy() ? "Updating…" : "Update password" }}</button>
+      <button class="secondary-button" type="button" (click)="logout()">Sign out</button>
+    </form>
+  </main>
+} @else if (!token()) {
+  <main class="login-shell">
+    <form class="login-card" (ngSubmit)="login()">
+      <p class="eyebrow">SORTE APPLICATION</p>
+      <h1>{{ appName() }}</h1>
+      <p>Sign in to continue.</p>
+      @if (notice()) {
+        <div class="message success" role="status">{{ notice() }}</div>
+      }
+      @if (error()) {
+        <div class="message error" role="alert">{{ error() }}</div>
+      }
+      <label
+        >Email<input
+          name="userName"
+          [(ngModel)]="userName"
+          autocomplete="username"
+          required
+      /></label>
+      <label
+        >Password<input
+          name="password"
+          type="password"
+          [(ngModel)]="password"
+          autocomplete="current-password"
+          required
+      /></label>
+      <button type="submit" [disabled]="busy()">
+        {{ busy() ? "Signing in…" : "Sign in" }}
+      </button>
+    </form>
+  </main>
+} @else {
+  <div
+    class="app-shell"
+    [style.--primary]="theme().primaryColor || '#5e4fa2'"
+    [style.--app-bg]="theme().backgroundColor || '#f3f4f6'"
+    [style.--surface]="theme().surfaceColor || '#fff'"
+    [style.--text]="theme().textColor || '#1f2937'"
+    [style.font-family]="theme().fontFamily || 'Inter, sans-serif'"
+  >
+    <aside class="sidebar">
+      <div class="brand">
+        @if (theme().logoUrl) {
+          <img [src]="theme().logoUrl" [alt]="appName()" />
+        }
+        <strong>{{ appName() }}</strong>
+      </div>
+      <nav aria-label="Application pages">
+        @for (item of navigationItems(); track item.key) {
+          <button
+            type="button"
+            [class.active]="activePage() === item.key"
+            (click)="navigate(item.key)"
+          >
+            {{ item.title }}
+          </button>
+        }
+      </nav>
+      <button class="sign-out" type="button" (click)="logout()">
+        Sign out
+      </button>
+    </aside>
+    <main class="workspace">
+      <header class="topbar">
+        <div>
+          <small>{{ appName() }}</small>
+          <h1>
+            {{
+              currentScreen() ? screenTitle(currentScreen()!) : "Application"
+            }}
+          </h1>
+        </div>
+        <span
+          >v{{
+            manifest()?.PublishedVersion ?? manifest()?.publishedVersion
+          }}</span
+        >
+      </header>
+      @if (error()) {
+        <div class="message error" role="alert">{{ error() }}</div>
+      }
+      @if (dataWarning()) {
+        <div class="message warning" role="status">{{ dataWarning() }}</div>
+      }
+      @if (notice()) {
+        <div class="message success" role="status">{{ notice() }}</div>
+      }
+      @if (currentScreen(); as screen) {
+        @if (screen.DefinitionJson || screen.definitionJson) {
+          <section class="page-content">
+            <ng-container
+              *ngTemplateOutlet="tree; context: { $implicit: pageNodes() }"
+            />
+          </section>
+        } @else if (screen.HtmlContent || screen.htmlContent) {
+          <article
+            class="html-content"
+            [innerHTML]="screen.HtmlContent ?? screen.htmlContent"
+          ></article>
+        } @else {
+          <p class="empty">This page has no content.</p>
+        }
+      } @else {
+        <p class="empty">{{ navigationItems().length ? "Choose a page from the menu." : "No pages are currently available." }}</p>
+      }
+    </main>
+  </div>
+}
+
+<ng-template #tree let-items>
+  @for (node of items; track node.id ?? $index) {
+    <div
+      class="page-node"
+      [ngStyle]="nodeStyle(node)"
+      [class.node-container]="nodeType(node) === 'container'"
+    >
+      @switch (nodeType(node)) {
+        @case ("container") {
+          @if (
+            node.presentation === "collapse" || node.presentation === "Collapse"
+          ) {
+            <details>
+              <summary>{{ node.text || node.title || "Details" }}</summary>
+              <ng-container
+                *ngTemplateOutlet="tree; context: { $implicit: children(node) }"
+              />
+            </details>
+          } @else {
+            <ng-container
+              *ngTemplateOutlet="tree; context: { $implicit: children(node) }"
+            />
+          }
+        }
+        @case ("heading") {
+          <h2>{{ node.text || node.title }}</h2>
+        }
+        @case ("text") {
+          <p class="text-node">{{ node.text || node.content }}</p>
+        }
+        @case ("image") {
+          @if (node.imageUrl || node.src) {
+            <img
+              class="content-image"
+              [src]="node.imageUrl || node.src"
+              [alt]="node.text || node.alt || ''"
+              loading="lazy"
+            />
+          }
+        }
+        @case ("button") {
+          @if (node.actionType === "url" || node.actionType === "Url") {
+            <a
+              class="action-button"
+              [href]="node.actionValue"
+              target="_blank"
+              rel="noopener noreferrer"
+              >{{ node.text || node.title }}</a
+            >
+          } @else {
+            <button
+              class="action-button"
+              type="button"
+              (click)="actionForButton(node)"
+            >
+              {{ node.text || node.title }}
+            </button>
+          }
+        }
+        @case ("form") {
+          <form class="data-form" (ngSubmit)="createRecord(node)">
+            <h2>{{ node.text || node.title || "New record" }}</h2>
+            @for (field of fieldsFor(node); track field.Id ?? field.id) {
+            @if (fieldType(field) === "LongText") {
+              <label>{{ field.Label ?? field.label }}<textarea
+                [required]="field.Required ?? field.required"
+                [disabled]="!fieldCanWrite(field)"
+                [ngModel]="formValues()[fieldName(node, field)]"
+                (ngModelChange)="setFormValue(node, field.Key ?? field.key, $event)"
+                [name]="fieldName(node, field)" [ngModelOptions]="{ standalone: true }"></textarea></label>
+            } @else if (fieldType(field) === "Boolean" || fieldType(field) === "Checkbox") {
+              <label class="boolean-field"><input type="checkbox"
+                [disabled]="!fieldCanWrite(field)"
+                [ngModel]="formValues()[fieldName(node, field)] ?? false"
+                (ngModelChange)="setFormValue(node, field.Key ?? field.key, $event)"
+                [name]="fieldName(node, field)" [ngModelOptions]="{ standalone: true }" />{{ field.Label ?? field.label }}</label>
+            } @else if (fieldType(field) === "MultiChoice") {
+              <fieldset class="choice-field"><legend>{{ field.Label ?? field.label }}{{ (field.Required ?? field.required) ? " *" : "" }}</legend>
+                @for (option of fieldOptions(node, field); track option.value) {
+                  <label class="boolean-field"><input type="checkbox" [disabled]="!fieldCanWrite(field)"
+                    [checked]="multiChoiceSelected(node, field, option.value)"
+                    (change)="setMultiChoiceValue(node, field, option.value, $any($event.target).checked)" />{{ option.label }}</label>
+                } @empty { <small>No options are currently available for this field.</small> }
+              </fieldset>
+            } @else if (fieldType(field) === "SelectionBox" || fieldType(field) === "Choice") {
+              <label>{{ field.Label ?? field.label }}
+                <select [required]="field.Required ?? field.required" [disabled]="!fieldCanWrite(field)"
+                  [ngModel]="formValues()[fieldName(node, field)] ?? ''"
+                  (ngModelChange)="setFormValue(node, field.Key ?? field.key, $event)"
+                  [name]="fieldName(node, field)" [ngModelOptions]="{ standalone: true }">
+                  <option value="">Select an option</option>
+                  @for (option of fieldOptions(node, field); track option.value) { <option [value]="option.value">{{ option.label }}</option> }
+                </select>
+              </label>
+            } @else if (fieldType(field) === "RadioButton") {
+              <fieldset class="choice-field"><legend>{{ field.Label ?? field.label }}{{ (field.Required ?? field.required) ? " *" : "" }}</legend>
+                @for (option of fieldOptions(node, field); track option.value) {
+                  <label class="boolean-field"><input type="radio" [disabled]="!fieldCanWrite(field)"
+                    [ngModel]="formValues()[fieldName(node, field)] ?? ''"
+                    (ngModelChange)="setFormValue(node, field.Key ?? field.key, $event)"
+                    [name]="fieldName(node, field)" [ngModelOptions]="{ standalone: true }" [value]="option.value" />{{ option.label }}</label>
+                } @empty { <small>No options are currently available for this field.</small> }
+              </fieldset>
+            } @else if (fieldType(field) === "Lookup") {
+              <label>{{ field.Label ?? field.label }}
+                <select [required]="field.Required ?? field.required" [disabled]="!fieldCanWrite(field)"
+                  [ngModel]="formValues()[fieldName(node, field)] ?? ''"
+                  (ngModelChange)="setFormValue(node, field.Key ?? field.key, $event)"
+                  [name]="fieldName(node, field)" [ngModelOptions]="{ standalone: true }">
+                  <option value="">Select a record</option>
+                  @for (option of lookupFieldOptions(node, field); track option.value) { <option [value]="option.value">{{ option.label }}</option> }
+                </select>
+              </label>
+            } @else if (fieldType(field) === "User") {
+              <label>{{ field.Label ?? field.label }}
+                <select [required]="field.Required ?? field.required" [disabled]="!fieldCanWrite(field)"
+                  [ngModel]="formValues()[fieldName(node, field)] ?? ''"
+                  (ngModelChange)="setFormValue(node, field.Key ?? field.key, $event)"
+                  [name]="fieldName(node, field)" [ngModelOptions]="{ standalone: true }">
+                  <option value="">Select a user</option>
+                  @for (option of userFieldOptions(); track option.value) { <option [value]="option.value">{{ option.label }}</option> }
+                </select>
+                @if (!userFieldOptions().length) { <small>No active users have access to this application.</small> }
+              </label>
+            } @else if (fieldType(field) === "File" || fieldType(field) === "UploadFile") {
+              <label>{{ field.Label ?? field.label }}
+                <input type="file" [required]="(field.Required ?? field.required) && !fileFieldValue(node, field)"
+                  [disabled]="!fieldCanWrite(field) || isUploadingFile(node, field)"
+                  (change)="uploadFile($event, node, field)" />
+                @if (isUploadingFile(node, field)) { <small>Uploading…</small> }
+                @if (fileFieldValue(node, field); as fileUrl) {
+                  <button type="button" (click)="downloadFile(fileUrl)">Download attached file</button>
+                }
+              </label>
+            } @else {
+              <label>{{ field.Label ?? field.label }}
+                <input [type]="fieldInputType(field)"
+                  [required]="field.Required ?? field.required"
+                  [disabled]="!fieldCanWrite(field)"
+                  [min]="fieldConfig(field).min ?? null" [max]="fieldConfig(field).max ?? null"
+                  [attr.minlength]="fieldConfig(field).minLength ?? null" [attr.maxlength]="fieldConfig(field).maxLength ?? null"
+                  [placeholder]="fieldConfig(field).placeholder ?? ''"
+                  [ngModel]="formValues()[fieldName(node, field)]"
+                  (ngModelChange)="setFormValue(node, field.Key ?? field.key, $event)"
+                  [name]="fieldName(node, field)" [ngModelOptions]="{ standalone: true }" />
+              </label>
+            }
+            @if (!fieldCanWrite(field)) { <small>This field is read-only for your account.</small> }
+            }
+            <button type="submit" [disabled]="busy() || anyFileUploading()">
+              {{ busy() ? "Saving…" : "Save record" }}
+            </button>
+          </form>
+        }
+        @case ("table") {
+          <section class="widget-card">
+            <h2>{{ node.text || node.title || "Data" }}</h2>
+            <div class="table-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    @for (
+                      column of columnsFor(node);
+                      track column.field ?? $index
+                    ) {
+                      <th>
+                        {{ column.title ?? column.caption ?? column.field }}
+                      </th>
+                    }
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (record of rowsFor(node); track record.id ?? $index) {
+                    <tr>
+                      @for (column of columnsFor(node); track column.field) {
+                        <td>{{ recordValue(record, column.field) }}</td>
+                      }
+                    </tr>
+                  } @empty {
+                    <tr>
+                      <td [attr.colspan]="columnsFor(node).length || 1">
+                        No records found.
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </section>
+        }
+        @case ("pivot") {
+          @let pivot = pivotModel(node);
+          <section class="widget-card">
+            <h2>{{ node.text || node.title || "Pivot table" }}</h2>
+            @if (!pivot.rowFields.length || !pivot.measures.length) {
+              <p class="empty">Configure at least one row field and one value in the Builder.</p>
+            } @else {
+              <div class="table-scroll">
+                <table class="pivot-table">
+                  <thead><tr>
+                    @for (field of pivot.rowFields; track field) { <th scope="col">{{ field }}</th> }
+                    @for (column of pivot.columns; track column.key) { <th scope="col">{{ column.title }}</th> }
+                    @if (pivot.showRowTotals) { @for (measure of pivot.measures; track measure.field) { <th scope="col">{{ measure.label || measure.field }} total</th> } }
+                  </tr></thead>
+                  <tbody>
+                    @for (row of pivot.rows; track row.key) {
+                      <tr>
+                        @for (label of row.labels; track $index) { <th scope="row">{{ label }}</th> }
+                        @for (column of pivot.columns; track column.key) { <td>{{ pivotDisplay(row.values[column.key]) }}</td> }
+                        @if (pivot.showRowTotals) { @for (measure of pivot.measures; track measure.field) { <td class="pivot-total">{{ pivotDisplay(row.totals[measure.field]) }}</td> } }
+                      </tr>
+                    } @empty {
+                      <tr><td class="empty" [attr.colspan]="pivot.rowFields.length + pivot.columns.length + (pivot.showRowTotals ? pivot.measures.length : 0) || 1">No records found.</td></tr>
+                    }
+                  </tbody>
+                  @if (pivot.showColumnTotals) {
+                    <tfoot><tr>
+                      <th [attr.colspan]="pivot.rowFields.length || 1">Column totals</th>
+                      @for (column of pivot.columns; track column.key) { <td class="pivot-total">{{ pivotDisplay(pivot.columnTotals[column.key]) }}</td> }
+                      @if (pivot.showRowTotals) { @for (measure of pivot.measures; track measure.field) { <td class="pivot-grand-total">{{ pivotDisplay(pivot.grandTotals[measure.field]) }}</td> } }
+                    </tr></tfoot>
+                  }
+                </table>
+              </div>
+            }
+          </section>
+        }
+        @case ("gallery") {
+          <section class="widget-card">
+            <h2>{{ node.text || node.title || "Gallery" }}</h2>
+            <div class="gallery-grid" [style.grid-template-columns]="'repeat(' + galleryColumnCount(node) + ', minmax(0, 1fr))'">
+              @for (item of galleryItems(node); track $index) {
+                <figure><img [src]="item.image" [alt]="item.title" loading="lazy" /><figcaption>{{ item.title }}</figcaption></figure>
+              } @empty { <p class="empty">No images found.</p> }
+            </div>
+          </section>
+        }
+        @case ("kanban") {
+          <section class="widget-card">
+            <h2>{{ node.text || node.title || "Board" }}</h2>
+            <div class="kanban-board">
+              @for (lane of kanbanLanes(node); track lane.name) {
+                <section class="kanban-lane"><h3>{{ lane.name }}</h3>
+                  @for (card of lane.cards; track $index) { <article>{{ card || "Untitled" }}</article> }
+                </section>
+              } @empty { <p class="empty">Configure a status field and title field in the Builder.</p> }
+            </div>
+          </section>
+        }
+        @case ("calendar") {
+          <section class="widget-card">
+            <header class="calendar-header">
+              <button type="button" aria-label="Previous month" (click)="shiftCalendarMonth(-1)">‹</button>
+              <h2>{{ calendarTitle() }}</h2>
+              <button type="button" aria-label="Next month" (click)="shiftCalendarMonth(1)">›</button>
+            </header>
+            <div class="calendar-scroll">
+              <div class="calendar-grid">
+                @for (weekday of calendarWeekdays(); track weekday) { <strong class="calendar-weekday">{{ weekday }}</strong> }
+                @for (day of calendarDays(node); track day.key) {
+                  <section class="calendar-day" [class.outside-month]="day.outside">
+                    <span class="calendar-day-number">{{ day.day }}</span>
+                    @for (event of day.events; track $index) {
+                      <div class="calendar-event" [style.background-color]="event.color" [title]="event.title">{{ event.title }}</div>
+                    }
+                  </section>
+                }
+              </div>
+            </div>
+          </section>
+        }
+        @case ("badge") { <span class="display-badge">{{ node.text || node.title }}</span> }
+        @case ("icon") { <span class="widget-icon" role="img" [attr.aria-label]="node.text">{{ displayIcon(node) }}</span> }
+        @case ("tooltip") { <span class="widget-tooltip" tabindex="0" [title]="node.text || node.title">ⓘ</span> }
+        @case ("timeline") {
+          <ol class="widget-timeline">
+            @for (line of displayLines(node); track $index) { @if (line.trim()) { <li>{{ line }}</li> } }
+          </ol>
+        }
+        @case ("markdown") {
+          <section class="markdown-content">
+            @for (line of displayLines(node); track $index) {
+              @if (line.startsWith("### ")) { <h3>{{ line.slice(4) }}</h3> }
+              @else if (line.startsWith("## ")) { <h2>{{ line.slice(3) }}</h2> }
+              @else if (line.startsWith("# ")) { <h1>{{ line.slice(2) }}</h1> }
+              @else { <p>{{ line }}</p> }
+            }
+          </section>
+        }
+        @case ("date-time-picker") {
+          <label class="date-time-widget">{{ node.text || "Choose a date and time" }}<input type="datetime-local" /></label>
+        }
+        @case ("flippable-card") {
+          <section class="flip-card" [class.flipped]="cardIsFlipped(node)">
+            <h3>{{ cardIsFlipped(node) ? (node.backTitle || "Details") : (node.text || node.title || "Card") }}</h3>
+            <p>{{ cardIsFlipped(node) ? (node.backText || "Card details") : (node.description || "") }}</p>
+            <button type="button" (click)="flipCard(node)">{{ cardIsFlipped(node) ? "Show front" : "Show details" }}</button>
+          </section>
+        }
+        @case ("timer") {
+          <section class="widget-card timer-widget">
+            <strong>{{ timerValue(node) }}s</strong>
+            <button type="button" (click)="startTimer(node)" [disabled]="timerValue(node) === 0 && timerIsCountdown(node)">Start</button>
+            @if (!timerIsCountdown(node)) { <button type="button" (click)="stopTimer(node)">Pause</button> }
+            <button type="button" (click)="resetTimer(node)">Reset</button>
+          </section>
+        }
+        @case ("kpi") {
+          <section class="widget-card metric">
+            <small>{{ node.text || node.title || "Total" }}</small
+            ><strong>{{ rowsFor(node).length }}</strong>
+          </section>
+        }
+        @case ("chart") {
+          <section class="widget-card">
+            <h2>{{ node.text || node.title || "Chart" }}</h2>
+            <div class="bars">
+              @for (item of chartValues(node); track item.label) {
+                <div>
+                  <span>{{ item.label }}</span
+                  ><i [style.height.%]="item.percent"></i
+                  ><small>{{ item.value }}</small>
+                </div>
+              }
+            </div>
+          </section>
+        }
+        @default {
+          <section class="widget-card">
+            <strong>{{
+              node.text ||
+                node.title ||
+                node.type ||
+                node.componentType ||
+                "Component"
+            }}</strong>
+          </section>
+        }
+      }
+    </div>
+  }
+</ng-template>

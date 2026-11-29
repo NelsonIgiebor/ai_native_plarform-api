@@ -87,7 +87,19 @@ public sealed class PublishedApplicationDraftService(BuilderDbContext db, Builde
         return new { id = draft.Id, draft.TenantId, draft.Key, draft.Name, ExistingDraft = false };
     }
 
-    public async Task<object> PublishDraftAsync(Guid draftApplicationId, Guid tenantId, string? actorId, CancellationToken token)
+    public async Task<object> PublishDraftAsync(Guid draftApplicationId, Guid tenantId, string? actorId, CancellationToken token,
+        bool isSystemAdmin = false, string subdomain = "")
+    {
+        var strategy = db.Database.CreateExecutionStrategy();
+        return await strategy.ExecuteAsync(async () =>
+        {
+            db.ChangeTracker.Clear();
+            return await PublishDraftCoreAsync(draftApplicationId, tenantId, actorId, token, isSystemAdmin, subdomain);
+        });
+    }
+
+    private async Task<object> PublishDraftCoreAsync(Guid draftApplicationId, Guid tenantId, string? actorId, CancellationToken token,
+        bool isSystemAdmin, string subdomain)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(token);
         var draft = await db.Applications.IgnoreQueryFilters().SingleOrDefaultAsync(x => x.Id == draftApplicationId &&
@@ -102,6 +114,8 @@ public sealed class PublishedApplicationDraftService(BuilderDbContext db, Builde
             ?? throw new KeyNotFoundException("The original published application no longer exists.");
         if (source.Status != DefinitionStatus.Published || source.RecordState is not (RecordState.Active or RecordState.Passive))
             throw new InvalidOperationException("The original application is no longer published and available.");
+        await TenantSubscriptionQuota.EnsureCanHostApplication(db, tenantId, source.Id, token,
+            isSystemAdmin);
         if (!string.Equals(source.PublishedVersion, sourceVersion, StringComparison.Ordinal))
             throw new InvalidOperationException("The original application has a newer published version. Create a fresh draft before publishing changes.");
 
@@ -110,7 +124,15 @@ public sealed class PublishedApplicationDraftService(BuilderDbContext db, Builde
 
         await MergeDraftIntoPublishedAsync(draft, source, actorId, token);
         await db.SaveChangesAsync(token);
-        await metadata.PublishApplication(new PublishApplicationRequest(tenantId, source.Id), token);
+        await metadata.PublishApplication(new PublishApplicationRequest(tenantId, source.Id, subdomain), token, actorId);
+        var promotedScreens = await db.ApplicationScreens.AsNoTracking()
+            .Where(screen => screen.TenantId == tenantId && screen.ApplicationId == source.Id)
+            .Select(screen => screen.Key).ToListAsync(token);
+        var startScreenKey = await db.ApplicationMenuItems.AsNoTracking()
+            .Where(menu => menu.TenantId == tenantId && menu.ApplicationId == source.Id && menu.Visible &&
+                menu.Route == "/builder/applications/" + source.Id + "/screens/" + menu.Key && promotedScreens.Contains(menu.Key))
+            .OrderBy(menu => menu.SortOrder).ThenBy(menu => menu.Key).Select(menu => menu.Key).FirstOrDefaultAsync(token)
+            ?? promotedScreens.FirstOrDefault();
 
         draft.Status = DefinitionStatus.Archived;
         draft.RecordState = RecordState.Deleted;
@@ -127,7 +149,8 @@ public sealed class PublishedApplicationDraftService(BuilderDbContext db, Builde
         });
         await db.SaveChangesAsync(token);
         await transaction.CommitAsync(token);
-        return new { promotedApplicationId = source.Id, source.Name, source.PublishedVersion, status = source.Status.ToString() };
+        return new { promotedApplicationId = source.Id, source.Name, source.PublishedVersion,
+            status = source.Status.ToString(), subdomain = source.Slugs?.FirstOrDefault(), startScreenKey };
     }
 
     private async Task MergeDraftIntoPublishedAsync(BuilderApplication draft, BuilderApplication source, string? actorId, CancellationToken token)

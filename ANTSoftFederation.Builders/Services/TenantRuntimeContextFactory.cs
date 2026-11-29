@@ -11,7 +11,7 @@ public sealed class TenantRuntimeContextFactory(IConfiguration configuration, IH
         var user = accessor.HttpContext?.User;
         var claim = user?.FindFirstValue("tenant_id") ?? user?.FindFirstValue("company_id") ?? user?.FindFirstValue("companyId");
         if (user?.Identity?.IsAuthenticated != true ||
-            (!user.IsInRole(BuilderRoleNames.SystemAdmin) &&
+            (!BuilderRoleNames.IsSystemAdmin(user) &&
              (!Guid.TryParse(claim, out var tokenTenant) || tokenTenant != tenantId)))
             throw new UnauthorizedAccessException("The requested tenant does not match the authenticated tenant.");
 

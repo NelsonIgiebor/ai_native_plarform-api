@@ -9,6 +9,9 @@ public sealed record TenantSubscriptionUsageResponse(
     DateOnly? EndsOn,
     int ApplicationsUsed,
     int ApplicationsLimit,
+    int DraftApplicationsUsed,
+    bool CanExportSource,
+    bool CanSelfHostBuilder,
     int UsersUsed,
     int UsersLimit,
     int IntegrationsConfigured,
@@ -30,7 +33,11 @@ public sealed class TenantSubscriptionUsageEndpoints : IAppEndPoints
             if (tenant is null) return Results.NotFound();
 
             var applicationsUsed = await db.Applications.IgnoreQueryFilters().CountAsync(x =>
-                x.TenantId == authorizedTenantId && (x.RecordState == RecordState.Active || x.RecordState == RecordState.Passive), token);
+                x.TenantId == authorizedTenantId && x.Status == Data.Enums.DefinitionStatus.Published &&
+                x.RecordState == RecordState.Active, token);
+            var draftApplicationsUsed = await db.Applications.IgnoreQueryFilters().CountAsync(x =>
+                x.TenantId == authorizedTenantId && x.Status == Data.Enums.DefinitionStatus.Draft &&
+                (x.RecordState == RecordState.Active || x.RecordState == RecordState.Passive), token);
 
             var usersUsed = await db.ApplicationUsers.IgnoreQueryFilters().CountAsync(x =>
                 x.TenantId == authorizedTenantId && x.IsActive && x.RecordState == RecordState.Active, token);
@@ -45,11 +52,14 @@ public sealed class TenantSubscriptionUsageEndpoints : IAppEndPoints
             var today = DateOnly.FromDateTime(DateTime.UtcNow);
 
             var hasActiveSubscription = tenant.HasActiveSubscription && tenant.SubscriptionStartsOn <= today &&
-                tenant.SubscriptionEndsOn >= today && tenant.SubscriptionMaxApplications > 0 && tenant.SubscriptionMaxUsers > 0;
+                tenant.SubscriptionEndsOn >= today && tenant.SubscriptionMaxApplications > 0;
+            var isSystemAdmin = BuilderRoleNames.IsSystemAdmin(user);
+            var applicationLimit = isSystemAdmin ? int.MaxValue : hasActiveSubscription ? tenant.SubscriptionMaxApplications : 1;
 
-            return Results.Ok(new TenantSubscriptionUsageResponse(authorizedTenantId, hasActiveSubscription,
-                tenant.SubscriptionStartsOn, tenant.SubscriptionEndsOn, applicationsUsed, tenant.SubscriptionMaxApplications,
-                usersUsed, tenant.SubscriptionMaxUsers, integrationsConfigured, aiRequestsThisMonth));
+            return Results.Ok(new TenantSubscriptionUsageResponse(authorizedTenantId, hasActiveSubscription || isSystemAdmin,
+                tenant.SubscriptionStartsOn, tenant.SubscriptionEndsOn, applicationsUsed, applicationLimit,
+                draftApplicationsUsed, hasActiveSubscription || isSystemAdmin, isSystemAdmin,
+                usersUsed, isSystemAdmin ? int.MaxValue : tenant.SubscriptionMaxUsers, integrationsConfigured, aiRequestsThisMonth));
 
         }).RequireAuthorization().WithTags("Subscriptions");
     }

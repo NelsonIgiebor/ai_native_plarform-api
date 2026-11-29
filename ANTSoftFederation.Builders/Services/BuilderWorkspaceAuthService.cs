@@ -3,6 +3,7 @@ using System.Security.Claims;
 using System.Text;
 using SorteFederation.Builders.Contracts;
 using SorteFederation.Builders.Data.Domain;
+using System.Net.Mail;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.IdentityModel.Tokens;
 
@@ -13,13 +14,76 @@ public sealed class BuilderWorkspaceAuthService(
     IPasswordHasher<BuilderApplicationUser> hasher,
     IConfiguration configuration)
 {
+    public async Task<object> SignUpIndividual(IndividualWorkspaceSignupRequest request, CancellationToken token)
+    {
+        var displayName = (request.FullName ?? string.Empty).Trim();
+        var email = (request.Email ?? string.Empty).Trim();
+        var normalizedEmail = email.ToUpperInvariant();
+        if (displayName.Length is < 2 or > 200)
+            throw new ArgumentException("Enter your name (2–200 characters).", nameof(request));
+        if (email.Length is < 5 or > 320 || !MailAddress.TryCreate(email, out var address) ||
+            !string.Equals(address.Address, email, StringComparison.OrdinalIgnoreCase))
+            throw new ArgumentException("Enter a valid email address.", nameof(request));
+        if (string.IsNullOrWhiteSpace(request.Password) || request.Password.Length is < 16 or > 128)
+            throw new ArgumentException("Your password must contain between 16 and 128 characters.", nameof(request));
+        if (!request.TermsAccepted)
+            throw new ArgumentException("Accept the terms to create an individual account.", nameof(request));
+        if (await db.ApplicationUsers.IgnoreQueryFilters().AnyAsync(x => x.NormalizedEmail == normalizedEmail, token))
+            throw new InvalidOperationException("An account with this email address already exists. Sign in or contact your organization administrator.");
+
+        var strategy = db.Database.CreateExecutionStrategy();
+        BuilderWorkspaceAccess? workspaceAccess = null;
+        BuilderApplicationUser? account = null;
+        await strategy.ExecuteAsync(async () =>
+        {
+            db.ChangeTracker.Clear();
+            await using var transaction = await db.Database.BeginTransactionAsync(token);
+            var tenant = new Tenant
+            {
+                TenantId = Guid.CreateVersion7(),
+                Name = $"{displayName}'s workspace",
+                RecordState = RecordState.Active,
+                HasActiveSubscription = false,
+                SubscriptionMaxApplications = 1,
+                SubscriptionMaxUsers = 1
+            };
+            account = new BuilderApplicationUser
+            {
+                TenantId = tenant.TenantId,
+                Email = email,
+                NormalizedEmail = normalizedEmail,
+                DisplayName = displayName,
+                PasswordHash = string.Empty,
+                IsActive = true,
+                MustChangePassword = false
+            };
+            account.PasswordHash = hasher.HashPassword(account, request.Password);
+            workspaceAccess = new BuilderWorkspaceAccess
+            {
+                TenantId = tenant.TenantId,
+                UserId = account.Id,
+                Role = "BuilderAdmin",
+                IsActive = true
+            };
+
+            db.Tenants.Add(tenant);
+            db.ApplicationUsers.Add(account);
+            db.WorkspaceAccess.Add(workspaceAccess);
+            await db.SaveChangesAsync(token);
+            await transaction.CommitAsync(token);
+        });
+
+        return CreateSession(workspaceAccess!, account!);
+    }
+
     public async Task<object?> Login(BuilderWorkspaceLoginRequest request, CancellationToken token)
     {
         var email = (request.Email ?? string.Empty).Trim();
         if (email.Length is < 3 or > 320 || string.IsNullOrWhiteSpace(request.Password)) return null;
         var normalized = email.ToUpperInvariant();
         var candidates = await db.WorkspaceAccess.IgnoreQueryFilters().AsNoTracking()
-            .Where(x => x.IsActive && x.RecordState == RecordState.Active && x.User.IsActive &&
+            .Where(x => db.Tenants.IgnoreQueryFilters().Any(tenant => tenant.TenantId == x.TenantId && tenant.RecordState == RecordState.Active) &&
+                x.IsActive && x.RecordState == RecordState.Active && x.User.IsActive &&
                 x.User.RecordState == RecordState.Active && x.User.NormalizedEmail == normalized)
             .Select(x => new { Access = x, User = x.User })
             .ToListAsync(token);
@@ -36,6 +100,7 @@ public sealed class BuilderWorkspaceAuthService(
             !Guid.TryParse(principal.FindFirstValue(ClaimTypes.NameIdentifier) ?? principal.FindFirstValue("sub"), out var userId)) return null;
 
         var access = await db.WorkspaceAccess.IgnoreQueryFilters().Include(x => x.User).SingleOrDefaultAsync(x =>
+            db.Tenants.IgnoreQueryFilters().Any(tenant => tenant.TenantId == x.TenantId && tenant.RecordState == RecordState.Active) &&
             x.Id == accessId && x.TenantId == tenantId && x.UserId == userId && x.IsActive &&
             x.RecordState == RecordState.Active && x.User.IsActive && x.User.RecordState == RecordState.Active, token);
         return access is null ? null : CreateSession(access, access.User);

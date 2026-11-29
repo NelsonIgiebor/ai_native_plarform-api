@@ -1,8 +1,10 @@
+using System.Security.Claims;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using SorteFederation.Builders.Data;
 using SorteFederation.Builders.Data.Domain;
 using SorteFederation.Shared.EndPoints;
+using SorteFederation.Builders.Services;
 using Microsoft.EntityFrameworkCore;
 
 namespace SorteFederation.Builders.Endpoints;
@@ -11,21 +13,31 @@ public sealed record SaveEmailTemplateRequest(Guid TenantId, string Key, string 
 
 public sealed class EmailTemplatesEndpoints : IAppEndPoints
 {
+    public static string? ValidateForPublishing(BuilderEmailTemplate template) => Validate(new SaveEmailTemplateRequest(
+        template.TenantId, template.Key, template.Name, template.Subject, template.Language, template.TemplateType, template.DefinitionJson));
+
     public void MapEndpoint(IEndpointRouteBuilder endpoints)
     {
         var group = endpoints.MapGroup("/applications/{applicationId:guid}/email-templates")
             .RequireAuthorization().WithTags("Email templates");
 
-        group.MapGet("", async (Guid applicationId, Guid tenantId, BuilderDbContext db, CancellationToken token) =>
-            Results.Ok(await db.EmailTemplates.AsNoTracking()
-                .Where(x => x.ApplicationId == applicationId && x.TenantId == tenantId)
-                .OrderByDescending(x => x.UpdatedAt).Take(200).ToListAsync(token)));
+        group.MapGet("", async (Guid applicationId, Guid tenantId, ClaimsPrincipal user, BuilderDbContext db, CancellationToken token) =>
+        {
+            var app = await db.Applications.AsNoTracking().SingleOrDefaultAsync(x => x.Id == applicationId && x.TenantId == tenantId, token);
+            if (app is null) return Results.NotFound();
+            if (!ApplicationEditingPolicy.CanView(user, app)) return Results.Forbid();
+            return Results.Ok(await db.EmailTemplates.AsNoTracking()
+                .Where(x => x.ApplicationId == applicationId && x.TenantId == app.TenantId)
+                .OrderByDescending(x => x.UpdatedAt).Take(200).ToListAsync(token));
+        });
 
-        group.MapPost("", async (Guid applicationId, SaveEmailTemplateRequest request, BuilderDbContext db, CancellationToken token) =>
+        group.MapPost("", async (Guid applicationId, SaveEmailTemplateRequest request, ClaimsPrincipal user, BuilderDbContext db, CancellationToken token) =>
         {
             var error = Validate(request);
             if (error is not null) return Results.BadRequest(error);
-            if (!await db.Applications.AnyAsync(x => x.Id == applicationId && x.TenantId == request.TenantId, token)) return Results.NotFound();
+            var app = await db.Applications.SingleOrDefaultAsync(x => x.Id == applicationId && x.TenantId == request.TenantId, token);
+            if (app is null) return Results.NotFound();
+            if (!ApplicationEditingPolicy.CanEdit(user, app)) return Results.Forbid();
             if (await db.EmailTemplates.AnyAsync(x => x.ApplicationId == applicationId && x.TenantId == request.TenantId && x.Key == request.Key, token))
                 return Results.Conflict("An email template with this key already exists.");
             var entity = new BuilderEmailTemplate { ApplicationId = applicationId, TenantId = request.TenantId,
@@ -36,12 +48,15 @@ public sealed class EmailTemplatesEndpoints : IAppEndPoints
             return Results.Created($"/applications/{applicationId}/email-templates/{entity.Id}", entity);
         });
 
-        group.MapPut("/{templateId:guid}", async (Guid applicationId, Guid templateId, SaveEmailTemplateRequest request, BuilderDbContext db, CancellationToken token) =>
+        group.MapPut("/{templateId:guid}", async (Guid applicationId, Guid templateId, SaveEmailTemplateRequest request, ClaimsPrincipal user, BuilderDbContext db, CancellationToken token) =>
         {
             var error = Validate(request);
             if (error is not null) return Results.BadRequest(error);
             var entity = await db.EmailTemplates.SingleOrDefaultAsync(x => x.Id == templateId && x.ApplicationId == applicationId && x.TenantId == request.TenantId, token);
             if (entity is null) return Results.NotFound();
+            var app = await db.Applications.SingleOrDefaultAsync(x => x.Id == applicationId && x.TenantId == entity.TenantId, token);
+            if (app is null) return Results.NotFound();
+            if (!ApplicationEditingPolicy.CanEdit(user, app)) return Results.Forbid();
             if (await db.EmailTemplates.AnyAsync(x => x.Id != templateId && x.ApplicationId == applicationId && x.TenantId == request.TenantId && x.Key == request.Key, token))
                 return Results.Conflict("An email template with this key already exists.");
             entity.Key = request.Key.Trim(); entity.Name = request.Name.Trim(); entity.Subject = request.Subject.Trim();
@@ -51,10 +66,13 @@ public sealed class EmailTemplatesEndpoints : IAppEndPoints
             return Results.Ok(entity);
         });
 
-        group.MapDelete("/{templateId:guid}", async (Guid applicationId, Guid templateId, Guid tenantId, BuilderDbContext db, CancellationToken token) =>
+        group.MapDelete("/{templateId:guid}", async (Guid applicationId, Guid templateId, Guid tenantId, ClaimsPrincipal user, BuilderDbContext db, CancellationToken token) =>
         {
             var entity = await db.EmailTemplates.SingleOrDefaultAsync(x => x.Id == templateId && x.ApplicationId == applicationId && x.TenantId == tenantId, token);
             if (entity is null) return Results.NotFound();
+            var app = await db.Applications.SingleOrDefaultAsync(x => x.Id == applicationId && x.TenantId == entity.TenantId, token);
+            if (app is null) return Results.NotFound();
+            if (!ApplicationEditingPolicy.CanEdit(user, app)) return Results.Forbid();
             db.EmailTemplates.Remove(entity);
             await db.SaveChangesAsync(token);
             return Results.NoContent();

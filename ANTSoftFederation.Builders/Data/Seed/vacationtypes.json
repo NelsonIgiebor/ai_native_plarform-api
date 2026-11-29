@@ -1,0 +1,152 @@
+﻿[
+  {
+    "id": "BBFD2772-B5B4-48D3-AF8C-8DD894760C20",
+    "name": "Yıllık İzin",
+    "leaveUnit": 14,
+    "backGroundColor": "#295949",
+    "foreGroundColor": "#ffffff",
+    "debitFromYearly": true,
+    "isSelectable": true,
+    "countryId": "784ac645-bc50-4b35-b5fb-effd72f99749"
+  },
+  {
+    "id": "973D90A3-C503-4AC5-A87E-885A4F1C17FF",
+    "name": "Mazeret İzni",
+    "leaveUnit": 1,
+    "backGroundColor": "#00244f",
+    "foreGroundColor": "#ffffff",
+    "debitFromYearly": false,
+    "isSelectable": true,
+    "countryId": "784ac645-bc50-4b35-b5fb-effd72f99749"
+  },
+  {
+    "id": "143852E4-6CD5-4A97-9B23-1906A9F3A82E",
+    "name": "Doğum İzni",
+    "leaveUnit": 90,
+    "backGroundColor": "#fcc5d5",
+    "foreGroundColor": "#ffffff",
+    "debitFromYearly": false,
+    "isSelectable": true,
+    "countryId": "784ac645-bc50-4b35-b5fb-effd72f99749"
+  },
+  {
+    "id": "60BAE1A3-CA00-4484-A9ED-22529EA738C9",
+    "name": "Doğum Sonrası İzin",
+    "leaveUnit": 30,
+    "backGroundColor": "#81ACBC",
+    "foreGroundColor": "#ffffff",
+    "debitFromYearly": false,
+    "isSelectable": true,
+    "countryId": "784ac645-bc50-4b35-b5fb-effd72f99749"
+  },
+  {
+    "id": "26C0046B-3576-439C-845C-5D906C54ED73",
+    "name": "İş Arama İzni",
+    "leaveUnit": 1,
+    "backGroundColor": "#403231",
+    "foreGroundColor": "#ffffff",
+    "debitFromYearly": false,
+    "isSelectable": true,
+    "countryId": "784ac645-bc50-4b35-b5fb-effd72f99749"
+  },
+  {
+    "id": "E6020690-581F-478D-BA7A-2C771384634D",
+    "name": "Hastalık İzni",
+    "leaveUnit": 1,
+    "backGroundColor": "#A6CCF5",
+    "foreGroundColor": "#ffffff",
+    "debitFromYearly": false,
+    "isSelectable": true,
+    "countryId": "784ac645-bc50-4b35-b5fb-effd72f99749"
+  },
+  {
+    "id": "5D65CAA0-B64C-44B9-8C06-B8CB12432EA9",
+    "name": "Taşınma İzni",
+    "leaveUnit": 1,
+    "backGroundColor": "#403231",
+    "foreGroundColor": "#ffffff",
+    "debitFromYearly": false,
+    "isSelectable": true,
+    "countryId": "784ac645-bc50-4b35-b5fb-effd72f99749"
+  },
+  {
+    "id": "FB365DEC-CE77-45E9-8B46-44B99CF2B884",
+    "name": "Evlilik İzni",
+    "leaveUnit": 3,
+    "backGroundColor": "#ACD711",
+    "foreGroundColor": "#ffffff",
+    "debitFromYearly": false,
+    "isSelectable": true,
+    "countryId": "784ac645-bc50-4b35-b5fb-effd72f99749"
+  },
+  {
+    "id": "6F78B5A5-BE83-41FA-AD48-FF55154DDC42",
+    "name": "Süt İzni",
+    "leaveUnit": 1,
+    "backGroundColor": "#81ACBC",
+    "foreGroundColor": "#ffffff",
+    "debitFromYearly": false,
+    "isSelectable": true,
+    "countryId": "784ac645-bc50-4b35-b5fb-effd72f99749"
+  },
+  {
+    "id": "42F71153-3C9F-44B3-AE40-9AFC5A2CDEEC",
+    "name": "Vefat İzni",
+    "leaveUnit": 3,
+    "backGroundColor": "#000000",
+    "foreGroundColor": "#ffffff",
+    "debitFromYearly": false,
+    "isSelectable": true,
+    "countryId": "784ac645-bc50-4b35-b5fb-effd72f99749"
+  },
+  {
+    "id": "75DF4BE9-ECC1-412E-B054-836E6C1A0F9C",
+    "name": "Askerlik İzni",
+    "leaveUnit": 21,
+    "backGroundColor": "#5c0404",
+    "foreGroundColor": "#ffffff",
+    "debitFromYearly": false,
+    "isSelectable": true,
+    "countryId": "784ac645-bc50-4b35-b5fb-effd72f99749"
+  },
+  {
+    "id": "D600B194-DF1A-4288-8DB4-F206DB327936",
+    "name": "Yol İzni",
+    "leaveUnit": 1,
+    "backGroundColor": "#403231",
+    "foreGroundColor": "#ffffff",
+    "debitFromYearly": false,
+    "isSelectable": true,
+    "countryId": "784ac645-bc50-4b35-b5fb-effd72f99749"
+  },
+  {
+    "id": "EA51F176-B5F6-4E58-B7C6-EFE746B7EFEC",
+    "name": "Babalık İzni",
+    "leaveUnit": 5,
+    "backGroundColor": "#db6060",
+    "foreGroundColor": "#ffffff",
+    "debitFromYearly": false,
+    "isSelectable": true,
+    "countryId": "784ac645-bc50-4b35-b5fb-effd72f99749"
+  },
+  {
+    "id": "477E7979-3C7D-43E6-BDFE-A26556AF0CFB",
+    "name": "Ücretsiz İzin",
+    "leaveUnit": 1,
+    "backGroundColor": "#ff0000",
+    "foreGroundColor": "#ffffff",
+    "debitFromYearly": true,
+    "isSelectable": true,
+    "countryId": "784ac645-bc50-4b35-b5fb-effd72f99749"
+  },
+  {
+    "id": "cfd0b18b-bb89-44d6-b2c6-a2d8dcf23619",
+    "name": "Ücretli İzin",
+    "leaveUnit": 18,
+    "backGroundColor": "#403231",
+    "foreGroundColor": "#ffffff",
+    "debitFromYearly": false,
+    "isSelectable": true,
+    "countryId": "784ac645-bc50-4b35-b5fb-effd72f99749"   
+  }
+]

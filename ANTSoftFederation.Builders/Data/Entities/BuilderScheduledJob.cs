@@ -9,6 +9,7 @@ public sealed class BuilderScheduledJob : BuilderEntity
     public DateTimeOffset? RunAt { get; set; }
     public string TimeZoneId { get; set; } = "Europe/Istanbul";
     public Guid? NextTickerId { get; set; }
+    public string? SchedulerJobId { get; set; }
     public required string ActionType { get; set; }
     public string ActionJson { get; set; } = "{}";
     public bool Enabled { get; set; } = true;

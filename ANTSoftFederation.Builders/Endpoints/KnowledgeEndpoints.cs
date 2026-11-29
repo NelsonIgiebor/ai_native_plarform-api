@@ -15,7 +15,7 @@ public static IEndpointRouteBuilder MapKnowledgeEndpoints(IEndpointRouteBuilder 
         group.MapPost("/search/vector", async (VectorKnowledgeSearchRequest request, KnowledgeService service, HttpContext http, CancellationToken token) =>
         {
             var claim = http.User.FindFirst("tenant_id")?.Value ?? http.User.FindFirst("company_id")?.Value;
-            if (!http.User.IsInRole(BuilderRoleNames.SystemAdmin) &&
+            if (!BuilderRoleNames.IsSystemAdmin(http.User) &&
                 (!Guid.TryParse(claim, out var claimedTenant) || claimedTenant != request.TenantId))
                 return Results.Forbid();
             return Results.Ok(await service.VectorSearchAsync(request.TenantId, request.Embedding, request.Limit, token));

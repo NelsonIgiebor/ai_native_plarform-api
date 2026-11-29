@@ -1,7 +1,4 @@
-
 using SorteFederation.Portal.Services;
-using SorteFederation.Shared;
-
 namespace SorteFederation.Portal.EndPoints.Auths;
 
 public static class AuthEndpoints
@@ -21,6 +18,7 @@ public static class AuthEndpoints
                                      .ThenInclude(x => x.Role)
                                      .ThenInclude(x => x.RolePermissions)
                                      .ThenInclude(x => x.Permission)
+                               .Include(x => x.UserPermissions).ThenInclude(x => x.Permission)
                                .SingleOrDefaultAsync(x => x.Username == request.UserName.Trim() || x.Email == request.UserName.Trim(), cancellationToken);
 
             if (user is null || user.IsLockedOut == true ||
@@ -29,6 +27,9 @@ public static class AuthEndpoints
                 return Results.Unauthorized();
 
             if (!user.UserRoles.Any(x => x.Role is not null)) return Results.Problem("The user account has no role assignment.", statusCode: 500);
+
+            if (!IsSystemAdmin(user.UserRoles) && !await HasActiveCompanyAsync(db, user.CompanyId, cancellationToken))
+                return Results.Unauthorized();
 
             var auth = tokens.Create(user, user.UserRoles);
             WriteSsoCookie(httpContext, auth.AccessToken, auth.ExpiresAt, environment);
@@ -52,9 +53,12 @@ public static class AuthEndpoints
                 request.NewPassword != request.ConfirmPassword)
                 return Results.BadRequest("Invalid password change request.");
 
-            var user = await db.Users.SingleOrDefaultAsync(x => x.Id == id, cancellationToken);
+            var user = await db.Users.Include(x => x.UserRoles).ThenInclude(x => x.Role)
+                .SingleOrDefaultAsync(x => x.Id == id, cancellationToken);
 
             if (user is null) return Results.Unauthorized();
+            if (!IsSystemAdmin(user.UserRoles) && !await HasActiveCompanyAsync(db, user.CompanyId, cancellationToken))
+                return Results.Unauthorized();
             user.Salt = security.GetpasswordSalt();
             user.Password = security.GetpasswordHash(user.Salt, request.NewPassword);
             user.ChangePasswordOnFirstLogin = false;
@@ -68,10 +72,15 @@ public static class AuthEndpoints
         app.MapPost("/auth/verify-otp", async (UserOtpVerificationDto request, TokenService tokens, ANTSoftPortalDbContext db,
             HttpContext httpContext, IWebHostEnvironment environment, CancellationToken cancellationToken) =>
         {
-            var user = await db.Users.FirstOrDefaultAsync(u => u.Username == request.UserName || u.Email == request.UserName, cancellationToken);
+            var user = await db.Users.Include(u => u.UserRoles).ThenInclude(role => role.Role)
+                .Include(u => u.UserPermissions).ThenInclude(permission => permission.Permission)
+                .FirstOrDefaultAsync(u => u.Username == request.UserName || u.Email == request.UserName, cancellationToken);
 
             if (user is null)
                 return Results.BadRequest("User_not-found.");
+
+            if (!IsSystemAdmin(user.UserRoles) && !await HasActiveCompanyAsync(db, user.CompanyId, cancellationToken))
+                return Results.Unauthorized();
 
             var isValidOtp = OtpService.ValidateOtpForUser(request.OtpCode, user.Username);
 
@@ -107,12 +116,16 @@ public static class AuthEndpoints
 
             var user = await db.Users
                 .Include(x => x.UserRoles).ThenInclude(x => x.Role).ThenInclude(x => x.RolePermissions).ThenInclude(x => x.Permission)
+                .Include(x => x.UserPermissions).ThenInclude(x => x.Permission)
                 .SingleOrDefaultAsync(x => x.Id == userId, cancellationToken);
 
             if (user is null || user.IsLockedOut == true || user.UserRoles is null)
             {
                 return Results.Unauthorized();
             }
+
+            if (!IsSystemAdmin(user.UserRoles) && !await HasActiveCompanyAsync(db, user.CompanyId, cancellationToken))
+                return Results.Unauthorized();
 
             var auth = tokens.Create(user, user.UserRoles);
             WriteSsoCookie(httpContext, auth.AccessToken, auth.ExpiresAt, environment);
@@ -143,6 +156,15 @@ public static class AuthEndpoints
     }
 
     private sealed record ChangePasswordRequest(string NewPassword, string ConfirmPassword);
+
+    private static bool IsSystemAdmin(IEnumerable<UserRole> roles) =>
+        roles.Any(item => item.Role is not null && RoleNames.IsSuperAdminRole(item.Role.Name));
+
+    private static Task<bool> HasActiveCompanyAsync(ANTSoftPortalDbContext db, Guid? companyId, CancellationToken cancellationToken) =>
+        companyId.HasValue && companyId.Value != Guid.Empty
+            ? db.Companies.IgnoreQueryFilters().AsNoTracking()
+                .AnyAsync(company => company.Id == companyId.Value && company.RecordState == SorteFederation.GlobalEnums.RecordState.Active, cancellationToken)
+            : Task.FromResult(false);
 
     private static void WriteSsoCookie(HttpContext context, string token, DateTimeOffset expiresAt, IWebHostEnvironment environment)
     {

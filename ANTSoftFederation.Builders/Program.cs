@@ -1,5 +1,6 @@
 
 using SorteFederation.Builders;
+using Hangfire.PostgreSql;
 
 var builder = WebApplication.CreateBuilder(args);
 var gatewayPublicUrl = builder.Configuration["Gateway:PublicUrl"];
@@ -90,23 +91,17 @@ if (!File.Exists(Path.Combine(spaRoot, "index.html")))
 
 builder.WebHost.UseWebRoot(spaRoot);
 
-//builder.Services.AddDbContext<BlobDbContext>(x => x.UseSqlite("DataSource=./LocalData/JobRunners.db")).AddAntiforgery();
-
-
-if (builder.Environment.IsDevelopment())
-{
-    var hangfireDirectory = Path.Combine(builder.Environment.ContentRootPath, "LocalData");
-    Directory.CreateDirectory(hangfireDirectory);
-    var hangfireDatabase = Path.Combine(hangfireDirectory, "JobRunners.db");
-
-    builder.Services.AddHangfire(configuration => configuration
-        .SetDataCompatibilityLevel(CompatibilityLevel.Version_180)
-        .UseSimpleAssemblyNameTypeSerializer()
-        .UseRecommendedSerializerSettings()
-        .UseSQLiteStorage($"Data Source={hangfireDatabase};"));
-
-    builder.Services.AddHangfireServer(options => options.SchedulePollingInterval = TimeSpan.FromSeconds(1));
-}
+var hangfireConnection = builder.Configuration.GetConnectionString("SortePlatformBuilderDb2027")
+    ?? builder.Configuration.GetConnectionString("builders-db")
+    ?? builder.Configuration.GetConnectionString("ANTPortalDb")
+    ?? throw new InvalidOperationException("Aspire PostgreSQL connection for Builder scheduled jobs is required.");
+builder.Services.AddHangfire(configuration => configuration
+    .SetDataCompatibilityLevel(CompatibilityLevel.Version_180)
+    .UseSimpleAssemblyNameTypeSerializer()
+    .UseRecommendedSerializerSettings()
+    .UsePostgreSqlStorage(options => options.UseNpgsqlConnection(hangfireConnection),
+        new PostgreSqlStorageOptions { SchemaName = "hangfire" }));
+builder.Services.AddHangfireServer(options => options.SchedulePollingInterval = TimeSpan.FromSeconds(5));
 
 var app = builder.Build();
 
@@ -127,6 +122,7 @@ app.UseExceptionHandler(errorApp => errorApp.Run(async context =>
         UnauthorizedAccessException => StatusCodes.Status403Forbidden,
         KeyNotFoundException => StatusCodes.Status404NotFound,
         ArgumentException => StatusCodes.Status400BadRequest,
+        DbUpdateConcurrencyException => StatusCodes.Status409Conflict,
         InvalidOperationException => StatusCodes.Status409Conflict,
         _ => StatusCodes.Status500InternalServerError
     };
@@ -159,15 +155,61 @@ app.UseHttpsRedirection();
 app.UseRouting();
 app.Use(async (context, next) =>
 {
-    if (context.Request.Path.Value?.Equals("/config/gateway.json", StringComparison.OrdinalIgnoreCase) == true &&
-        !string.IsNullOrWhiteSpace(gatewayPublicUrl))
+    if (context.Request.Path.Value?.Equals("/config/gateway.json", StringComparison.OrdinalIgnoreCase) == true)
     {
+        object? publishedApplication = null;
+        var baseDomain = (builder.Configuration["Builder:Hosting:BaseDomain"] ?? "sortebilisim.com")
+            .Trim().Trim('.').ToLowerInvariant();
+        var publishedHost = context.Request.Headers["X-Sorte-Published-Host"].FirstOrDefault()?.Trim().TrimEnd('.').ToLowerInvariant();
+        var validBaseDomain = System.Text.RegularExpressions.Regex.IsMatch(baseDomain,
+            @"\A(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}\z");
+        if (validBaseDomain && !string.IsNullOrWhiteSpace(publishedHost) &&
+            publishedHost.EndsWith("." + baseDomain, StringComparison.Ordinal) &&
+            publishedHost[..^(baseDomain.Length + 1)].Length is > 0 and <= 63 &&
+            !publishedHost[..^(baseDomain.Length + 1)].Contains('.') &&
+            System.Text.RegularExpressions.Regex.IsMatch(publishedHost[..^(baseDomain.Length + 1)],
+                @"\A[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\z"))
+        {
+            var slug = publishedHost[..^(baseDomain.Length + 1)];
+            var db = context.RequestServices.GetRequiredService<BuilderDbContext>();
+            var candidateApps = await db.Applications.IgnoreQueryFilters().AsNoTracking()
+                .Where(app => app.Status == DefinitionStatus.Published && app.RecordState == RecordState.Active && app.Slugs != null)
+                .Select(app => new { app.Id, app.TenantId, app.Slugs })
+                .ToListAsync(context.RequestAborted);
+            var matchingApps = candidateApps.Where(app =>
+                app.Slugs!.Any(value => string.Equals(value, slug, StringComparison.OrdinalIgnoreCase))).Take(2).ToArray();
+            var publishedApp = matchingApps.Length == 1 ? matchingApps[0] : null;
+            if (publishedApp is not null)
+            {
+                var screens = await db.ApplicationScreens.IgnoreQueryFilters().AsNoTracking()
+                    .Where(screen => screen.TenantId == publishedApp.TenantId && screen.ApplicationId == publishedApp.Id && screen.RecordState == RecordState.Active)
+                    .Select(screen => new { screen.Key, screen.CreatedAt })
+                    .ToListAsync(context.RequestAborted);
+                var menus = await db.ApplicationMenuItems.IgnoreQueryFilters().AsNoTracking()
+                    .Where(menu => menu.TenantId == publishedApp.TenantId && menu.ApplicationId == publishedApp.Id && menu.Visible && menu.RecordState == RecordState.Active)
+                    .OrderBy(menu => menu.SortOrder).ThenBy(menu => menu.Key)
+                    .Select(menu => new { menu.Key, menu.Route, menu.SortOrder })
+                    .ToListAsync(context.RequestAborted);
+                var screenKeys = screens.Select(screen => screen.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                var startScreenKey = menus
+                    .Where(menu => menu.Route == $"/builder/applications/{publishedApp.Id}/screens/{menu.Key}" && screenKeys.Contains(menu.Key))
+                    .Select(menu => menu.Key).FirstOrDefault()
+                    ?? screens.OrderBy(screen => screen.CreatedAt).Select(screen => screen.Key).FirstOrDefault();
+                if (!string.IsNullOrWhiteSpace(startScreenKey))
+                    publishedApplication = new { tenantId = publishedApp.TenantId, applicationId = publishedApp.Id, startScreenKey };
+            }
+        }
+
         context.Response.Headers.CacheControl = "no-store";
         await context.Response.WriteAsJsonAsync(new
         {
-            gatewayApiBaseUrl = gatewayPublicUrl,
+            gatewayApiBaseUrl = publishedApplication is not null || string.IsNullOrWhiteSpace(gatewayPublicUrl)
+                ? "/"
+                : gatewayPublicUrl,
             designerStudioUrl = "/designer-studio-app/",
-            blobUrl = "/designer-studio-app/"
+            blobUrl = "/designer-studio-app/",
+            publishedAppsBaseDomain = baseDomain,
+            publishedApplication
         }, cancellationToken: context.RequestAborted);
         return;
     }
@@ -215,10 +257,15 @@ await using (var scope = app.Services.CreateAsyncScope())
 {
     var metadataDb = scope.ServiceProvider.GetRequiredService<BuilderDbContext>();
     await metadataDb.Database.MigrateAsync();
+
     await BuiltInScheduledJobTemplates.SeedAsync(metadataDb);
+
     await BuiltInCrmTemplate.SeedAsync(metadataDb);
+
     await BuiltInPurchaseTemplate.SeedAsync(metadataDb);
+
     var runtimeDb = scope.ServiceProvider.GetRequiredService<TenantRuntimeDbContext>();
+
     await runtimeDb.Database.MigrateAsync();
 
     //if (app.Environment.IsDevelopment())
@@ -266,6 +313,7 @@ var buildersApi = app.MapGroup("/api/v1")
                      .AddEndpointFilter<TenantAccessEndpointFilter>();
 
 app.MapEndpoints(buildersApi);
+SorteFederation.Builders.Endpoints.Connectors.IntegrationWebhookEndpoints.Map(app);
 PublishedApplicationAiEndpoints.Map(app.MapGroup("/api/v1").WithTags("Published application AI").RequireRateLimiting("builders-api"));
 BuilderApplicationUserEndpoints.MapEndpoint(app.MapGroup("/api/v1").WithTags("Builders"));
 BuilderWorkspaceEndpoints.Map(app.MapGroup("/api/v1").WithTags("Builders"));

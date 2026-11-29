@@ -71,6 +71,27 @@ public sealed class ScheduledJobActionDispatcher(
             job.ActionType, job.JobId, job.TenantId);
         await matches[0].ExecuteAsync(context, cancellationToken);
         persistedJob.LastRunAt = context.TriggeredAtUtc;
+        if (string.Equals(persistedJob.ScheduleType, "once", StringComparison.OrdinalIgnoreCase))
+        {
+            persistedJob.Enabled = false;
+            persistedJob.NextRunAt = null;
+            persistedJob.SchedulerJobId = null;
+        }
+        else if (ScheduledJobTimeZones.TryGet(persistedJob.TimeZoneId, out var timeZone))
+        {
+            try
+            {
+                persistedJob.NextRunAt = Cronos.CronExpression.Parse(persistedJob.Schedule, Cronos.CronFormat.IncludeSeconds)
+                    .GetNextOccurrence(context.TriggeredAtUtc, timeZone);
+            }
+            catch (Cronos.CronFormatException exception)
+            {
+                logger.LogError(exception, "Disabling scheduled Builder job {JobId} with an invalid cron expression after its action completed.", persistedJob.Id);
+                persistedJob.Enabled = false;
+                persistedJob.SchedulerJobId = null;
+                persistedJob.NextRunAt = null;
+            }
+        }
         persistedJob.UpdatedAt = DateTimeOffset.UtcNow;
         persistedJob.Version++;
         await db.SaveChangesAsync(cancellationToken);
@@ -84,7 +105,9 @@ public sealed class PlatformScheduledActionHandler(PlatformActionDispatcher disp
 
     public Task ExecuteAsync(ScheduledJobActionContext context, CancellationToken cancellationToken) =>
         dispatcher.DispatchAsync(new PlatformEvent(Guid.CreateVersion7(), context.TenantId,
-            context.ActionType, context.Payload.GetRawText(), context.TriggeredAtUtc), cancellationToken);
+            context.Payload.TryGetProperty("event", out var eventName) && eventName.ValueKind == JsonValueKind.String
+                ? eventName.GetString()! : "scheduled.audit",
+            context.Payload.GetRawText(), context.TriggeredAtUtc), cancellationToken);
 }
 
 public sealed class ScheduledNotificationActionHandler(PlatformActionDispatcher dispatcher) : IScheduledJobActionHandler
@@ -138,24 +161,19 @@ public sealed class ScheduledReportActionHandler(
             [new System.Security.Claims.Claim(System.Security.Claims.ClaimTypes.Role, BuilderRoleNames.SystemAdmin)], "scheduled-job"));
         foreach (var report in selectedReports)
         {
-            using var definition = JsonDocument.Parse(report.DefinitionJson);
-            var root = definition.RootElement;
-            var filters = root.TryGetProperty("filters", out var list) && list.ValueKind == JsonValueKind.Array
-                ? list.EnumerateArray().Where(x => x.TryGetProperty("field", out _) && x.TryGetProperty("operator", out _))
-                    .Select(x => new DynamicFilter(x.GetProperty("field").GetString() ?? "", x.GetProperty("operator").GetString() ?? "eq",
-                        x.TryGetProperty("value", out var value) ? value.ToString() : null)).ToArray()
-                : null;
-            var sortField = root.TryGetProperty("sortField", out var sort) ? sort.GetString() : null;
-            var descending = root.TryGetProperty("descending", out var desc) && desc.ValueKind == JsonValueKind.True;
+            var definition = ReportDefinitionService.Parse(report.DefinitionJson);
+            var fields = await db.Fields.AsNoTracking().Where(x => x.TenantId == context.TenantId && x.ObjectId == report.ObjectId)
+                .ToListAsync(cancellationToken);
+            ReportDefinitionService.ValidateFields(definition, fields);
             var pageSize = 200;
             var firstPage = await query.Query(new DynamicQueryRequest(context.TenantId, report.ObjectId,
-                filters, sortField, descending, 1, pageSize), cancellationToken, systemUser);
+                definition.Filters, definition.SortField, definition.Descending, 1, pageSize), cancellationToken, systemUser);
             var rowLimit = Math.Min(firstPage.Total, MaximumExportRows - exportedRows);
             var reportRowsWritten = 0;
             for (var page = 1; page <= (rowLimit + pageSize - 1) / pageSize; page++)
             {
                 var result = page == 1 ? firstPage : await query.Query(new DynamicQueryRequest(context.TenantId,
-                    report.ObjectId, filters, sortField, descending, page, pageSize), cancellationToken, systemUser);
+                    report.ObjectId, definition.Filters, definition.SortField, definition.Descending, page, pageSize), cancellationToken, systemUser);
                 foreach (var record in result.Items.Take(rowLimit - reportRowsWritten))
                 {
                     csv.Append(Csv(report.Key)).Append(',').Append(Csv(record.Id.ToString("D"))).Append(',')
@@ -280,7 +298,7 @@ public sealed class ScheduledApiOptions
 }
 
 public sealed class ScheduledApiActionHandler(
-    HttpClient client,
+    IHttpClientFactory clients,
     IOptions<ScheduledApiOptions> options,
     ILogger<ScheduledApiActionHandler> logger) : IScheduledJobActionHandler
 {
@@ -295,8 +313,11 @@ public sealed class ScheduledApiActionHandler(
             !string.IsNullOrEmpty(uri.UserInfo) || IPAddress.TryParse(uri.Host, out _))
             throw new InvalidOperationException("Scheduled API calls require an HTTPS URL with a DNS hostname and no embedded credentials.");
 
-        if (!options.Value.AllowedHosts.Any(host => string.Equals(host, uri.Host, StringComparison.OrdinalIgnoreCase)))
-            throw new InvalidOperationException($"The scheduled API host '{uri.Host}' is not listed in ScheduledJobs:Api:AllowedHosts.");
+        var destinationHost = uri.IdnHost.TrimEnd('.');
+        if (!options.Value.AllowedHosts.Any(host => string.Equals(host.Trim().TrimEnd('.'), destinationHost, StringComparison.OrdinalIgnoreCase)))
+            throw new InvalidOperationException($"The scheduled API host '{destinationHost}' is not listed in ScheduledJobs:Api:AllowedHosts.");
+        if (!await PublicOutboundSockets.HasPublicAddressAsync(destinationHost, cancellationToken))
+            throw new InvalidOperationException("Scheduled API hosts must resolve to a public network address.");
 
         var method = ScheduledEmailActionHandler.RequiredString(context.Payload, "method").ToUpperInvariant();
 
@@ -307,7 +328,8 @@ public sealed class ScheduledApiActionHandler(
         if (context.Payload.TryGetProperty("body", out var body) && body.ValueKind is not JsonValueKind.Null and not JsonValueKind.Undefined)
             request.Content = new StringContent(body.ValueKind == JsonValueKind.String ? body.GetString()! : body.GetRawText(), Encoding.UTF8, "application/json");
 
-        using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+        using var response = await clients.CreateClient("builders-public-outbound")
+            .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
 
         if ((int)response.StatusCode is >= 300 and < 400)
             throw new InvalidOperationException("Scheduled API calls do not follow redirects; configure the final HTTPS endpoint directly.");

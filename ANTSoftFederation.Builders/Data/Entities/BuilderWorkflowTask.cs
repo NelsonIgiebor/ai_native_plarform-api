@@ -13,6 +13,19 @@ public sealed class BuilderWorkflowTask : BuilderEntity
     public string? BranchKey { get; set; }
     public string? DependsOn { get; set; }
     public string? JoinKey { get; set; }
+    /// <summary>Serialized graph token context needed to resume this approval branch.</summary>
+    public string? ExecutionContextJson { get; set; }
+    /// <summary>Lease used to deliver the durable new-task assignment notification.</summary>
+    public Guid? NotificationLeaseId { get; set; }
+    public DateTimeOffset? NotificationLeaseAt { get; set; }
+    public DateTimeOffset? NotificationRetryAt { get; set; }
+    public DateTimeOffset? NotificationSentAt { get; set; }
+    public int NotificationGeneration { get; set; }
+    public int NotificationAttempts { get; set; }
+    public string? NotificationLastError { get; set; }
+    public string? DecisionOutcome { get; set; }
+    public string? DecisionComment { get; set; }
+    public string? DecidedByUserId { get; set; }
     public bool Activated { get; set; } = true;
     public DateTimeOffset? CompletedAt { get; set; }
     public int RetryCount { get; set; }

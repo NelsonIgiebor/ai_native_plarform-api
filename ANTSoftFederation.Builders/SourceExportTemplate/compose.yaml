@@ -1,0 +1,11 @@
+services:
+  tenant-app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "${APP_PORT:-8080}:80"
+    volumes:
+      # Edit this file on the host to point the app at the reachable API gateway.
+      - ./public/runtime-config.json:/usr/share/nginx/html/runtime-config.json:ro
+    restart: unless-stopped

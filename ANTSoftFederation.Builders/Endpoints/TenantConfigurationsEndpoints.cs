@@ -12,7 +12,7 @@ public sealed class TenantConfigurationsEndpoints : IAppEndPoints
         {
             if (!IsAdmin(user)) return Results.Forbid();
             var query = db.Tenants.AsNoTracking().Where(x => x.RecordState != RecordState.Deleted);
-            if (!user.IsInRole(BuilderRoleNames.SystemAdmin))
+            if (!BuilderRoleNames.IsSystemAdmin(user))
             {
                 if (!TryTenant(user, out var tenantId)) return Results.Forbid();
                 query = query.Where(x => x.TenantId == tenantId);
@@ -156,7 +156,7 @@ public sealed class TenantConfigurationsEndpoints : IAppEndPoints
         });
     }
 
-    private static bool IsAdmin(ClaimsPrincipal user) => user.IsInRole(BuilderRoleNames.SystemAdmin) || user.IsInRole(BuilderRoleNames.TenantAdmin);
+    private static bool IsAdmin(ClaimsPrincipal user) => BuilderRoleNames.IsSystemAdmin(user) || user.IsInRole(BuilderRoleNames.TenantAdmin);
     private static bool TryTenant(ClaimsPrincipal user, out Guid tenantId)
     {
         foreach (var claimType in new[] { "tenant_id", "tenantId", "company_id", "companyId" })
@@ -168,7 +168,7 @@ public sealed class TenantConfigurationsEndpoints : IAppEndPoints
     }
     private static bool TryResolveTenantId(ClaimsPrincipal user, Guid requestedTenantId, out Guid tenantId)
     {
-        if (user.IsInRole(BuilderRoleNames.SystemAdmin))
+        if (BuilderRoleNames.IsSystemAdmin(user))
         {
             tenantId = requestedTenantId;
             return true;
