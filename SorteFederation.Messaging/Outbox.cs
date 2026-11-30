@@ -28,8 +28,11 @@ public static class OutboxModel
     public static void AddPlatformOutbox(this ModelBuilder model)
     {
         var entity=model.Entity<OutboxMessage>().ToTable("outbox","messaging");entity.HasKey(x=>x.Id);
+
         entity.Property(x=>x.Envelope).HasColumnType("jsonb");
+
         var inbox=model.Entity<InboxReceipt>().ToTable("inbox","messaging");inbox.HasKey(x=>new{x.TenantId,x.Consumer,x.MessageId});
+
         foreach(var p in inbox.Metadata.GetProperties())p.SetColumnName(string.Concat(p.Name.Select((c,i)=>char.IsUpper(c)&&i>0?"_"+char.ToLowerInvariant(c):char.ToLowerInvariant(c).ToString())));
         // Private service state read by the dispatcher, never exposed as tenant CRUD.
         foreach(var p in entity.Metadata.GetProperties())p.SetColumnName(string.Concat(p.Name.Select((c,i)=>char.IsUpper(c)&&i>0?"_"+char.ToLowerInvariant(c):char.ToLowerInvariant(c).ToString())));

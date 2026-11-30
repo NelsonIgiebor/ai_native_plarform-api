@@ -1,0 +1,36 @@
+{
+  "$schema":"https://json-schema.org/draft/2020-12/schema",
+  "$defs":{
+    "id":{"type":"string","pattern":"^[A-Za-z][A-Za-z0-9_]{0,63}$"},
+    "label":{"type":"string","minLength":1,"maxLength":160},
+    "task":{"type":"object","additionalProperties":false,"required":["kind","parameters"],"properties":{
+      "kind":{"enum":["rules.evaluate","email.send","process.start","integrations.invoke"]},
+      "parameters":{"type":"object","maxProperties":64}
+    }},
+    "process":{"type":"object","additionalProperties":false,"required":["schemaVersion","nodes","connections"],"properties":{
+      "schemaVersion":{"const":1},
+      "nodes":{"type":"array","minItems":2,"maxItems":128,"items":{"type":"object","additionalProperties":false,"required":["id","kind","label","position"],"properties":{
+        "id":{"$ref":"#/$defs/id"},"kind":{"enum":["start","end","approval","condition","action"]},"label":{"$ref":"#/$defs/label"},
+        "position":{"type":"object","additionalProperties":false,"required":["x","y"],"properties":{"x":{"type":"number","minimum":-100000,"maximum":100000},"y":{"type":"number","minimum":-100000,"maximum":100000}}},
+        "approvers":{"type":"array","minItems":1,"maxItems":32,"uniqueItems":true,"items":{"type":"object","additionalProperties":false,"required":["type","id"],"properties":{"type":{"enum":["user","group","role"]},"id":{"type":"string","format":"uuid","minLength":36,"maxLength":36}}}},
+        "task":{"$ref":"#/$defs/task"},"condition":{"type":"object","maxProperties":8}
+      }}},
+      "connections":{"type":"array","minItems":1,"maxItems":256,"items":{"type":"object","additionalProperties":false,"required":["from","to","outcome"],"properties":{
+        "from":{"$ref":"#/$defs/id"},"to":{"$ref":"#/$defs/id"},"outcome":{"enum":["next","approved","rejected","true","false"]}
+      }}}
+    }},
+    "schedule":{"type":"object","additionalProperties":false,"required":["schemaVersion","cron","timeZone","enabled","task","overlapPolicy","misfirePolicy"],"properties":{
+      "schemaVersion":{"const":1},"cron":{"type":"string","minLength":9,"maxLength":120},"timeZone":{"type":"string","minLength":1,"maxLength":100},"enabled":{"type":"boolean"},
+      "task":{"$ref":"#/$defs/task"},"overlapPolicy":{"const":"skip"},"misfirePolicy":{"const":"skip"},
+      "retryCount":{"enum":[0,3]}
+    }},
+    "email":{"type":"object","additionalProperties":false,"required":["schemaVersion","subject","locale","variables","blocks","plainText"],"properties":{
+      "schemaVersion":{"const":1},"subject":{"type":"string","minLength":1,"maxLength":200},"locale":{"type":"string","pattern":"^[a-z]{2}(-[A-Z]{2})?$"},
+      "previewText":{"type":"string","maxLength":250},"plainText":{"type":"string","minLength":1,"maxLength":20000},
+      "variables":{"type":"array","maxItems":64,"uniqueItems":true,"items":{"$ref":"#/$defs/id"}},
+      "blocks":{"type":"array","minItems":1,"maxItems":100,"items":{"type":"object","additionalProperties":false,"required":["type"],"properties":{
+        "type":{"enum":["heading","text","button","divider"]},"text":{"type":"string","maxLength":10000},"url":{"type":"string","maxLength":2048}
+      }}}
+    }}
+  }
+}

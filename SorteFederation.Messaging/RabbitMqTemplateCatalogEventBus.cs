@@ -27,12 +27,9 @@ public sealed class RabbitMqTemplateCatalogEventBus(
         await using var channel = await connection.CreateChannelAsync(
             new CreateChannelOptions(publisherConfirmationsEnabled: true, publisherConfirmationTrackingEnabled: true),
             cancellationToken);
-        await channel.ExchangeDeclareAsync(ExchangeName, ExchangeType.Topic, durable: true,
-            cancellationToken: cancellationToken);
-        await channel.QueueDeclareAsync(BuildersQueueName, durable: true, exclusive: false, autoDelete: false,
-            cancellationToken: cancellationToken);
-        await channel.QueueBindAsync(BuildersQueueName, ExchangeName, ReleasePublishedRoute,
-            cancellationToken: cancellationToken);
+        await channel.ExchangeDeclareAsync(ExchangeName, ExchangeType.Topic, durable: true, cancellationToken: cancellationToken);
+        await channel.QueueDeclareAsync(BuildersQueueName, durable: true, exclusive: false, autoDelete: false, cancellationToken: cancellationToken);
+        await channel.QueueBindAsync(BuildersQueueName, ExchangeName, ReleasePublishedRoute, cancellationToken: cancellationToken);
 
         var properties = new BasicProperties
         {
@@ -59,10 +56,8 @@ public sealed class RabbitMqTemplateCatalogEventBus(
         await channel.ExchangeDeclareAsync(ExchangeName, ExchangeType.Topic, durable: true,
             cancellationToken: cancellationToken);
         var queue = $"antsoft.template.catalog.{subscriberName}";
-        await channel.QueueDeclareAsync(queue, durable: true, exclusive: false, autoDelete: false,
-            cancellationToken: cancellationToken);
-        await channel.QueueBindAsync(queue, ExchangeName, ReleasePublishedRoute,
-            cancellationToken: cancellationToken);
+        await channel.QueueDeclareAsync(queue, durable: true, exclusive: false, autoDelete: false, cancellationToken: cancellationToken);
+        await channel.QueueBindAsync(queue, ExchangeName, ReleasePublishedRoute, cancellationToken: cancellationToken);
         await channel.BasicQosAsync(0, 1, global: false, cancellationToken: cancellationToken);
 
         var consumer = new AsyncEventingBasicConsumer(channel);

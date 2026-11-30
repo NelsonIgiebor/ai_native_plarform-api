@@ -19,6 +19,11 @@
   <Project Path="ANTSoftFederation.Shared/SorteFederation.Shared.csproj" />
   <Project Path="ANTSoftFederation.WebSite/SorteFederation.WebSite.csproj" />
   <Project Path="SorteFederation.ApiDefaults/SorteFederation.ApiDefaults.csproj" Id="fcc03ce9-381c-491b-8177-ad56969b67a4" />
+  <Project Path="SorteFederation.Designer.Contracts/SorteFederation.Designer.Contracts.csproj" Id="60862eb6-2c14-4c82-878e-9933c328e980" />
+  <Project Path="SorteFederation.Execution.Contracts/SorteFederation.Execution.Contracts.csproj" Id="26aeaaf8-943e-4cb0-bed4-0be1b5d6d7e6" />
   <Project Path="SorteFederation.Identity.Api/SorteFederation.Identity.Api.csproj" />
   <Project Path="SorteFederation.Messaging/SorteFederation.Messaging.csproj" Id="4f1086e0-f15f-4c3a-ad11-b894e7a30dd5" />
+  <Project Path="SorteFederation.Notifications/SorteFederation.Notifications.csproj" Id="cb335ae3-0a3e-40d5-8e99-53a2276d9edc" />
+  <Project Path="SorteFederation.Rules/SorteFederation.Rules.csproj" Id="1109f68b-68df-4de7-aa30-fa0e7e716c23" />
+  <Project Path="SorteFederation.Workflows/SorteFederation.Workflows.csproj" Id="b738f20f-92b8-498f-b2f9-18cd4616b94e" />
 </Solution>
