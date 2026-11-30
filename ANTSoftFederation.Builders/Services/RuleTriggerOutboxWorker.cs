@@ -16,26 +16,35 @@ public sealed class RuleTriggerOutboxWorker(
         {
             while (await timer.WaitForNextTickAsync(stoppingToken))
             {
+                Guid[] tenantIds = [];
                 try
                 {
                     await using var scope = scopes.CreateAsyncScope();
                     var metadata = scope.ServiceProvider.GetRequiredService<BuilderDbContext>();
-                    var runtimeFactory = scope.ServiceProvider.GetRequiredService<TenantRuntimeContextFactory>();
-                    var tenantIds = await metadata.Applications.IgnoreQueryFilters().AsNoTracking()
-                        .Select(app => app.TenantId).Distinct().ToListAsync(stoppingToken);
-                    foreach (var tenantId in tenantIds)
-                    {
-                        try { await ProcessTenantAsync(tenantId, runtimeFactory, stoppingToken); }
-                        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { throw; }
-                        catch (Exception exception)
-                        {
-                            logger.LogError(exception,
-                                "Rule trigger processing failed for tenant {TenantId}; continuing with other tenants.", tenantId);
-                        }
-                    }
+                    tenantIds = await metadata.Applications.IgnoreQueryFilters().AsNoTracking()
+                        .Select(app => app.TenantId).Distinct().ToArrayAsync(stoppingToken);
                 }
                 catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
                 catch (Exception exception) { logger.LogError(exception, "Rule trigger outbox cycle failed."); }
+
+                if (stoppingToken.IsCancellationRequested) break;
+
+                foreach (var tenantId in tenantIds)
+                {
+                    try
+                    {
+                        // Use a fresh scoped factory and its dependencies for each tenant.
+                        await using var scope = scopes.CreateAsyncScope();
+                        var runtimeFactory = scope.ServiceProvider.GetRequiredService<TenantRuntimeContextFactory>();
+                        await ProcessTenantAsync(tenantId, runtimeFactory, stoppingToken);
+                    }
+                    catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
+                    catch (Exception exception)
+                    {
+                        logger.LogError(exception,
+                            "Rule trigger processing failed for tenant {TenantId}; continuing with other tenants.", tenantId);
+                    }
+                }
             }
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
@@ -108,7 +117,17 @@ public sealed class RuleTriggerOutboxWorker(
                 }
                 catch (Exception exception)
                 {
-                    await FailOrRetryAsync(runtime, item, exception, workToken);
+                    try
+                    {
+                        await FailOrRetryAsync(runtime, item, exception, workToken);
+                    }
+                    catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+                    catch (Exception retryException)
+                    {
+                        logger.LogError(retryException,
+                            "Could not persist retry state for rule trigger event {EventId} in tenant {TenantId}; its lease will expire and allow recovery.",
+                            item.Id, tenantId);
+                    }
                     logger.LogError(exception, "Rule trigger event {EventId} for tenant {TenantId} failed on attempt {Attempt}.",
                         item.Id, tenantId, item.Attempts);
                 }

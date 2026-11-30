@@ -1,0 +1,62 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+	<PropertyGroup>
+		<OutputType>Exe</OutputType>
+		<TargetFramework>net10.0</TargetFramework>
+		<ImplicitUsings>enable</ImplicitUsings>
+		<Nullable>enable</Nullable>
+		<AspireUseCliBundle>true</AspireUseCliBundle>
+		<UserSecretsId>55d9c051-e457-4079-b240-fe5af708a523</UserSecretsId>
+	</PropertyGroup>
+
+	<ItemGroup>
+ 
+		<PackageReference Include="Aspire.Hosting.Docker" Version="17.0.0" />
+		<PackageReference Include="Aspire.Hosting.AppHost" Version="17.0.0" />
+		<PackageReference Include="Aspire.Hosting.Dotnet" Version="17.0.0" />
+		<PackageReference Include="Aspire.Hosting.Redis" Version="17.0.0" />
+		<PackageReference Include="Aspire.Hosting.PostgreSQL" Version="17.0.0" />
+		<PackageReference Include="Aspire.Hosting.RabbitMQ" Version="17.0.0" />
+		<PackageReference Include="Aspire.Hosting.Yarp" Version="17.0.0" />
+		<PackageReference Include="Aspire.RabbitMQ.Client" Version="17.0.0" />
+
+		<PackageReference Include="Aspire.Hosting.Qdrant" Version="17.0.0" />
+		<PackageReference Include="Aspire.Hosting.NodeJs" Version="9.5.2" />
+		<PackageReference Include="Aspire.Hosting.Seq" Version="17.0.0" />
+		<PackageReference Include="Aspire.Npgsql.EntityFrameworkCore.PostgreSQL" Version="17.0.0-preview.1.26567.5" />
+
+		<PackageReference Include="Scalar.Aspire" Version="1.0.1" />
+		<PackageReference Include="VaultSharp" Version="1.17.5.1" />
+		<PackageReference Include="VaultSharp.Extensions.Configuration" Version="1.1.6" />
+		<PackageReference Include="Pgvector" Version="0.3.2" />
+		<PackageReference Include="Pgvector.EntityFrameworkCore" Version="0.3.0" />
+
+		<PackageReference Include="CommunityToolkit.Aspire.Hosting.MailPit" Version="13.6.1" />
+		<PackageReference Include="CommunityToolkit.Aspire.Hosting.PostgreSQL.Extensions" Version="13.6.1" />
+		<PackageReference Include="CommunityToolkit.Aspire.Hosting.Stripe" Version="13.6.1" />
+		<PackageReference Include="CommunityToolkit.Aspire.Hosting.Ollama" Version="13.6.1" />
+		<PackageReference Include="CommunityToolkit.Aspire.Hosting.NodeJS.Extensions" Version="9.9.0" />
+
+		<PackageReference Include="Azure.AI.OpenAI" Version="2.1.0" />
+		<PackageReference Include="Microsoft.Agents.AI.OpenAI" Version="1.28.0" />
+
+	</ItemGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="..\ANTSoftFederation.BlobApi\SorteFederation.BlobApi.csproj" />
+		<ProjectReference Include="..\ANTSoftFederation.Builders\SorteFederation.Builders.csproj" />
+		<ProjectReference Include="..\ANTSoftFederation.DesignerStudio\SorteFederation.DesignerStudio.csproj" />
+		<ProjectReference Include="..\ANTSoftFederation.LoadBalancing\SorteFederation.LoadBalancing.csproj" />
+		<ProjectReference Include="..\ANTSoftFederation.Logger\SorteFederation.Logger.csproj" />
+
+		<ProjectReference Include="..\ANTSoftFederation.PaymentGateway\SorteFederation.PaymentGateway.csproj" />
+
+		<ProjectReference Include="..\ANTSoftFederation.Portal\SorteFederation.Portal.csproj" />
+		<ProjectReference Include="..\ANTSoftFederation.Realtime\SorteFederation.Realtime.csproj" />
+		<ProjectReference Include="..\ANTSoftFederation.WebSite\SorteFederation.WebSite.csproj" />
+
+		<ProjectReference Include="..\ANTSoftFederation.PortalWeb\SorteFederation.PortalWeb.csproj" />
+
+	</ItemGroup>
+
+</Project>

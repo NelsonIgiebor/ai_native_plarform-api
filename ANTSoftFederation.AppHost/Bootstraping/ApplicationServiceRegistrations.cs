@@ -1,6 +1,4 @@
-﻿using Aspire.Hosting.Yarp;
-using Aspire.Hosting.Yarp.Transforms;
-
+﻿
 namespace SorteFederation.AppHost;
 
 public static class ApplicationServiceRegistrations
@@ -30,25 +28,6 @@ public static class ApplicationServiceRegistrations
 
         builder.AddDockerComposeEnvironment("env");
 
-        //var dockerComposeEnv = builder.AddDockerComposeEnvironment("env")
-        //         .WithProperties(env =>
-        //         {
-        //             env.DefaultNetworkName = "sorte";
-        //             env.DashboardEnabled = true;
-        //         })
-        //         .WithIconName("cloud")
-        //         .WithDashboard(dashboard =>
-        //         {
-        //             dashboard.WithHostPort(GetPort(builder.Configuration, "ASPIRE_DASHBOARD_PORT", 8080))
-        //                 .WithForwardedHeaders(enabled: true);
-        //         })
-        //         .WithExplicitStart()
-        //         //.WithSshDeploySupport()
-        //         //.WithAppFileTransfer("certs", "certs")
-        //         ;
-
-        // var registryEndpoint = builder.AddParameter("registry-endpoint");
-        // var registryRepository = builder.AddParameter("registry-repository");
 
         var externalApiSettings = builder.Configuration.GetSection("ExternalAPiSettings").Get<ExternalServiceUrl>();
 
@@ -147,12 +126,23 @@ public static class ApplicationServiceRegistrations
         var ollamaChatModel = chatModel.AddModel("ollama-chat", "qwen3:8b");
         var embeddingModel = chatModel.AddModel("ollama-embeddings", "qwen3-embedding:0.6b");
 
-        var portalPostgres = builder.AddPostgres("sorte-platform-portal-db", builder.ExecutionContext.IsPublishMode ? postgresUsr : null, builder.ExecutionContext.IsPublishMode ? postgresPwd : null).WithPgAdmin()
-            .WithImage("pgvector/pgvector", "pg18")
-            .WithVolume("sorte-platform-portal-data", "/var/lib/postgresql")
-            .WithLifetime(ContainerLifetime.Persistent);
+        var postgres = builder.AddPostgres("postgres")
+                              .WithDataVolume("sorte-platform-builder-portal-data")
+                              .WithPgAdmin()
+                              .WithImage("pgvector/pgvector", "pg18")
+                              .WithLifetime(ContainerLifetime.Persistent);
 
-        var portalDb = portalPostgres.AddDatabase("SortePlatformDb2027");
+        var portalDb = postgres.AddDatabase("SortePlatformDb2027");
+        var platformBuilderDb = postgres.AddDatabase("SortePlatformBuilderDb2027");
+        var blobDb = postgres.AddDatabase("SortePlatformBlobDb2027");
+
+
+        //var portalPostgres = builder.AddPostgres("sorte-platform-portal-db", builder.ExecutionContext.IsPublishMode ? postgresUsr : null, builder.ExecutionContext.IsPublishMode ? postgresPwd : null).WithPgAdmin()
+        //    .WithImage("pgvector/pgvector", "pg18")
+        //    .WithVolume("sorte-platform-portal-data", "/var/lib/postgresql")
+        //    .WithLifetime(ContainerLifetime.Persistent);
+
+        //var portalDb = portalPostgres.AddDatabase("SortePlatformDb2027");
 
         var portalService = builder.AddDotnetProject("sorte-portal-service", "../ANTSoftFederation.Portal/SorteFederation.Portal.csproj")
             .WithHttpHealthCheck("/health", endpointName: "http")
@@ -171,8 +161,8 @@ public static class ApplicationServiceRegistrations
                 context.EnvironmentVariables["Auth__Jwt__Issuer"] = "sorte.portal";
                 context.EnvironmentVariables["Auth__Jwt__Audience"] = "sorte";
                 context.EnvironmentVariables["Auth__Jwt__Key"] = jwtSigningKey.Resource;
-                context.EnvironmentVariables["POSTGRES_HOST"] = portalPostgres.Resource.PrimaryEndpoint.Property(EndpointProperty.Host);
-                context.EnvironmentVariables["POSTGRES_PORT"] = portalPostgres.Resource.PrimaryEndpoint.Property(EndpointProperty.Port);
+                context.EnvironmentVariables["POSTGRES_HOST"] = postgres.Resource.PrimaryEndpoint.Property(EndpointProperty.Host);
+                context.EnvironmentVariables["POSTGRES_PORT"] = postgres.Resource.PrimaryEndpoint.Property(EndpointProperty.Port);
                 context.EnvironmentVariables["POSTGRES_USER"] = postgresUsr.Resource;
                 context.EnvironmentVariables["POSTGRES_PASSWORD"] = postgresPwd.Resource;
                 context.EnvironmentVariables["POSTGRES_DATABASE"] = portalDb.Resource.DatabaseName;
@@ -182,22 +172,19 @@ public static class ApplicationServiceRegistrations
                 context.EnvironmentVariables["JwtSettings__Audience"] = "sorte";
                 context.EnvironmentVariables["JwtSettings__SecretKey"] = jwtSigningKey.Resource;
             })
-            .WithReference(portalDb)
-            .WaitFor(portalPostgres)
-            .WithReference(cache)
-            .WaitFor(cache)
-            .WithReference(messaging)
-            .WaitFor(messaging)
+            .WithReference(portalDb).WaitFor(postgres)
+            .WithReference(cache).WaitFor(cache)
+            .WithReference(messaging).WaitFor(messaging)
             .WaitFor(realtimeService)
             .WithOtlpExporter()
             .WithReference(realtimeService)
             ;
 
-        var platformBuilderPostgres = builder.AddPostgres("sorte-platform-builder-db", builder.ExecutionContext.IsPublishMode ? postgresUsr : null, builder.ExecutionContext.IsPublishMode ? postgresPwd : null).WithPgAdmin()
-            .WithImage("pgvector/pgvector", "pg18")
-            .WithVolume("sorte-platform-builder-data", "/var/lib/postgresql").WithLifetime(ContainerLifetime.Persistent);
+        /* var platformBuilderPostgres = builder.AddPostgres("sorte-platform-builder-db", builder.ExecutionContext.IsPublishMode ? postgresUsr : null, builder.ExecutionContext.IsPublishMode ? postgresPwd : null).WithPgAdmin()
+             .WithImage("pgvector/pgvector", "pg18")
+             .WithVolume("sorte-platform-builder-data", "/var/lib/postgresql").WithLifetime(ContainerLifetime.Persistent);
 
-        var platformBuilderDb = platformBuilderPostgres.AddDatabase("SortePlatformBuilderDb2027");
+         var platformBuilderDb = platformBuilderPostgres.AddDatabase("SortePlatformBuilderDb2027");*/
 
         var platformBuilderService = builder.AddDotnetProject("sorte-portal-builder", "../ANTSoftFederation.Builders/SorteFederation.Builders.csproj")
             .WithHttpHealthCheck("/health", endpointName: "http")
@@ -222,8 +209,8 @@ public static class ApplicationServiceRegistrations
                 context.EnvironmentVariables["Auth__Jwt__Audience"] = "sorte";
                 context.EnvironmentVariables["Auth__Jwt__Key"] = jwtSigningKey.Resource;
                 context.EnvironmentVariables["Encryption__Key"] = builderEncryptionKey.Resource;
-                context.EnvironmentVariables["POSTGRES_HOST"] = platformBuilderPostgres.Resource.PrimaryEndpoint.Property(EndpointProperty.Host);
-                context.EnvironmentVariables["POSTGRES_PORT"] = platformBuilderPostgres.Resource.PrimaryEndpoint.Property(EndpointProperty.Port);
+                context.EnvironmentVariables["POSTGRES_HOST"] = postgres.Resource.PrimaryEndpoint.Property(EndpointProperty.Host);
+                context.EnvironmentVariables["POSTGRES_PORT"] = postgres.Resource.PrimaryEndpoint.Property(EndpointProperty.Port);
                 context.EnvironmentVariables["POSTGRES_USER"] = postgresUsr.Resource;
                 context.EnvironmentVariables["POSTGRES_PASSWORD"] = postgresPwd.Resource;
                 context.EnvironmentVariables["POSTGRES_DATABASE"] = platformBuilderDb.Resource.DatabaseName;
@@ -237,7 +224,7 @@ public static class ApplicationServiceRegistrations
             .WithReference(ollamaChatModel)
             .WaitFor(ollamaChatModel)
             .WithReference(embeddingModel)
-            .WaitFor(platformBuilderPostgres)
+            .WaitFor(postgres)
             .WithReference(cache)
             .WaitFor(cache)
             .WithReference(messaging)
@@ -247,14 +234,14 @@ public static class ApplicationServiceRegistrations
             .WithReference(realtimeService)
             ;
 
-        var platformBlobPostgres = builder.AddPostgres("sorte-platform-blob-db",
-            builder.ExecutionContext.IsPublishMode ? postgresUsr : null, builder.ExecutionContext.IsPublishMode ? postgresPwd : null)
-            .WithPgAdmin()
-            .WithImage("pgvector/pgvector", "pg18")
-            .WithVolume("sorte-platform-blob-data", "/var/lib/postgresql")
-            .WithLifetime(ContainerLifetime.Persistent);
+        /* var platformBlobPostgres = builder.AddPostgres("sorte-platform-blob-db",
+             builder.ExecutionContext.IsPublishMode ? postgresUsr : null, builder.ExecutionContext.IsPublishMode ? postgresPwd : null)
+             .WithPgAdmin()
+             .WithImage("pgvector/pgvector", "pg18")
+             .WithVolume("sorte-platform-blob-data", "/var/lib/postgresql")
+             .WithLifetime(ContainerLifetime.Persistent);
 
-        var blobDb = platformBlobPostgres.AddDatabase("SortePlatformBlobDb2027");
+         var blobDb = platformBlobPostgres.AddDatabase("SortePlatformBlobDb2027"); */
 
         var platformBlobService = builder.AddDotnetProject("sorte-blob-builder", "../ANTSoftFederation.BlobApi/SorteFederation.BlobApi.csproj")
             .WithHttpHealthCheck("/health", endpointName: "http")
@@ -273,8 +260,8 @@ public static class ApplicationServiceRegistrations
                 context.EnvironmentVariables["Auth__Jwt__Issuer"] = "sorte.portal";
                 context.EnvironmentVariables["Auth__Jwt__Audience"] = "sorte";
                 context.EnvironmentVariables["Auth__Jwt__Key"] = jwtSigningKey.Resource;
-                context.EnvironmentVariables["POSTGRES_HOST"] = platformBlobPostgres.Resource.PrimaryEndpoint.Property(EndpointProperty.Host);
-                context.EnvironmentVariables["POSTGRES_PORT"] = platformBlobPostgres.Resource.PrimaryEndpoint.Property(EndpointProperty.Port);
+                context.EnvironmentVariables["POSTGRES_HOST"] = postgres.Resource.PrimaryEndpoint.Property(EndpointProperty.Host);
+                context.EnvironmentVariables["POSTGRES_PORT"] = postgres.Resource.PrimaryEndpoint.Property(EndpointProperty.Port);
                 context.EnvironmentVariables["POSTGRES_USER"] = postgresUsr.Resource;
                 context.EnvironmentVariables["POSTGRES_PASSWORD"] = postgresPwd.Resource;
                 context.EnvironmentVariables["POSTGRES_DATABASE"] = blobDb.Resource.DatabaseName;
@@ -284,12 +271,9 @@ public static class ApplicationServiceRegistrations
                 context.EnvironmentVariables["JwtSettings__Audience"] = "sorte";
                 context.EnvironmentVariables["JwtSettings__SecretKey"] = jwtSigningKey.Resource;
             })
-            .WithReference(blobDb)
-            .WaitFor(blobDb)
-            .WithReference(cache)
-            .WaitFor(cache)
-            .WithReference(messaging)
-            .WaitFor(messaging)
+            .WithReference(blobDb).WaitFor(blobDb)
+            .WithReference(cache).WaitFor(cache)
+            .WithReference(messaging).WaitFor(messaging)
             .WithOtlpExporter()
             ;
 
@@ -402,37 +386,48 @@ public static class ApplicationServiceRegistrations
                              .WithReference(paymentService).WaitFor(paymentService)
                              .WithOtlpExporter()
                               ;
-        
-        builder.AddDotnetProject("sorte-web-site", "../ANTSoftFederation.WebSite/SorteFederation.WebSite.csproj")
-                                   .WithEndpoint("http", endpoint =>
-                                   {
-                                       endpoint.IsProxied = false;
-                                   })
-                                   .WithExternalHttpEndpoints()
-                                   .WithEnvironment("POSTGRES_USER", postgresUsr.Resource)
-                                   .WithReference(cache)
-                                   .WaitFor(cache)
-                                   .WithVolume("data", "/data", env: "WEB_DATA_PATH")
-                                   .WithOtlpExporter()
-                                   ;
 
-        //builder.AddDotnetProject("sorte-portal-web", "../ANTSoftFederation.PortalWeb/SorteFederation.PortalWeb.csproj")
-        //                            .WithEndpoint("http", endpoint =>
-        //                            {
-        //                                endpoint.IsProxied = false;
-        //                            })
-        //                            .WithExternalHttpEndpoints()
-        //                            .WithReference(cache)
-        //                            .WaitFor(cache)
-        //                            .WithVolume("data", "/data", env: "WEB_DATA_PATH")
-        //                            .WithOtlpExporter()
-        //                            ;
+        builder.AddDotnetProject("sorte-web-site", "../ANTSoftFederation.WebSite/SorteFederation.WebSite.csproj")
+               .WithEndpoint("http", endpoint =>
+               {
+                   endpoint.IsProxied = false;
+               })
+               .WithExternalHttpEndpoints()
+               .WithEnvironment("POSTGRES_USER", postgresUsr.Resource)
+               .WithReference(cache)
+               .WaitFor(cache)
+               .WithVolume("data", "/data", env: "WEB_DATA_PATH")
+               .WithOtlpExporter()
+           ;
+         
+       /* var studio = builder.AddViteApp("sorte-builder-studio-ui", "../../Clients/AntsoftBuilder", runScriptName: "start")
+               .WithReference(gateway).WaitFor(gateway)
+               .WithReference(portalService).WaitFor(portalService)
+               .WithHttpEndpoint(port: 4203, targetPort: 4203, isProxied: false)
+               .WithExternalHttpEndpoints()
+               .ExcludeFromManifest()
+               ;
+
+        var portalUi = builder.AddViteApp("sorte-portal-ui", "../../Clients/SortePlatformPortal", runScriptName: "start")
+            .WithReference(gateway).WaitFor(gateway)
+            .WithReference(portalService).WaitFor(portalService)
+            .WithHttpEndpoint(port: 4202, targetPort: 4202, isProxied: false)
+            .WithExternalHttpEndpoints()
+            .ExcludeFromManifest()
+            ;
+
+        var designStudioUi = builder.AddViteApp("sorte-design-studio-ui", "../../Clients/AntsoftBuilder", runScriptName: "start")
+                    .WithReference(gateway).WaitFor(gateway)
+                    .WithReference(portalService).WaitFor(portalService)
+                    .WithHttpEndpoint(port: 4204, targetPort: 4204, isProxied: false)
+                    .WithExternalHttpEndpoints()
+                    .ExcludeFromManifest()
+                    ;*/
 
         var npmCommand = OperatingSystem.IsWindows() ? "npm.cmd" : "npm";
-
-        var studio = builder.AddExecutable("sorte-builder-studio", npmCommand, "../../Clients/AntsoftBuilder", "run", "start:aspire")
-               .WithReference(gateway)
-               .WaitFor(gateway)
+         
+          var studio = builder.AddExecutable("sorte-builder-studio", npmCommand, "../../Clients/AntsoftBuilder", "run", "start:aspire")
+               .WithReference(gateway).WaitFor(gateway)
                .WithReference(portalService).WaitFor(portalService)
                .WithHttpEndpoint(port: 4202, targetPort: 4202, isProxied: false)
                .WithExternalHttpEndpoints()
@@ -440,24 +435,20 @@ public static class ApplicationServiceRegistrations
             ;
 
         var designStudioUi = builder.AddExecutable("sorte-design-studio-ui", npmCommand, "../../Clients/ANTSoftDesignStudio", "run", "start:aspire")
-               .WithReference(gateway)
-               .WaitFor(gateway)
-               .WithReference(designStudioService)
-               .WaitFor(designStudioService)
+               .WithReference(gateway).WaitFor(gateway)
+               .WithReference(designStudioService).WaitFor(designStudioService)
                .WithHttpEndpoint(port: 4203, targetPort: 4203, isProxied: false)
                .WithExternalHttpEndpoints()
                .ExcludeFromManifest()
                ;
 
         var portalUi = builder.AddExecutable("sorte-portal-ui", npmCommand, "../../Clients/SortePlatformPortal", "run", "start:aspire")
-              .WithReference(gateway)
-              .WaitFor(gateway)
-              .WithReference(portalService)
-              .WaitFor(portalService)
+              .WithReference(gateway).WaitFor(gateway)
+              .WithReference(portalService).WaitFor(portalService)
               .WithHttpEndpoint(port: 4204, targetPort: 4204, isProxied: false)
               .WithExternalHttpEndpoints()
               .ExcludeFromManifest()
-              ;
+              ; 
 
         return builder;
 

@@ -4,16 +4,16 @@ using SorteFederation.Logger;
 using SorteFederation.Shared;
 using SorteFederation.Shared.EndPoints;
 using SorteFederation.Shared.TemplateCatalog;
+using SorteFederation.Messaging;
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.AddServiceDefaults();
-builder.AddRabbitMQClient("messaging");
+builder.AddPlatformMessaging("designer-studio", startRealtimeInbox: false);
 
 builder.Services.AddProblemDetails();
-builder.Services.AddSingleton<ITemplateCatalogEventBus, RabbitMqTemplateCatalogEventBus>();
 builder.Services.AddHostedService<PublishedTemplateCatalogReplayService>();
-builder.Host.UseANTLogging();
+builder.Host.UseSorteFederationLogging();
 
 var jwtKey = builder.Configuration["Auth:Jwt:Key"];
 if (string.IsNullOrWhiteSpace(jwtKey) || Encoding.UTF8.GetByteCount(jwtKey) < 32)

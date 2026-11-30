@@ -1,4 +1,4 @@
-using SorteFederation.Shared.Realtime;
+using SorteFederation.Messaging;
 using Microsoft.EntityFrameworkCore;
 using System.Text.Json;
 

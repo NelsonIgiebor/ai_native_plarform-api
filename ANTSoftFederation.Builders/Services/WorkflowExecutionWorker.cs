@@ -18,6 +18,7 @@ public sealed class WorkflowExecutionWorker(
         {
             while (await timer.WaitForNextTickAsync(stoppingToken))
             {
+                Guid[] tenantIds = [];
                 try
                 {
                     await using var scope = scopes.CreateAsyncScope();
@@ -25,23 +26,34 @@ public sealed class WorkflowExecutionWorker(
                     // Runtime instances remain live when a workflow is deactivated. Keep
                     // servicing task due dates, escalation and notifications for tenants
                     // with archived as well as published workflow definitions.
-                    foreach (var tenantId in await metadata.Workflows.IgnoreQueryFilters()
-                                 .Select(x => x.TenantId).Distinct().ToListAsync(stoppingToken))
-                    {
-                        try
-                        {
-                            await ProcessTenantAsync(tenantId, scope.ServiceProvider.GetRequiredService<TenantRuntimeContextFactory>(),
-                                metadata, scope.ServiceProvider.GetRequiredService<NotificationService>(), stoppingToken);
-                        }
-                        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { throw; }
-                        catch (Exception exception)
-                        {
-                            logger.LogError(exception, "Workflow execution failed for tenant {TenantId}; continuing with other tenants.", tenantId);
-                        }
-                    }
+                    tenantIds = await metadata.Workflows.IgnoreQueryFilters()
+                        .Select(x => x.TenantId).Distinct().ToArrayAsync(stoppingToken);
                 }
                 catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
                 catch (Exception ex) { logger.LogError(ex, "Workflow execution cycle failed."); }
+
+                if (stoppingToken.IsCancellationRequested) break;
+
+                foreach (var tenantId in tenantIds)
+                {
+                    try
+                    {
+                        // Keep EF state and service lifetimes isolated between tenants. If a
+                        // tenant's maintenance work fails, that scope is disposed before the
+                        // next tenant is processed.
+                        await using var scope = scopes.CreateAsyncScope();
+                        await ProcessTenantAsync(tenantId,
+                            scope.ServiceProvider.GetRequiredService<TenantRuntimeContextFactory>(),
+                            scope.ServiceProvider.GetRequiredService<BuilderDbContext>(),
+                            scope.ServiceProvider.GetRequiredService<NotificationService>(), stoppingToken);
+                    }
+                    catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
+                    catch (Exception exception)
+                    {
+                        logger.LogError(exception,
+                            "Workflow execution failed for tenant {TenantId}; continuing with other tenants.", tenantId);
+                    }
+                }
             }
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }

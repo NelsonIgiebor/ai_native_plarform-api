@@ -15,72 +15,15 @@ builder.Services.AddSingleton<PlatformPluginRegistry>();
 builder.Services.AddProblemDetails();
 builder.Services.AddEndPoints(typeof(Program).Assembly);
 
-builder.Host.UseANTLogging();
+builder.Host.UseSorteFederationLogging();
 builder.Services.AddHttpClient("builders-connectors", client =>
 {
     client.Timeout = TimeSpan.FromSeconds(30);
 })
 .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 
-builder.Services.AddSingleton<ITemplateCatalogEventBus, RabbitMqTemplateCatalogEventBus>();
 builder.Services.AddHostedService<DesignerStudioTemplateReleaseSubscriber>();
-
-//builder.Services.AddHealthChecks().AddDbContextCheck<BuilderDbContext>();
-
-/*
-var jwtKey = builder.Configuration["Auth:Jwt:Key"];
-if (string.IsNullOrWhiteSpace(jwtKey) || jwtKey.Length < 32)
-    throw new InvalidOperationException("Auth:Jwt:Key must be configured with at least 32 characters.");
-
-
-var corsOrigins = builder.Configuration.GetSection("Cors:Origins").Get<string[]>() ?? ["http://localhost:4200", "http://localhost:4201"];
  
-builder.Services.AddRateLimiter(options =>
-{
-    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-    options.AddPolicy("builders-api", context => RateLimitPartition.GetFixedWindowLimiter(
-        context.User.FindFirst("tenant_id")?.Value
-            ?? context.Connection.RemoteIpAddress?.ToString()
-            ?? "anonymous",
-        _ => new FixedWindowRateLimiterOptions
-        {
-            PermitLimit = 300,
-            Window = TimeSpan.FromMinutes(1),
-            QueueLimit = 0,
-            AutoReplenishment = true
-        }));
-    options.AddPolicy("builders-ai", context => RateLimitPartition.GetFixedWindowLimiter(
-        context.User.FindFirst("tenant_id")?.Value
-            ?? context.Connection.RemoteIpAddress?.ToString()
-            ?? "anonymous",
-        _ => new FixedWindowRateLimiterOptions
-        {
-            PermitLimit = 30,
-            Window = TimeSpan.FromMinutes(1),
-            QueueLimit = 0,
-            AutoReplenishment = true
-        }));
-});
-builder.Services.AddHttpClient("builders-connectors", client =>
-{
-    client.Timeout = TimeSpan.FromSeconds(30);
-})
-.ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
-
-builder.Services.AddDbContext<BuilderDbContext>(options =>
-    options.UseNpgsql(builder.Configuration.GetConnectionString("SortePlatformBuilderDb2027")
-        ?? builder.Configuration.GetConnectionString("builders-db")
-        ?? builder.Configuration.GetConnectionString("ANTPortalDb") ?? throw new InvalidOperationException("Aspire PostgreSQL connection 'ANTPortalDb' is required."),
-        npgsql => npgsql.UseQuerySplittingBehavior(QuerySplittingBehavior.SplitQuery)));
-
-builder.Services.AddDbContext<TenantRuntimeDbContext>(options =>
-    options.UseNpgsql(builder.Configuration.GetConnectionString("SortePlatformBuilderDb2027")
-        ?? builder.Configuration.GetConnectionString("builders-db")
-        ?? builder.Configuration.GetConnectionString("ANTPortalDb") ?? throw new InvalidOperationException("Aspire PostgreSQL connection 'ANTPortalDb' is required."),
-        npgsql => npgsql.MigrationsAssembly(typeof(TenantRuntimeDbContext).Assembly.FullName)
-            .UseQuerySplittingBehavior(QuerySplittingBehavior.SplitQuery)));
-*/
-
 var spaRoot = Path.Combine(builder.Environment.ContentRootPath, "wwwroot");
 if (!File.Exists(Path.Combine(spaRoot, "index.html")))
 {
@@ -112,6 +55,9 @@ app.UseExceptionHandler(errorApp => errorApp.Run(async context =>
 {
     var feature = context.Features.Get<Microsoft.AspNetCore.Diagnostics.IExceptionHandlerFeature>();
     var exception = feature?.Error;
+    if (exception is not null)
+        app.Logger.LogError(exception, "Unhandled request failure for {Path}. TraceId: {TraceId}", context.Request.Path, context.TraceIdentifier);
+    context.Response.Headers["X-Correlation-Id"] = context.TraceIdentifier;
     if (exception is OperationCanceledException && context.RequestAborted.IsCancellationRequested)
     {
         context.Response.StatusCode = StatusCodes.Status499ClientClosedRequest;

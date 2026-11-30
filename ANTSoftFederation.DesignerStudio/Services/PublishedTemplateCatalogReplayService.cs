@@ -4,13 +4,16 @@ using SorteFederation.Shared.TemplateCatalog;
 
 namespace SorteFederation.DesignerStudio.Services;
 
-/// <summary>Replays published releases so Builder can recover after downtime or first startup.</summary>
+/// <summary>Periodically replays published releases so Builder recovers after downtime or broker outages.</summary>
 public sealed class PublishedTemplateCatalogReplayService(
     IServiceScopeFactory scopeFactory,
     ILogger<PublishedTemplateCatalogReplayService> logger) : BackgroundService
 {
+    private readonly HashSet<Guid> confirmedReleaseIds = [];
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        using var timer = new PeriodicTimer(TimeSpan.FromMinutes(1));
         while (!stoppingToken.IsCancellationRequested)
         {
             try
@@ -23,7 +26,12 @@ public sealed class PublishedTemplateCatalogReplayService(
                     .Include(x => x.TemplatePackage)
                     .ToListAsync(stoppingToken);
 
-                foreach (var release in releases.OrderBy(x => x.PublishedAt).ThenBy(x => x.TemplatePackage.Key))
+                var pendingReleases = releases
+                    .Where(release => !confirmedReleaseIds.Contains(release.Id))
+                    .OrderBy(x => x.PublishedAt)
+                    .ThenBy(x => x.TemplatePackage.Key)
+                    .ToArray();
+                foreach (var release in pendingReleases)
                 {
                     var template = release.TemplatePackage;
                     await eventBus.PublishAsync(new TemplateReleasePublishedEvent(
@@ -36,10 +44,11 @@ public sealed class PublishedTemplateCatalogReplayService(
                         release.Version,
                         release.PublishedAt ?? DateTimeOffset.UtcNow,
                         release.ManifestJson), stoppingToken);
+                    confirmedReleaseIds.Add(release.Id);
                 }
 
-                logger.LogInformation("Replayed {ReleaseCount} published Designer Studio releases to the template catalog.", releases.Count);
-                return;
+                if (pendingReleases.Length > 0)
+                    logger.LogInformation("Replayed {ReleaseCount} published Designer Studio releases to the template catalog.", pendingReleases.Length);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
@@ -48,7 +57,15 @@ public sealed class PublishedTemplateCatalogReplayService(
             catch (Exception exception)
             {
                 logger.LogWarning(exception, "Could not replay the published template catalog; retrying shortly.");
-                await Task.Delay(TimeSpan.FromSeconds(30), stoppingToken);
+            }
+
+            try
+            {
+                if (!await timer.WaitForNextTickAsync(stoppingToken)) return;
+            }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                return;
             }
         }
     }

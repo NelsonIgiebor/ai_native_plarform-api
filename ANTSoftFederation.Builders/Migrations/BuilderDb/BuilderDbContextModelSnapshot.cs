@@ -3226,6 +3226,7 @@ namespace SorteFederation.Builders.Migrations.BuilderDb
                         .HasColumnType("text");
 
                     b.Property<int>("Version")
+                        .IsConcurrencyToken()
                         .HasColumnType("integer");
 
                     b.HasKey("Id");
@@ -3374,15 +3375,12 @@ namespace SorteFederation.Builders.Migrations.BuilderDb
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
-                    b.Property<bool?>("ApplyPenalty")
-                        .HasColumnType("boolean");
-
-                    b.Property<bool?>("ApplyScore")
-                        .HasColumnType("boolean");
-
                     b.Property<string>("Code")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.PrimitiveCollection<string[]>("CoverJobTitles")
+                        .HasColumnType("text[]");
 
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
@@ -3394,9 +3392,6 @@ namespace SorteFederation.Builders.Migrations.BuilderDb
                         .HasColumnType("uuid");
 
                     b.Property<bool?>("ExcludeFromDailyMail")
-                        .HasColumnType("boolean");
-
-                    b.Property<bool?>("ExcludeFromTracking")
                         .HasColumnType("boolean");
 
                     b.Property<string>("JobSpecifications")
@@ -3470,7 +3465,6 @@ namespace SorteFederation.Builders.Migrations.BuilderDb
                         .HasColumnType("uuid");
 
                     b.Property<string>("EmailAddress")
-                        .IsRequired()
                         .HasColumnType("text");
 
                     b.Property<DateTime?>("HiredDate")
@@ -3490,7 +3484,6 @@ namespace SorteFederation.Builders.Migrations.BuilderDb
                         .HasColumnType("uuid");
 
                     b.Property<string>("MobilePassword")
-                        .IsRequired()
                         .HasColumnType("text");
 
                     b.Property<string>("Name")

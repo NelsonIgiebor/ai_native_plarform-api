@@ -1,4 +1,3 @@
-
 namespace SorteFederation.Realtime.Services;
 
 public sealed class RealtimeEventForwarder(
@@ -8,30 +7,44 @@ public sealed class RealtimeEventForwarder(
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        try
+        while (!stoppingToken.IsCancellationRequested)
         {
-            await eventBus.SubscribeAsync("signalr-gateway", async (message, token) =>
+            try
             {
-                if (!message.UserFacing) return;
-                if (message.TenantId == Guid.Empty)
+                await eventBus.SubscribeAsync("signalr-gateway", async (message, token) =>
                 {
-                    logger.LogWarning("Ignoring user-facing realtime event {EventId} without a tenant.", message.EventId);
-                    return;
-                }
+                    if (!message.UserFacing) return;
+                    if (message.TenantId == Guid.Empty)
+                    {
+                        logger.LogWarning("Ignoring user-facing realtime event {EventId} without a tenant.", message.EventId);
+                        return;
+                    }
 
-                if (!string.IsNullOrWhiteSpace(message.UserId))
-                    await hub.Clients.Group(RealtimeHub.TenantUserGroup(message.TenantId, message.UserId)).SendAsync("RealtimeEvent", message, token);
-                else
-                    await hub.Clients.Group(RealtimeHub.TenantGroup(message.TenantId)).SendAsync("RealtimeEvent", message, token);
-            }, stoppingToken);
-        }
-        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
-        {
-        }
-        catch (Exception exception)
-        {
-            logger.LogCritical(exception, "Realtime event subscription stopped unexpectedly.");
-            throw;
+                    if (!string.IsNullOrWhiteSpace(message.UserId))
+                        await hub.Clients.Group(RealtimeHub.TenantUserGroup(message.TenantId, message.UserId))
+                            .SendAsync("RealtimeEvent", message, token);
+                    else
+                        await hub.Clients.Group(RealtimeHub.TenantGroup(message.TenantId))
+                            .SendAsync("RealtimeEvent", message, token);
+                }, stoppingToken);
+            }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                break;
+            }
+            catch (Exception exception) when (!stoppingToken.IsCancellationRequested)
+            {
+                logger.LogWarning(exception, "Realtime event subscription disconnected; reconnecting shortly.");
+            }
+
+            try
+            {
+                await Task.Delay(TimeSpan.FromSeconds(3), stoppingToken);
+            }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                break;
+            }
         }
     }
 }

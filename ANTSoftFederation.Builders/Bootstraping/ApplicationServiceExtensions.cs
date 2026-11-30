@@ -13,8 +13,7 @@ public static class ApplicationServiceExtensions
         builder.Services.AddSingleton<IEncryptionProvider>(new GenerateEncryptionProvider(encryptionKey));
 
         builder.Services.AddServiceDiscovery();
-        builder.AddRabbitMQClient("messaging");
-        builder.Services.AddRealtimeEventBus("builders-api");
+        builder.AddPlatformMessaging("builders-api");
 
         builder.Services.AddOpenApi(options =>
         {

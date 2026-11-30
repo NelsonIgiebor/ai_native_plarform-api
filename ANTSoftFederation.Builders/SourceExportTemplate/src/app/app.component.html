@@ -170,17 +170,24 @@
         }
         @case ("button") {
           @if (node.actionType === "url" || node.actionType === "Url") {
-            <a
-              class="action-button"
-              [href]="node.actionValue"
-              target="_blank"
-              rel="noopener noreferrer"
-              >{{ node.text || node.title }}</a
-            >
+            @if (safeButtonUrl(node.actionValue); as buttonUrl) {
+              <a
+                class="action-button"
+                [href]="buttonUrl"
+                target="_blank"
+                rel="noopener noreferrer"
+                >{{ node.text || node.title }}</a
+              >
+            } @else {
+              <button class="action-button" type="button" disabled>
+                {{ node.text || node.title }}
+              </button>
+            }
           } @else {
             <button
               class="action-button"
               type="button"
+              [disabled]="!pageForAction(node)"
               (click)="actionForButton(node)"
             >
               {{ node.text || node.title }}

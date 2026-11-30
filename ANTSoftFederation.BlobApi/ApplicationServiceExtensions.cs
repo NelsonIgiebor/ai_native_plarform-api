@@ -6,8 +6,7 @@ public static class ApplicationServiceExtensions
 {
     public static IHostApplicationBuilder AddApplicationServices(this IHostApplicationBuilder builder)
     {
-        builder.AddRabbitMQClient("messaging");
-        builder.Services.AddRealtimeEventBus("blob-api");
+        builder.AddPlatformMessaging("blob-api");
         builder.Services.AddProblemDetails();
 
         var jwtKey = builder.Configuration["Auth:Jwt:Key"];

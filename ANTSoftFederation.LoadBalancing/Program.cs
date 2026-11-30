@@ -8,7 +8,7 @@ builder.AddServiceDefaults();
 
 builder.Services.AddProblemDetails(); 
 
-builder.Host.UseANTLogging();
+builder.Host.UseSorteFederationLogging();
 
 // builder.Services.AddLettuceEncrypt();
 

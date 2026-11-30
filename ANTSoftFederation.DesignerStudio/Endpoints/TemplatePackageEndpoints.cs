@@ -399,7 +399,7 @@ public static partial class TemplatePackageEndpoints
         }
         catch (Exception exception) when (!token.IsCancellationRequested)
         {
-            // Builder's periodic reconciliation recovers if RabbitMQ is temporarily unavailable.
+            // Designer Studio's periodic catalog replay recovers if RabbitMQ is temporarily unavailable.
             logger.LogError(exception, "Template release {ReleaseId} was published, but its catalog event could not be sent.", release.Id);
         }
     }

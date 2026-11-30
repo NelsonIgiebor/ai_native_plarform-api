@@ -36,8 +36,15 @@ public sealed class WorkflowApprovalPoliciesEndpoints : IAppEndPoints
             var key = request.Key.Trim().ToLowerInvariant();
             var row = await db.WorkflowApprovalPolicies.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ApplicationId == applicationId && x.Key == key, token);
             var created = row is null;
+            if (row is not null && request.ExpectedVersion != row.Version)
+                return Results.Conflict(new { error = "This approval policy changed after it was loaded. Reload it before saving your changes." });
             if (row is null) { row = new BuilderWorkflowApprovalPolicy { TenantId = tenantId, ApplicationId = applicationId, Key = key, Name = request.Name.Trim() }; db.WorkflowApprovalPolicies.Add(row); }
-            else { row.Name = request.Name.Trim(); row.UpdatedAt = DateTimeOffset.UtcNow; }
+            else
+            {
+                row.Name = request.Name.Trim();
+                row.Version++;
+                row.UpdatedAt = DateTimeOffset.UtcNow;
+            }
             row.StepsJson = JsonSerializer.Serialize(request.Steps);
             var user = accessor.HttpContext?.User ?? new System.Security.Claims.ClaimsPrincipal();
             db.AuditEvents.Add(new BuilderAuditEvent
@@ -49,7 +56,16 @@ public sealed class WorkflowApprovalPoliciesEndpoints : IAppEndPoints
                 ActorId = user.FindFirstValue(System.Security.Claims.ClaimTypes.NameIdentifier) ?? user.Identity?.Name,
                 DataJson = JsonSerializer.Serialize(new { row.Key, row.Name, levelCount = request.Steps.Count })
             });
-            await db.SaveChangesAsync(token);
+            try { await db.SaveChangesAsync(token); }
+            catch (DbUpdateConcurrencyException)
+            {
+                return Results.Conflict(new { error = "This approval policy changed while you were editing it. Reload it and apply your changes again." });
+            }
+            catch (DbUpdateException exception) when (exception.InnerException is Npgsql.PostgresException
+                { SqlState: Npgsql.PostgresErrorCodes.UniqueViolation })
+            {
+                return Results.Conflict(new { error = "An approval policy with this key already exists in this application. Reload the policy list before saving again." });
+            }
             return Results.Ok(ToResponse(row));
         });
         group.MapDelete("/{policyId:guid}", async (Guid applicationId, Guid policyId, Guid tenantId, BuilderDbContext db, IHttpContextAccessor accessor, CancellationToken token) =>
@@ -70,7 +86,11 @@ public sealed class WorkflowApprovalPoliciesEndpoints : IAppEndPoints
                 DataJson = JsonSerializer.Serialize(new { row.Key, row.Name })
             });
             db.WorkflowApprovalPolicies.Remove(row);
-            await db.SaveChangesAsync(token);
+            try { await db.SaveChangesAsync(token); }
+            catch (DbUpdateConcurrencyException)
+            {
+                return Results.Conflict(new { error = "This approval policy changed while you were deleting it. Refresh the list and try again." });
+            }
             return Results.NoContent();
         });
     }
@@ -82,7 +102,7 @@ public sealed class WorkflowApprovalPoliciesEndpoints : IAppEndPoints
     {
         id = row.Id, tenantId = row.TenantId, applicationId = row.ApplicationId, key = row.Key,
         name = row.Name, steps = JsonSerializer.Deserialize<List<ApprovalLevel>>(row.StepsJson) ?? [],
-        updatedAt = row.UpdatedAt
+        updatedAt = row.UpdatedAt, version = row.Version
     };
 
     private static string? Validate(SaveWorkflowApprovalPolicyRequest request)
@@ -148,6 +168,7 @@ public sealed class WorkflowApprovalPoliciesEndpoints : IAppEndPoints
             : !validRoleKeys.Contains(value));
     }
 
-    public sealed record SaveWorkflowApprovalPolicyRequest(string Key, string Name, List<ApprovalLevel> Steps);
+    public sealed record SaveWorkflowApprovalPolicyRequest(string Key, string Name, List<ApprovalLevel> Steps,
+        int? ExpectedVersion = null);
     public sealed record ApprovalLevel(string Name, string AssignedTo, int? DueHours = null, int? EscalationHours = null, string? EscalateTo = null, bool PreventRequesterApproval = true, string Mode = "all");
 }

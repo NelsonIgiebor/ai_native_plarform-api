@@ -36,4 +36,4 @@ global using SorteFederation.BlobApi.Services;
 global using System.IdentityModel.Tokens.Jwt;
 
 global using SorteFederation.Shared;
-global using SorteFederation.Shared.Realtime;
+global using SorteFederation.Messaging;

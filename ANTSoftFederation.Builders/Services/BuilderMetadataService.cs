@@ -1336,9 +1336,16 @@ public sealed class BuilderMetadataService(BuilderDbContext db, TenantRuntimeCon
                 throw new ArgumentException("Workflow graph connections must be an array.");
             return;
         }
-        if (!root.TryGetProperty("tasks", out var tasks)) return;
+        if (!root.TryGetProperty("tasks", out var tasks))
+        {
+            if (requireExecutable)
+                throw new ArgumentException("A published workflow must define an executable graph or at least one task.");
+            return;
+        }
         if (tasks.ValueKind != JsonValueKind.Array)
             throw new ArgumentException("Workflow tasks must be an array.");
+        if (requireExecutable && tasks.GetArrayLength() == 0)
+            throw new ArgumentException("A published task workflow must contain at least one task.");
 
         var dependencies = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase);
         foreach (var task in tasks.EnumerateArray())
@@ -1357,11 +1364,29 @@ public sealed class BuilderMetadataService(BuilderDbContext db, TenantRuntimeCon
             string[] taskDependencies = [];
             if (task.ValueKind == JsonValueKind.Object)
             {
+                foreach (var propertyName in new[] { "assignedTo", "escalateTo", "branch", "join" })
+                {
+                    if (!task.TryGetProperty(propertyName, out var value) || value.ValueKind == JsonValueKind.Null) continue;
+                    if (value.ValueKind != JsonValueKind.String || (value.GetString()?.Length ?? 0) > 200)
+                        throw new ArgumentException($"Task '{name}' property '{propertyName}' must be text no longer than 200 characters.");
+                }
+                foreach (var propertyName in new[] { "dueAt", "escalateAt" })
+                {
+                    if (!task.TryGetProperty(propertyName, out var value) || value.ValueKind == JsonValueKind.Null) continue;
+                    if (value.ValueKind != JsonValueKind.String ||
+                        !DateTimeOffset.TryParse(value.GetString(), System.Globalization.CultureInfo.InvariantCulture,
+                            System.Globalization.DateTimeStyles.None, out _))
+                        throw new ArgumentException($"Task '{name}' property '{propertyName}' must be a valid ISO date and time.");
+                }
                 if (task.TryGetProperty("dependsOn", out var dependsOn) && dependsOn.ValueKind != JsonValueKind.Null)
                 {
                     if (dependsOn.ValueKind != JsonValueKind.String)
                         throw new ArgumentException($"Dependencies for '{name}' must be a comma-separated string.");
                     taskDependencies = (dependsOn.GetString() ?? string.Empty).Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+                    if (!string.IsNullOrWhiteSpace(dependsOn.GetString()) && taskDependencies.Length == 0)
+                        throw new ArgumentException($"Task '{name}' has a dependency value that contains no task names.");
+                    if (taskDependencies.Distinct(StringComparer.OrdinalIgnoreCase).Count() != taskDependencies.Length)
+                        throw new ArgumentException($"Task '{name}' contains duplicate dependencies.");
                 }
                 if (task.TryGetProperty("maxRetries", out var retries) && (!retries.TryGetInt32(out var retryCount) || retryCount is < 0 or > 20))
                     throw new ArgumentException($"MaxRetries for '{name}' must be between 0 and 20.");

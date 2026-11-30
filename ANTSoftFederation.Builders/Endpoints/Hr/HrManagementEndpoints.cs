@@ -1,9 +1,11 @@
+using Microsoft.AspNetCore.Hosting;
+
 namespace SorteFederation.Builders.Endpoints.Hr;
 
-public sealed record HrSaveRequest(Guid TenantId, JsonElement Values);
+public sealed record HrSaveRequest(Guid TenantId, JsonElement Values, string? PhotoBase64 = null, string? MobilePassword = null);
 public sealed record HrDataRow(Guid Id, Guid TenantId, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt,
     int Version, IReadOnlyDictionary<string, object?> Values);
-public sealed record HrLookupItem(Guid Id, string Label);
+public sealed record HrLookupItem(Guid Id, string Label, Guid? DepartmentId = null);
 public sealed record HrLookups(IReadOnlyList<HrLookupItem> Departments, IReadOnlyList<HrLookupItem> Personnel,
     IReadOnlyList<HrLookupItem> JobTitles, IReadOnlyList<HrLookupItem> Schedules,
     IReadOnlyList<HrLookupItem> VacationTypes, IReadOnlyList<HrLookupItem> Vacations);
@@ -21,6 +23,33 @@ public sealed class HrManagementEndpoints : IAppEndPoints
     {
         var group = endpoints.MapGroup("/hr").RequireAuthorization().WithTags("HR data entry");
 
+        group.MapGet("/personnel/{id:guid}/photo.{extension}", async (Guid id, string extension, Guid tenantId,
+            ClaimsPrincipal user, BuilderDbContext db, IWebHostEnvironment environment, CancellationToken token) =>
+        {
+            if (!CanManage(user, tenantId)) return Results.Forbid();
+            var personnel = await db.Personnels.AsNoTracking().SingleOrDefaultAsync(item => item.Id == id &&
+                item.TenantId == tenantId && item.RecordState == RecordState.Active, token);
+            if (personnel is null || string.IsNullOrWhiteSpace(personnel.PhotoUrl)) return Results.NotFound();
+
+            var normalizedExtension = extension.ToLowerInvariant();
+            var contentType = normalizedExtension switch
+            {
+                "jpg" or "jpeg" => "image/jpeg",
+                "png" => "image/png",
+                "webp" => "image/webp",
+                _ => null
+            };
+            if (contentType is null || !personnel.PhotoUrl.Contains($"/photo.{normalizedExtension}?", StringComparison.OrdinalIgnoreCase))
+                return Results.NotFound();
+
+            var webRoot = string.IsNullOrWhiteSpace(environment.WebRootPath)
+                ? Path.Combine(environment.ContentRootPath, "wwwroot")
+                : environment.WebRootPath;
+            var path = Path.Combine(webRoot, "images", "personnel", personnel.Id.ToString("D") + "." + normalizedExtension);
+            if (!File.Exists(path)) return Results.NotFound();
+            return Results.File(path, contentType);
+        });
+
         group.MapGet("/lookups", async (Guid tenantId, ClaimsPrincipal user, BuilderDbContext db, CancellationToken token) =>
         {
             if (!CanManage(user, tenantId)) return Results.Forbid();
@@ -33,7 +62,7 @@ public sealed class HrManagementEndpoints : IAppEndPoints
                 .OrderBy(x => x.Name).Select(x => new HrLookupItem(x.Id, x.Name)).Take(500).ToListAsync(token);
 
             var personnel = await db.Personnels.AsNoTracking().Where(x => x.TenantId == tenantId && x.RecordState == RecordState.Active)
-                .OrderBy(x => x.Name).Select(x => new HrLookupItem(x.Id, x.Name)).Take(1000).ToListAsync(token);
+                .OrderBy(x => x.Name).Select(x => new HrLookupItem(x.Id, x.Name, x.DepartmentId)).Take(1000).ToListAsync(token);
 
             var jobTitles = await db.JobTitles.AsNoTracking().Where(x => x.TenantId == tenantId && x.RecordState == RecordState.Active)
                 .OrderBy(x => x.Name).Select(x => new HrLookupItem(x.Id, x.Name)).Take(500).ToListAsync(token);
@@ -76,15 +105,25 @@ public sealed class HrManagementEndpoints : IAppEndPoints
         MapResource<JobTitle>(group, "job-titles",
             [new("name", "text", true, 160), new("code", "text", true, 80), new("shortName", "text", false, 80),
              new("departmentId", "reference"), new("jobSpecifications", "textarea", false, 4000),
-             new("excludeFromTracking", "boolean"), new("excludeFromDailyMail", "boolean"), new("applyPenalty", "boolean"), new("applyScore", "boolean")],
+             new("coverJobTitles", "stringArray"), new("excludeFromDailyMail", "boolean")],
             async (db, tenantId, item, _, token) =>
             {
                 if (item.DepartmentId is Guid department && !await db.Departments.AnyAsync(x => x.Id == department && x.TenantId == tenantId && x.RecordState == RecordState.Active, token)) return "The selected department was not found.";
+                if (item.CoverJobTitles is { Length: > 0 } coverKeys)
+                {
+                    var coverIds = new Guid[coverKeys.Length];
+                    for (var index = 0; index < coverKeys.Length; index++)
+                        if (!Guid.TryParse(coverKeys[index], out coverIds[index])) return "Choose valid covering job titles.";
+                    if (coverIds.Distinct().Count() != coverIds.Length) return "A covering job title can only be selected once.";
+                    var activeCoverCount = await db.JobTitles.CountAsync(x => coverIds.Contains(x.Id) &&
+                        x.TenantId == tenantId && x.RecordState == RecordState.Active, token);
+                    if (activeCoverCount != coverIds.Length) return "One or more covering job titles were not found for this tenant.";
+                }
                 return await db.JobTitles.AnyAsync(x => x.TenantId == tenantId && x.RecordState == RecordState.Active && x.Code == item.Code && x.Id != item.Id, token) ? "A job title with this code already exists." : null;
             });
 
         MapResource<Personnel>(group, "personnel",
-            [new("name", "text", true, 200), new("code", "text", false, 120), new("personnelCode", "text", true, 80),
+            [new("name", "text", true, 200), new("code", "text", false, 16), new("personnelCode", "text", true, 30),
              new("hiredDate", "date"), new("alwaysAllowAccess", "boolean"), new("dateOfBirth", "date"),
              new("departmentId", "reference"), new("jobTitleId", "reference"), new("blackListedDate", "date"),
              new("managerId", "reference"), new("emailAddress", "text", false, 320), new("allowMobileAccess", "boolean"),
@@ -128,7 +167,7 @@ public sealed class HrManagementEndpoints : IAppEndPoints
 
         MapResource<Vacation>(group, "vacations",
             [new("startDate", "date", true), new("startTime", "time"), new("endTime", "time"), new("endDate", "date", true),
-             new("descriptions", "textarea", true, 2000), new("duration", "number"), new("durationInDays", "number"),
+             new("descriptions", "textarea", false, 2000), new("duration", "number"), new("durationInDays", "number"),
              new("durationInMinutes", "number"), new("vacationTypeId", "reference", true), new("departmentId", "reference"),
              new("personnelId", "reference", true), new("jobAssignToPersonnelId", "reference")],
             async (db, tenantId, item, _, token) =>
@@ -191,41 +230,102 @@ public sealed class HrManagementEndpoints : IAppEndPoints
         });
 
         group.MapPost($"/{route}", async (HrSaveRequest request, ClaimsPrincipal user, BuilderDbContext db,
-            CancellationToken token) =>
+            IWebHostEnvironment environment, CancellationToken token) =>
         {
             if (!CanManage(user, request.TenantId)) return Results.Forbid();
             var item = new TEntity { TenantId = request.TenantId };
             if (!TryApplyValues(item, request.Values, fields, fieldProperties, out var error)) return Results.BadRequest(error);
+            if (item is Personnel newPersonnel)
+            {
+                newPersonnel.MobilePassword = string.IsNullOrWhiteSpace(request.MobilePassword) ? null : request.MobilePassword;
+                if (newPersonnel.AllowMobileAccess != true)
+                {
+                    if (string.IsNullOrWhiteSpace(newPersonnel.EmailAddress)) newPersonnel.EmailAddress = null;
+                    newPersonnel.MobilePassword = null;
+                }
+                if (newPersonnel.AllowMobileAccess == true && (string.IsNullOrWhiteSpace(newPersonnel.EmailAddress) ||
+                    string.IsNullOrWhiteSpace(newPersonnel.MobilePassword)))
+                    return Results.UnprocessableEntity(new { error = "Email address and mobile password are required when mobile access is enabled." });
+            }
             var validation = await validate(db, request.TenantId, item, true, token);
             if (validation is not null) return Results.UnprocessableEntity(new { error = validation });
             var annotationResults = new List<ValidationResult>();
             if (!Validator.TryValidateObject(item, new ValidationContext(item), annotationResults, validateAllProperties: true))
                 return Results.UnprocessableEntity(new { errors = annotationResults.Select(result => result.ErrorMessage).ToArray() });
+            string? photoPath = null;
+            if (request.PhotoBase64 is not null)
+            {
+                if (item is not Personnel personnel) return Results.BadRequest(new { error = "Photo uploads are only supported for personnel records." });
+                var photo = await SavePersonnelPhotoAsync(personnel, request.PhotoBase64, environment, token);
+                if (photo.Error is not null) return Results.BadRequest(new { error = photo.Error });
+                photoPath = photo.Path;
+            }
             var actor = ApplicationEditingPolicy.UserId(user);
             item.CreatedByUserId = actor; item.UpdatedByUserId = actor;
             db.Set<TEntity>().Add(item);
             AddAudit(db, request.TenantId, item.Id, typeof(TEntity).Name, "created", actor, user, request.Values);
-            await db.SaveChangesAsync(token);
+            try
+            {
+                await db.SaveChangesAsync(token);
+            }
+            catch
+            {
+                if (photoPath is not null) TryDeletePhotoFile(photoPath);
+                throw;
+            }
             return Results.Created($"/hr/{route}/{item.Id}", Project(item, request.TenantId, fields, fieldProperties));
         });
 
         group.MapPut($"/{route}/{{id:guid}}", async (Guid id, HrSaveRequest request, ClaimsPrincipal user,
-            BuilderDbContext db, CancellationToken token) =>
+            BuilderDbContext db, IWebHostEnvironment environment, CancellationToken token) =>
         {
             if (!CanManage(user, request.TenantId)) return Results.Forbid();
             var item = await db.Set<TEntity>().SingleOrDefaultAsync(value => value.Id == id &&
                 value.TenantId == request.TenantId && value.RecordState == RecordState.Active, token);
             if (item is null) return Results.NotFound();
+            var previousPhotoUrl = (item as Personnel)?.PhotoUrl;
             if (!TryApplyValues(item, request.Values, fields, fieldProperties, out var error)) return Results.BadRequest(error);
+            if (item is Personnel existingPersonnel)
+            {
+                if (request.MobilePassword is not null)
+                    existingPersonnel.MobilePassword = string.IsNullOrWhiteSpace(request.MobilePassword) ? null : request.MobilePassword;
+                if (existingPersonnel.AllowMobileAccess != true)
+                {
+                    if (string.IsNullOrWhiteSpace(existingPersonnel.EmailAddress)) existingPersonnel.EmailAddress = null;
+                    existingPersonnel.MobilePassword = null;
+                }
+                if (existingPersonnel.AllowMobileAccess == true && (string.IsNullOrWhiteSpace(existingPersonnel.EmailAddress) ||
+                    string.IsNullOrWhiteSpace(existingPersonnel.MobilePassword)))
+                    return Results.UnprocessableEntity(new { error = "Email address and mobile password are required when mobile access is enabled." });
+            }
             var validation = await validate(db, request.TenantId, item, false, token);
             if (validation is not null) return Results.UnprocessableEntity(new { error = validation });
             var annotationResults = new List<ValidationResult>();
             if (!Validator.TryValidateObject(item, new ValidationContext(item), annotationResults, validateAllProperties: true))
                 return Results.UnprocessableEntity(new { errors = annotationResults.Select(result => result.ErrorMessage).ToArray() });
+            string? photoPath = null;
+            if (request.PhotoBase64 is not null)
+            {
+                if (item is not Personnel personnel) return Results.BadRequest(new { error = "Photo uploads are only supported for personnel records." });
+                var photo = await SavePersonnelPhotoAsync(personnel, request.PhotoBase64, environment, token);
+                if (photo.Error is not null) return Results.BadRequest(new { error = photo.Error });
+                photoPath = photo.Path;
+            }
             var actor = ApplicationEditingPolicy.UserId(user);
             item.Version++; item.UpdatedAt = DateTimeOffset.UtcNow; item.UpdatedByUserId = actor;
             AddAudit(db, request.TenantId, item.Id, typeof(TEntity).Name, "updated", actor, user, request.Values);
-            await db.SaveChangesAsync(token);
+            try
+            {
+                await db.SaveChangesAsync(token);
+            }
+            catch
+            {
+                if (photoPath is not null && previousPhotoUrl != (item as Personnel)?.PhotoUrl)
+                    TryDeletePhotoFile(photoPath);
+                throw;
+            }
+            if (previousPhotoUrl is not null && item is Personnel updatedPersonnel && previousPhotoUrl != updatedPersonnel.PhotoUrl)
+                DeletePersonnelPhoto(environment, previousPhotoUrl);
             return Results.Ok(Project(item, request.TenantId, fields, fieldProperties));
         });
 
@@ -323,6 +423,90 @@ public sealed class HrManagementEndpoints : IAppEndPoints
             }
         }
         return true;
+    }
+
+    private static async Task<(string? Error, string? Path)> SavePersonnelPhotoAsync(Personnel personnel,
+        string encodedImage, IWebHostEnvironment environment, CancellationToken cancellationToken)
+    {
+        const int maximumBytes = 5 * 1024 * 1024;
+        var separator = encodedImage.IndexOf(";base64,", StringComparison.OrdinalIgnoreCase);
+        if (separator <= 0 || !encodedImage.StartsWith("data:image/", StringComparison.OrdinalIgnoreCase))
+            return ("Choose a valid JPEG, PNG, or WebP image.", null);
+
+        var extension = encodedImage[..separator].ToLowerInvariant() switch
+        {
+            "data:image/jpeg" => ".jpg",
+            "data:image/png" => ".png",
+            "data:image/webp" => ".webp",
+            _ => null
+        };
+        if (extension is null) return ("Choose a valid JPEG, PNG, or WebP image.", null);
+
+        byte[] imageBytes;
+        try
+        {
+            imageBytes = Convert.FromBase64String(encodedImage[(separator + ";base64,".Length)..]);
+        }
+        catch (FormatException)
+        {
+            return ("The selected image data is invalid.", null);
+        }
+        if (imageBytes.Length == 0 || imageBytes.Length > maximumBytes)
+            return ("The image must be larger than zero and no more than 5 MB.", null);
+        if (!HasExpectedImageSignature(imageBytes, extension))
+            return ("The selected file does not match its image format.", null);
+
+        var webRoot = string.IsNullOrWhiteSpace(environment.WebRootPath)
+            ? Path.Combine(environment.ContentRootPath, "wwwroot")
+            : environment.WebRootPath;
+        var directory = Path.Combine(webRoot, "images", "personnel");
+        Directory.CreateDirectory(directory);
+        var fileName = personnel.Id.ToString("D") + extension;
+        var path = Path.Combine(directory, fileName);
+        await File.WriteAllBytesAsync(path, imageBytes, cancellationToken);
+        personnel.PhotoUrl = $"/builder/hr/personnel/{personnel.Id:D}/photo{extension}?tenantId={personnel.TenantId:D}";
+        return (null, path);
+    }
+
+    private static bool HasExpectedImageSignature(byte[] bytes, string extension) => extension switch
+    {
+        ".jpg" => bytes.Length >= 3 && bytes[0] == 0xFF && bytes[1] == 0xD8 && bytes[2] == 0xFF,
+        ".png" => bytes.Length >= 8 && bytes.AsSpan(0, 8).SequenceEqual(new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A }),
+        ".webp" => bytes.Length >= 12 && bytes.AsSpan(0, 4).SequenceEqual("RIFF"u8) && bytes.AsSpan(8, 4).SequenceEqual("WEBP"u8),
+        _ => false
+    };
+
+    private static void DeletePersonnelPhoto(IWebHostEnvironment environment, string photoUrl)
+    {
+        var imagePath = photoUrl.Split('?', 2)[0];
+        var segments = imagePath.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        if (segments.Length < 5 || !string.Equals(segments[^3], "personnel", StringComparison.OrdinalIgnoreCase) ||
+            !Guid.TryParse(segments[^2], out var personnelId)) return;
+        var extension = Path.GetExtension(segments[^1]).ToLowerInvariant();
+        if (extension is not (".jpg" or ".jpeg" or ".png" or ".webp")) return;
+        var webRoot = string.IsNullOrWhiteSpace(environment.WebRootPath)
+            ? Path.Combine(environment.ContentRootPath, "wwwroot")
+            : environment.WebRootPath;
+        var directory = Path.GetFullPath(Path.Combine(webRoot, "images", "personnel"));
+        var path = Path.GetFullPath(Path.Combine(directory, personnelId.ToString("D") + extension));
+        if (path.StartsWith(directory + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+            TryDeletePhotoFile(path);
+    }
+
+    private static void TryDeletePhotoFile(string path)
+    {
+        try
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
+        catch (IOException)
+        {
+            // The database operation is already the primary result; stale files can be cleaned up separately.
+        }
+        catch (UnauthorizedAccessException)
+        {
+            // Avoid replacing the original database error with a cleanup error.
+        }
     }
 
     private static HrDataRow Project<TEntity>(TEntity item, Guid tenantId, IReadOnlyList<Field> fields,

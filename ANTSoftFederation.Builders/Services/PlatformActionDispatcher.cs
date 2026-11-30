@@ -10,7 +10,8 @@ public sealed class PlatformActionDispatcher(
     ConnectorExecutionService connectors,
     AuditService audit,
     BuilderDbContext metadata,
-    RuleRecordActionService ruleRecordActions)
+    RuleRecordActionService ruleRecordActions,
+    ILogger<PlatformActionDispatcher> logger)
 {
     public async Task DispatchAsync(PlatformEvent value, CancellationToken token)
     {
@@ -93,8 +94,12 @@ public sealed class PlatformActionDispatcher(
                 break;
             default:
                 if (value.Type.StartsWith("connector.", StringComparison.OrdinalIgnoreCase))
-                    throw new InvalidOperationException("Connector actions must be invoked through the connector execution endpoint with an authenticated caller.");
-                throw new InvalidOperationException($"Unsupported platform action '{value.Type}'.");
+                    logger.LogWarning("Skipping platform action {ActionType} for event {EventId}: connector actions require the authenticated connector execution path.",
+                        value.Type, value.Id);
+                else
+                    logger.LogWarning("Skipping unsupported platform action {ActionType} for event {EventId} in tenant {TenantId}.",
+                        value.Type, value.Id, value.TenantId);
+                break;
         }
     }
 

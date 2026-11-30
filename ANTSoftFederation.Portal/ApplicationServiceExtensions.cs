@@ -5,8 +5,7 @@ public static class ApplicationServiceExtensions
     public static IHostApplicationBuilder AddApplicationServices(this IHostApplicationBuilder builder)
     {
         builder.Services.AddServiceDiscovery();
-        builder.AddRabbitMQClient("messaging");
-        builder.Services.AddRealtimeEventBus("portal-api");
+        builder.AddPlatformMessaging("portal-api");
 
         builder.Services.AddOpenApi(options =>
         {

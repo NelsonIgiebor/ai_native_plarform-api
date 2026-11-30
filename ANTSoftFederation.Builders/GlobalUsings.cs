@@ -38,7 +38,7 @@ global using Hangfire;
 global using SorteFederation.EncryptEFCoreColumn;
 global using SorteFederation.Shared;
 global using SorteFederation.Shared.EndPoints;
-global using SorteFederation.Shared.Realtime;
+global using SorteFederation.Messaging;
 
 global using SorteFederation.Builders.Hubs;
 global using SorteFederation.Builders.Services;

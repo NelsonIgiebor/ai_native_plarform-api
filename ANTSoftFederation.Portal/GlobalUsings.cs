@@ -48,4 +48,4 @@ global using SorteFederation.ANTApplications.Services;
 global using SorteFederation.Shared.Helpers;
 global using SorteFederation.Shared.Services;
 
-global using SorteFederation.Shared.Realtime;
+global using SorteFederation.Messaging;

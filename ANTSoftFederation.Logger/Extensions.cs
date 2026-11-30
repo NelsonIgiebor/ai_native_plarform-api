@@ -20,7 +20,7 @@ public static class Extensions
     private const string AppSectionName = "app";
     internal static LoggingLevelSwitch LoggingLevelSwitch = new();
 
-    public static IHostBuilder UseANTLogging(this IHostBuilder hostBuilder,
+    public static IHostBuilder UseSorteFederationLogging(this IHostBuilder hostBuilder,
         Action<HostBuilderContext, LoggerConfiguration> configure = null, string loggerSectionName = LoggerSectionName,
         string appSectionName = AppSectionName)
         => hostBuilder

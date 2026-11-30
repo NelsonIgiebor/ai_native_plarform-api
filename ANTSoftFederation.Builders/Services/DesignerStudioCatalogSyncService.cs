@@ -43,6 +43,14 @@ public sealed class DesignerStudioCatalogSyncService(
             // Builder's local mirror may already contain a compatibility-normalized
             // copy of this immutable Studio release. Keep existing release snapshots
             // untouched on redelivery; refresh the catalog's current-template view below.
+            var category = string.IsNullOrWhiteSpace(item.Category) ? "General" : item.Category[..Math.Min(item.Category.Length, 64)];
+            var catalogChanged = isNewTemplate || release is null ||
+                template.Name != item.TemplateName || template.Description != item.Description || template.Category != category ||
+                template.BlueprintVersion != item.Version || template.ManifestVersion != manifest.Version ||
+                template.ManifestJson != normalizedManifestJson || template.ThemeJson != themeJson ||
+                !template.IsBuiltIn || template.RecordState != RecordState.Active || template.BaseTemplate is not null ||
+                template.HtmlContent.Length != 0 || template.ScssContent.Length != 0 || template.PreviewImageUrl is not null;
+
             if (release is null)
             {
                 var newRelease = new BuilderTemplateRelease
@@ -68,21 +76,24 @@ public sealed class DesignerStudioCatalogSyncService(
                 }
             }
 
-            template.Name = item.TemplateName;
-            template.Description = item.Description;
-            template.Category = string.IsNullOrWhiteSpace(item.Category) ? "General" : item.Category[..Math.Min(item.Category.Length, 64)];
-            template.BlueprintVersion = item.Version;
-            template.ManifestVersion = manifest.Version;
-            template.ManifestJson = normalizedManifestJson;
-            template.HtmlContent = string.Empty;
-            template.ScssContent = string.Empty;
-            template.PreviewImageUrl = null;
-            template.BaseTemplate = null;
-            template.ThemeJson = themeJson;
-            template.IsBuiltIn = true;
-            template.RecordState = RecordState.Active;
-            template.UpdatedAt = DateTimeOffset.UtcNow;
-            if (!isNewTemplate) db.Templates.Update(template);
+            if (catalogChanged)
+            {
+                template.Name = item.TemplateName;
+                template.Description = item.Description;
+                template.Category = category;
+                template.BlueprintVersion = item.Version;
+                template.ManifestVersion = manifest.Version;
+                template.ManifestJson = normalizedManifestJson;
+                template.HtmlContent = string.Empty;
+                template.ScssContent = string.Empty;
+                template.PreviewImageUrl = null;
+                template.BaseTemplate = null;
+                template.ThemeJson = themeJson;
+                template.IsBuiltIn = true;
+                template.RecordState = RecordState.Active;
+                template.UpdatedAt = DateTimeOffset.UtcNow;
+                if (!isNewTemplate) db.Templates.Update(template);
+            }
             await db.SaveChangesAsync(token);
         }
         finally

@@ -63,14 +63,38 @@ public sealed class ScheduledJobActionDispatcher(
         var matches = handlers.Where(x => string.Equals(x.ActionType, job.ActionType, StringComparison.OrdinalIgnoreCase)).ToArray();
 
         if (matches.Length != 1)
-            throw new InvalidOperationException(matches.Length == 0
-                ? $"No scheduled action handler is registered for '{job.ActionType}'."
-                : $"Multiple scheduled action handlers are registered for '{job.ActionType}'.");
+        {
+            logger.LogWarning("Skipping scheduled action {ActionType} for job {JobId}: found {HandlerCount} matching handlers.",
+                job.ActionType, job.JobId, matches.Length);
+            await MarkRunCompletedAsync(db, persistedJob, context.TriggeredAtUtc, cancellationToken);
+            return;
+        }
 
         logger.LogInformation("Executing scheduled action {ActionType} for job {JobId} in tenant {TenantId}.",
             job.ActionType, job.JobId, job.TenantId);
-        await matches[0].ExecuteAsync(context, cancellationToken);
-        persistedJob.LastRunAt = context.TriggeredAtUtc;
+        try
+        {
+            await matches[0].ExecuteAsync(context, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            logger.LogError(exception,
+                "Scheduled action {ActionType} failed for job {JobId}; skipping this occurrence and continuing with the next schedule.",
+                job.ActionType, job.JobId);
+        }
+
+        await MarkRunCompletedAsync(db, persistedJob, context.TriggeredAtUtc, cancellationToken);
+        logger.LogInformation("Scheduled action occurrence {ActionType} finished for job {JobId}.", job.ActionType, job.JobId);
+    }
+
+    private async Task MarkRunCompletedAsync(BuilderDbContext db, SorteFederation.Builders.Data.Domain.BuilderScheduledJob persistedJob,
+        DateTimeOffset completedAt, CancellationToken cancellationToken)
+    {
+        persistedJob.LastRunAt = completedAt;
         if (string.Equals(persistedJob.ScheduleType, "once", StringComparison.OrdinalIgnoreCase))
         {
             persistedJob.Enabled = false;
@@ -82,7 +106,7 @@ public sealed class ScheduledJobActionDispatcher(
             try
             {
                 persistedJob.NextRunAt = Cronos.CronExpression.Parse(persistedJob.Schedule, Cronos.CronFormat.IncludeSeconds)
-                    .GetNextOccurrence(context.TriggeredAtUtc, timeZone);
+                    .GetNextOccurrence(completedAt, timeZone);
             }
             catch (Cronos.CronFormatException exception)
             {
@@ -95,7 +119,6 @@ public sealed class ScheduledJobActionDispatcher(
         persistedJob.UpdatedAt = DateTimeOffset.UtcNow;
         persistedJob.Version++;
         await db.SaveChangesAsync(cancellationToken);
-        logger.LogInformation("Scheduled action {ActionType} completed for job {JobId}.", job.ActionType, job.JobId);
     }
 }
 
@@ -105,8 +128,7 @@ public sealed class PlatformScheduledActionHandler(PlatformActionDispatcher disp
 
     public Task ExecuteAsync(ScheduledJobActionContext context, CancellationToken cancellationToken) =>
         dispatcher.DispatchAsync(new PlatformEvent(Guid.CreateVersion7(), context.TenantId,
-            context.Payload.TryGetProperty("event", out var eventName) && eventName.ValueKind == JsonValueKind.String
-                ? eventName.GetString()! : "scheduled.audit",
+            context.ActionType,
             context.Payload.GetRawText(), context.TriggeredAtUtc), cancellationToken);
 }
 

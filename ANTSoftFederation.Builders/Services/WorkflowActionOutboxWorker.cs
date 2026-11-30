@@ -24,7 +24,22 @@ public sealed class WorkflowActionOutboxWorker(
                     var tenants = await metadata.Workflows.IgnoreQueryFilters().AsNoTracking()
                         .Select(workflow => workflow.TenantId).Distinct().ToListAsync(stoppingToken);
                     foreach (var tenantId in tenants)
-                        await ClaimAndDispatchAsync(tenantId, stoppingToken);
+                    {
+                        try
+                        {
+                            await ClaimAndDispatchAsync(tenantId, stoppingToken);
+                        }
+                        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+                        {
+                            throw;
+                        }
+                        catch (Exception exception)
+                        {
+                            logger.LogError(exception,
+                                "Workflow outbox processing failed for tenant {TenantId}; continuing with other tenants.",
+                                tenantId);
+                        }
+                    }
                 }
                 catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
                 catch (Exception exception) { logger.LogError(exception, "Workflow action outbox cycle failed."); }
@@ -145,7 +160,17 @@ public sealed class WorkflowActionOutboxWorker(
                 }
                 catch (Exception exception)
                 {
-                    await RetryTriggerEventAsync(factory, tenantId, item, exception, token);
+                    try
+                    {
+                        await RetryTriggerEventAsync(factory, tenantId, item, exception, token);
+                    }
+                    catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+                    catch (Exception retryException)
+                    {
+                        logger.LogError(retryException,
+                            "Could not persist retry state for record-trigger event {EventId} in tenant {TenantId}; its lease will expire and allow recovery.",
+                            item.Id, tenantId);
+                    }
                     logger.LogWarning(exception, "Record-triggered workflow event {EventId} failed on attempt {Attempt} for tenant {TenantId}.",
                         item.Id, item.Attempts, tenantId);
                 }
@@ -319,8 +344,20 @@ public sealed class WorkflowActionOutboxWorker(
         catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
         catch (Exception exception)
         {
-            var updated = await scope.ServiceProvider.GetRequiredService<TenantWorkflowRuntimeService>()
-                .RetryActionAsync(tenantId, action.Id, action.LeaseId, token);
+            bool updated;
+            try
+            {
+                updated = await scope.ServiceProvider.GetRequiredService<TenantWorkflowRuntimeService>()
+                    .RetryActionAsync(tenantId, action.Id, action.LeaseId, token);
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+            catch (Exception retryException)
+            {
+                logger.LogError(retryException,
+                    "Could not persist retry state for workflow action {ActionId} in tenant {TenantId}; its lease will expire and allow recovery.",
+                    action.Id, tenantId);
+                return;
+            }
             if (updated) logger.LogWarning(exception, "Workflow action {ActionId} failed on attempt for tenant {TenantId}; it was scheduled for retry or failed permanently.", action.Id, tenantId);
         }
     }
@@ -465,7 +502,7 @@ public sealed class WorkflowActionOutboxWorker(
     }
 
     private static async Task<TaskAssignmentEmailResolution> ResolveCurrentTaskAssignmentEmailAsync(IServiceProvider services,
-        Guid tenantId, JsonElement payload, CancellationToken cancellationToken)
+        Guid tenantId, JsonElement payload, CancellationToken ct)
     {
         if (!Guid.TryParse(Required(payload, "taskId"), out var taskId) ||
             !Guid.TryParse(Required(payload, "recipientUserId"), out var recipientId) ||
@@ -475,7 +512,7 @@ public sealed class WorkflowActionOutboxWorker(
         var assignedTo = Required(payload, "assignedTo");
 
         var runtimeFactory = services.GetRequiredService<TenantRuntimeContextFactory>();
-        await using var runtime = await runtimeFactory.CreateForWorkerAsync(tenantId, cancellationToken);
+        await using var runtime = await runtimeFactory.CreateForWorkerAsync(tenantId, ct);
         var assignment = await runtime.WorkflowTasks.AsNoTracking()
             .Where(task => task.Id == taskId && task.TenantId == tenantId)
             .Select(task => new
@@ -486,7 +523,7 @@ public sealed class WorkflowActionOutboxWorker(
                 task.Activated,
                 InstanceStatus = task.WorkflowInstance.Status,
                 WorkflowId = task.WorkflowInstance.WorkflowId
-            }).SingleOrDefaultAsync(cancellationToken);
+            }).SingleOrDefaultAsync(ct);
         if (assignment is null || assignment.Completed || !assignment.Activated ||
             assignment.InstanceStatus != WorkflowInstanceStatus.Running ||
             assignment.NotificationGeneration != generation ||
@@ -496,14 +533,14 @@ public sealed class WorkflowActionOutboxWorker(
         var metadata = services.GetRequiredService<BuilderDbContext>();
         var applicationId = await metadata.Workflows.IgnoreQueryFilters().AsNoTracking()
             .Where(workflow => workflow.Id == assignment.WorkflowId && workflow.TenantId == tenantId)
-            .Select(workflow => (Guid?)workflow.ApplicationId).SingleOrDefaultAsync(cancellationToken);
+            .Select(workflow => (Guid?)workflow.ApplicationId).SingleOrDefaultAsync(ct);
         if (applicationId is null)
             return TaskAssignmentEmailResolution.Suppress("Workflow application no longer exists.");
 
         var recipient = await metadata.ApplicationUsers.IgnoreQueryFilters().AsNoTracking()
             .Where(user => user.Id == recipientId && user.TenantId == tenantId && user.IsActive &&
                 user.DisabledAt == null && user.RecordState == SorteFederation.GlobalEnums.RecordState.Active)
-            .Select(user => new { user.Email }).SingleOrDefaultAsync(cancellationToken);
+            .Select(user => new { user.Email }).SingleOrDefaultAsync(ct);
         if (recipient is null || string.IsNullOrWhiteSpace(recipient.Email))
             return TaskAssignmentEmailResolution.Suppress("Recipient is no longer active or has no email address.");
 
@@ -511,7 +548,7 @@ public sealed class WorkflowActionOutboxWorker(
         var isActiveMember = await metadata.ApplicationMemberships.IgnoreQueryFilters().AsNoTracking()
             .AnyAsync(membership => membership.TenantId == tenantId && membership.ApplicationId == applicationId &&
                 membership.UserId == recipientId && membership.IsActive &&
-                membership.RecordState == SorteFederation.GlobalEnums.RecordState.Active, cancellationToken);
+                membership.RecordState == SorteFederation.GlobalEnums.RecordState.Active, ct);
         var roleKey = assignedTo.ToLowerInvariant();
         var hasAssignedRole = !isAssignedUser &&
             (await metadata.ApplicationMemberships.IgnoreQueryFilters().AsNoTracking()
@@ -521,7 +558,7 @@ public sealed class WorkflowActionOutboxWorker(
                     membership.Role.ToLower() == roleKey &&
                     metadata.ApplicationRoles.IgnoreQueryFilters().Any(role => role.TenantId == tenantId &&
                         role.Key.ToLower() == roleKey && role.IsActive &&
-                        role.RecordState == SorteFederation.GlobalEnums.RecordState.Active), cancellationToken) ||
+                        role.RecordState == SorteFederation.GlobalEnums.RecordState.Active), ct) ||
              await metadata.GroupRoleAssignments.IgnoreQueryFilters().AsNoTracking()
                 .AnyAsync(assignment => assignment.TenantId == tenantId && assignment.ApplicationId == applicationId &&
                     assignment.IsActive && assignment.RecordState == SorteFederation.GlobalEnums.RecordState.Active &&
@@ -533,7 +570,7 @@ public sealed class WorkflowActionOutboxWorker(
                         member.GroupId == assignment.GroupId && member.UserId == recipientId && member.IsActive &&
                         member.RecordState == SorteFederation.GlobalEnums.RecordState.Active &&
                         member.User.TenantId == tenantId && member.User.IsActive && member.User.DisabledAt == null &&
-                        member.User.RecordState == SorteFederation.GlobalEnums.RecordState.Active), cancellationToken));
+                        member.User.RecordState == SorteFederation.GlobalEnums.RecordState.Active), ct));
         if (!isActiveMember && !hasAssignedRole)
             return TaskAssignmentEmailResolution.Suppress("Recipient is no longer an active member or role assignee in this application.");
 
@@ -548,7 +585,7 @@ public sealed class WorkflowActionOutboxWorker(
                 (isAssignedUser
                     ? delegation.DelegatorUserId == assignedUserId && delegation.DelegatorRole == null
                     : delegation.DelegatorUserId == null && delegation.DelegatorRole != null &&
-                      delegation.DelegatorRole.ToLower() == assignedTo.ToLower()), cancellationToken);
+                      delegation.DelegatorRole.ToLower() == assignedTo.ToLower()), ct);
 
         if (hasActiveDelegation)
         {
@@ -560,7 +597,7 @@ public sealed class WorkflowActionOutboxWorker(
                         membership.UserId == assignedUserId && membership.IsActive &&
                         membership.RecordState == SorteFederation.GlobalEnums.RecordState.Active &&
                         membership.User.TenantId == tenantId && membership.User.IsActive && membership.User.DisabledAt == null &&
-                        membership.User.RecordState == SorteFederation.GlobalEnums.RecordState.Active, cancellationToken);
+                        membership.User.RecordState == SorteFederation.GlobalEnums.RecordState.Active, ct);
             }
             else
             {
@@ -568,7 +605,7 @@ public sealed class WorkflowActionOutboxWorker(
                     .Where(role => role.TenantId == tenantId && role.Key.ToLower() == roleKey && role.IsActive &&
                         role.RecordState == SorteFederation.GlobalEnums.RecordState.Active)
                     .Select(role => new { role.Id, role.Key })
-                    .SingleOrDefaultAsync(cancellationToken);
+                    .SingleOrDefaultAsync(ct);
 
                 if (delegatorRole is not null)
                 {
@@ -577,7 +614,7 @@ public sealed class WorkflowActionOutboxWorker(
                             membership.Role.ToLower() == delegatorRole.Key.ToLower() && membership.IsActive &&
                             membership.RecordState == SorteFederation.GlobalEnums.RecordState.Active &&
                             membership.User.TenantId == tenantId && membership.User.IsActive && membership.User.DisabledAt == null &&
-                            membership.User.RecordState == SorteFederation.GlobalEnums.RecordState.Active, cancellationToken);
+                            membership.User.RecordState == SorteFederation.GlobalEnums.RecordState.Active, ct);
 
                     var hasGroupRoleMember = await metadata.GroupRoleAssignments.IgnoreQueryFilters().AsNoTracking()
                         .AnyAsync(roleAssignment => roleAssignment.TenantId == tenantId &&
@@ -589,7 +626,7 @@ public sealed class WorkflowActionOutboxWorker(
                                 member.GroupId == roleAssignment.GroupId && member.IsActive &&
                                 member.RecordState == SorteFederation.GlobalEnums.RecordState.Active &&
                                 member.User.TenantId == tenantId && member.User.IsActive && member.User.DisabledAt == null &&
-                                member.User.RecordState == SorteFederation.GlobalEnums.RecordState.Active), cancellationToken);
+                                member.User.RecordState == SorteFederation.GlobalEnums.RecordState.Active), ct);
 
                     delegatorStillEligible = hasDirectRoleMember || hasGroupRoleMember;
                 }
@@ -602,7 +639,7 @@ public sealed class WorkflowActionOutboxWorker(
         var emailEnabled = await metadata.NotificationPreferences.AsNoTracking()
             .Where(preference => preference.TenantId == tenantId &&
                 preference.RecipientId == recipientId.ToString("D"))
-            .Select(preference => (bool?)preference.WorkflowTaskEmailEnabled).SingleOrDefaultAsync(cancellationToken);
+            .Select(preference => (bool?)preference.WorkflowTaskEmailEnabled).SingleOrDefaultAsync(ct);
         return emailEnabled == false
             ? TaskAssignmentEmailResolution.Suppress("Recipient disabled workflow task emails before delivery.")
             : new TaskAssignmentEmailResolution(recipient.Email, null);

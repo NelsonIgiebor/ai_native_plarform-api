@@ -101,21 +101,7 @@ public sealed class TenantWorkflowRuntimeService(BuilderDbContext metadata, Tena
                 AddPlannedActions(db, r.TenantId, instance.Id, execution.Actions);
             }
         }
-        else foreach (var spec in TaskSpecs(definitionJson)) instance.Tasks.Add(
-            new BuilderWorkflowTask
-            {
-                TenantId = r.TenantId,
-                Name = spec.Name,
-                AssignedTo = spec.AssignedTo,
-                DueAt = spec.DueAt,
-                EscalateAt = spec.EscalateAt,
-                EscalateTo = spec.EscalateTo,
-                BranchKey = spec.BranchKey,
-                DependsOn = spec.DependsOn,
-                JoinKey = spec.JoinKey,
-                Activated = string.IsNullOrWhiteSpace(spec.DependsOn),
-                MaxRetries = spec.MaxRetries
-            });
+        else AddLegacyTasks(instance, r.TenantId, definitionJson);
 
         db.WorkflowInstances.Add(instance);
         if (triggerEventId is Guid startedEventId)
@@ -244,21 +230,7 @@ public sealed class TenantWorkflowRuntimeService(BuilderDbContext metadata, Tena
                 AddPlannedActions(db, r.TenantId, instance.Id, execution.Actions);
             }
         }
-        else foreach (var spec in TaskSpecs(workflow.DefinitionJson)) instance.Tasks.Add(
-            new BuilderWorkflowTask
-            {
-                TenantId = r.TenantId,
-                Name = spec.Name,
-                AssignedTo = spec.AssignedTo,
-                DueAt = spec.DueAt,
-                EscalateAt = spec.EscalateAt,
-                EscalateTo = spec.EscalateTo,
-                BranchKey = spec.BranchKey,
-                DependsOn = spec.DependsOn,
-                JoinKey = spec.JoinKey,
-                Activated = string.IsNullOrWhiteSpace(spec.DependsOn),
-                MaxRetries = spec.MaxRetries
-            });
+        else AddLegacyTasks(instance, r.TenantId, workflow.DefinitionJson);
 
         db.WorkflowInstances.Add(instance);
 
@@ -491,43 +463,66 @@ public sealed class TenantWorkflowRuntimeService(BuilderDbContext metadata, Tena
         if (string.IsNullOrWhiteSpace(assignedTo) || assignedTo.Trim().Length > 200) throw new ArgumentException("AssignedTo is required and must not exceed 200 characters.");
 
         await using var db = await factory.CreateAsync(tenantId, t);
-
-        var task = await db.WorkflowTasks.Include(x => x.WorkflowInstance)
-            .SingleOrDefaultAsync(x => x.Id == taskId && x.TenantId == tenantId, t);
-
-        if (task is null) return false;
-
         var user = accessor.HttpContext?.User ?? new System.Security.Claims.ClaimsPrincipal();
-
-        await EnsureWorkflowManager(tenantId, task.WorkflowInstance.WorkflowId, user, t);
-
-        var applicationId = await metadata.Workflows.AsNoTracking()
-            .Where(x => x.Id == task.WorkflowInstance.WorkflowId && x.TenantId == tenantId)
-            .Select(x => (Guid?)x.ApplicationId).SingleOrDefaultAsync(t)
-            ?? throw new KeyNotFoundException("Workflow was not found for this tenant.");
-        if (!await IsActiveWorkflowAssignee(tenantId, applicationId, assignedTo.Trim(), t))
-            throw new ArgumentException("Assign the task to an active user in this application or an active application role.");
-
-        if (task.Completed || task.WorkflowInstance.Status != WorkflowInstanceStatus.Running)
-            throw new InvalidOperationException("Only active tasks in a running workflow can be reassigned.");
-
-        var previousAssignee = task.AssignedTo;
-        task.AssignedTo = assignedTo.Trim();
-        if (!string.Equals(previousAssignee, task.AssignedTo, StringComparison.OrdinalIgnoreCase))
+        var strategy = db.Database.CreateExecutionStrategy();
+        var result = await strategy.ExecuteAsync(async () =>
         {
-            task.NotificationLeaseId = null;
-            task.NotificationLeaseAt = null;
-            task.NotificationRetryAt = null;
-            task.NotificationSentAt = null;
-            task.NotificationGeneration++;
-            task.NotificationAttempts = 0;
-            task.NotificationLastError = null;
-        }
-        task.Version++;
-        task.UpdatedAt = DateTimeOffset.UtcNow;
-        await db.SaveChangesAsync(t);
-        await WriteAudit(tenantId, "workflow.task.assigned", task.WorkflowInstanceId,
-            new { taskId, previousAssignee, assignedTo = task.AssignedTo }, user, t);
+            db.ChangeTracker.Clear();
+            await using var transaction = await db.Database.BeginTransactionAsync(t);
+            var instance = await db.WorkflowInstances.FromSqlInterpolated($"""
+                SELECT * FROM builders_runtime."WorkflowInstances"
+                WHERE "TenantId" = {tenantId} AND "Id" = (
+                    SELECT "WorkflowInstanceId" FROM builders_runtime."WorkflowTasks"
+                    WHERE "TenantId" = {tenantId} AND "Id" = {taskId})
+                FOR UPDATE
+                """).SingleOrDefaultAsync(t);
+            if (instance is null)
+            {
+                await transaction.RollbackAsync(t);
+                return (Found: false, InstanceId: Guid.Empty, PreviousAssignee: (string?)null, AssignedTo: string.Empty);
+            }
+
+            var task = await db.WorkflowTasks.SingleOrDefaultAsync(x => x.Id == taskId && x.TenantId == tenantId, t);
+            if (task is null)
+            {
+                await transaction.RollbackAsync(t);
+                return (Found: false, InstanceId: Guid.Empty, PreviousAssignee: (string?)null, AssignedTo: string.Empty);
+            }
+
+            await EnsureWorkflowManager(tenantId, instance.WorkflowId, user, t);
+            var applicationId = await metadata.Workflows.AsNoTracking()
+                .Where(x => x.Id == instance.WorkflowId && x.TenantId == tenantId)
+                .Select(x => (Guid?)x.ApplicationId).SingleOrDefaultAsync(t)
+                ?? throw new KeyNotFoundException("Workflow was not found for this tenant.");
+            var nextAssignee = assignedTo.Trim();
+            if (!await IsActiveWorkflowAssignee(tenantId, applicationId, nextAssignee, t))
+                throw new ArgumentException("Assign the task to an active user in this application or an active application role.");
+
+            if (task.Completed || !task.Activated || instance.Status != WorkflowInstanceStatus.Running)
+                throw new InvalidOperationException("Only active tasks in a running workflow can be reassigned.");
+
+            var previousAssignee = task.AssignedTo;
+            task.AssignedTo = nextAssignee;
+            if (!string.Equals(previousAssignee, task.AssignedTo, StringComparison.OrdinalIgnoreCase))
+            {
+                task.NotificationLeaseId = null;
+                task.NotificationLeaseAt = null;
+                task.NotificationRetryAt = null;
+                task.NotificationSentAt = null;
+                task.NotificationGeneration++;
+                task.NotificationAttempts = 0;
+                task.NotificationLastError = null;
+            }
+            task.Version++;
+            task.UpdatedAt = DateTimeOffset.UtcNow;
+            await db.SaveChangesAsync(t);
+            await transaction.CommitAsync(t);
+            return (Found: true, InstanceId: instance.Id, PreviousAssignee: previousAssignee, AssignedTo: task.AssignedTo);
+        });
+
+        if (!result.Found) return false;
+        await WriteAudit(tenantId, "workflow.task.assigned", result.InstanceId,
+            new { taskId, previousAssignee = result.PreviousAssignee, assignedTo = result.AssignedTo }, user, t);
         return true;
     }
 
@@ -1667,31 +1662,92 @@ public sealed class TenantWorkflowRuntimeService(BuilderDbContext metadata, Tena
 
     private sealed record TaskSpec(string Name, DateTimeOffset? DueAt, DateTimeOffset? EscalateAt, string? EscalateTo, string? BranchKey, string? DependsOn, string? JoinKey, int MaxRetries, string? AssignedTo);
 
+    private static void AddLegacyTasks(BuilderWorkflowInstance instance, Guid tenantId, string definitionJson)
+    {
+        var specs = TaskSpecs(definitionJson);
+        if (specs.Count == 0)
+            throw new InvalidOperationException("The workflow has no executable graph or task steps.");
+
+        foreach (var spec in specs)
+            instance.Tasks.Add(new BuilderWorkflowTask
+            {
+                TenantId = tenantId,
+                Name = spec.Name,
+                AssignedTo = spec.AssignedTo,
+                DueAt = spec.DueAt,
+                EscalateAt = spec.EscalateAt,
+                EscalateTo = spec.EscalateTo,
+                BranchKey = spec.BranchKey,
+                DependsOn = spec.DependsOn,
+                JoinKey = spec.JoinKey,
+                Activated = string.IsNullOrWhiteSpace(spec.DependsOn),
+                MaxRetries = spec.MaxRetries
+            });
+    }
+
     private static IReadOnlyList<TaskSpec> TaskSpecs(string definitionJson)
     {
         var list = new List<TaskSpec>();
-        try
+        using var document = System.Text.Json.JsonDocument.Parse(definitionJson);
+        if (document.RootElement.ValueKind != System.Text.Json.JsonValueKind.Object ||
+            !document.RootElement.TryGetProperty("tasks", out var tasks) ||
+            tasks.ValueKind != System.Text.Json.JsonValueKind.Array)
+            return list;
+
+        foreach (var task in tasks.EnumerateArray())
         {
-            using var d = System.Text.Json.JsonDocument.Parse(definitionJson);
-            if (d.RootElement.TryGetProperty("tasks", out var tasks) && tasks.ValueKind == System.Text.Json.JsonValueKind.Array)
-                foreach (var x in tasks.EnumerateArray())
-                {
-                    if (x.ValueKind == System.Text.Json.JsonValueKind.String)
-                    {
-                        list.Add(new(x.GetString()!, null, null, null, null, null, null, 3, null)); continue;
-                    }
-                    if (x.ValueKind != System.Text.Json.JsonValueKind.Object || !x.TryGetProperty("name", out var n)) continue;
-                    DateTimeOffset? date = null, escalate = null;
-                    if (x.TryGetProperty("dueAt", out var due) && DateTimeOffset.TryParse(due.GetString(), out var dv)) date = dv;
+            if (task.ValueKind == System.Text.Json.JsonValueKind.String)
+            {
+                var taskName = task.GetString();
+                if (string.IsNullOrWhiteSpace(taskName))
+                    throw new ArgumentException("A saved workflow task name cannot be empty.");
+                list.Add(new(taskName.Trim(), null, null, null, null, null, null, 3, null));
+                continue;
+            }
 
-                    if (x.TryGetProperty("escalateAt", out var esc) && DateTimeOffset.TryParse(esc.GetString(), out var ev)) escalate = ev;
+            if (task.ValueKind != System.Text.Json.JsonValueKind.Object ||
+                !task.TryGetProperty("name", out var name) || name.ValueKind != System.Text.Json.JsonValueKind.String ||
+                string.IsNullOrWhiteSpace(name.GetString()))
+                throw new ArgumentException("A saved workflow task is malformed.");
 
-                    var max = x.TryGetProperty("maxRetries", out var mr) && mr.TryGetInt32(out var m) ? Math.Clamp(m, 0, 20) : 3; list.Add(new(n.GetString()!, date, escalate, x.TryGetProperty("escalateTo", out var et) ? et.GetString() : null, x.TryGetProperty("branch", out var br) ? br.GetString() : null, x.TryGetProperty("dependsOn", out var dep) ? dep.GetString() : null, x.TryGetProperty("join", out var join) ? join.GetString() : null, max, x.TryGetProperty("assignedTo", out var assigned) ? assigned.GetString() : null));
-                }
+            var dueAt = ParseTaskDate(task, "dueAt");
+            var escalateAt = ParseTaskDate(task, "escalateAt");
+            var maxRetries = 3;
+            if (task.TryGetProperty("maxRetries", out var retries) &&
+                (!retries.TryGetInt32(out maxRetries) || maxRetries is < 0 or > 20))
+                throw new ArgumentException("Saved workflow task property 'maxRetries' must be an integer between 0 and 20.");
+
+            list.Add(new(name.GetString()!.Trim(), dueAt, escalateAt,
+                ReadOptionalTaskString(task, "escalateTo"), ReadOptionalTaskString(task, "branch"),
+                ReadOptionalTaskString(task, "dependsOn"), ReadOptionalTaskString(task, "join"), maxRetries,
+                ReadOptionalTaskString(task, "assignedTo")));
         }
+        return list;
+    }
 
-        catch (System.Text.Json.JsonException) { }
-        return list.Count == 0 ? [new("Initial task", null, null, null, null, null, null, 3, null)] : list;
+    private static DateTimeOffset? ParseTaskDate(System.Text.Json.JsonElement task, string propertyName)
+    {
+        if (!task.TryGetProperty(propertyName, out var value) || value.ValueKind == System.Text.Json.JsonValueKind.Null)
+            return null;
+        if (value.ValueKind == System.Text.Json.JsonValueKind.String &&
+            DateTimeOffset.TryParse(value.GetString(), System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.None, out var parsed))
+            return parsed;
+        throw new ArgumentException($"Saved workflow task property '{propertyName}' is not a valid ISO date and time.");
+    }
+
+    private static string? ReadOptionalTaskString(System.Text.Json.JsonElement task, string propertyName)
+    {
+        if (!task.TryGetProperty(propertyName, out var value) || value.ValueKind == System.Text.Json.JsonValueKind.Null)
+            return null;
+        if (value.ValueKind == System.Text.Json.JsonValueKind.String)
+        {
+            var text = value.GetString()?.Trim();
+            if (propertyName == "dependsOn" && !string.IsNullOrWhiteSpace(text))
+                return string.Join(",", text.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries));
+            return text;
+        }
+        throw new ArgumentException($"Saved workflow task property '{propertyName}' must be text.");
     }
 
     private static bool Evaluate(System.Text.Json.JsonElement condition, System.Text.Json.JsonElement data)

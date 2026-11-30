@@ -14,13 +14,10 @@ public class JobTitle : BuilderEntity
 
     public string JobSpecifications { get; set; }
 
-    public bool? ExcludeFromTracking { get; set; } = false;
+    public string[]? CoverJobTitles { get; set; } = null;
 
     public bool? ExcludeFromDailyMail { get; set; } = false;
-
-    public bool? ApplyPenalty { get; set; } = false;
-
-    public bool? ApplyScore { get; set; } = true;
+     
 
     [ForeignKey(nameof(TenantId))]
     public virtual Tenant Tenant { get; set; }

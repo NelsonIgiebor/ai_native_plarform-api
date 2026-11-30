@@ -172,7 +172,23 @@ public static IEndpointRouteBuilder MapWorkflowRuntimeEndpoints(IEndpointRouteBu
         }).RequireAuthorization().WithTags("Workflow Runtime");
         endpoints.MapGet("/workflow-tasks/inbox", (Guid tenantId, TenantWorkflowRuntimeService service, CancellationToken token) => service.Inbox(tenantId, token)).RequireAuthorization().WithTags("Workflow Runtime");
         endpoints.MapPost("/workflow-instances/{instanceId:guid}/cancel", async (Guid instanceId, Guid tenantId, TenantWorkflowRuntimeService service, CancellationToken token) => await service.Cancel(tenantId, instanceId, token) ? Results.NoContent() : Results.NotFound()).RequireAuthorization().WithTags("Workflow Runtime");
-        endpoints.MapPut("/workflow-tasks/{taskId:guid}/assignment", async (Guid taskId, AssignWorkflowTaskRequest request, TenantWorkflowRuntimeService service, CancellationToken token) => await service.Assign(request.TenantId, taskId, request.AssignedTo, token) ? Results.NoContent() : Results.NotFound()).RequireAuthorization().WithTags("Workflow Runtime");
+        endpoints.MapPut("/workflow-tasks/{taskId:guid}/assignment", async (Guid taskId, AssignWorkflowTaskRequest request, TenantWorkflowRuntimeService service, CancellationToken token) =>
+        {
+            try
+            {
+                return await service.Assign(request.TenantId, taskId, request.AssignedTo, token)
+                    ? Results.NoContent()
+                    : Results.NotFound();
+            }
+            catch (UnauthorizedAccessException) { return Results.Forbid(); }
+            catch (ArgumentException exception) { return Results.BadRequest(new { error = exception.Message }); }
+            catch (KeyNotFoundException) { return Results.NotFound(); }
+            catch (InvalidOperationException exception) { return Results.Conflict(new { error = exception.Message }); }
+            catch (DbUpdateConcurrencyException)
+            {
+                return Results.Conflict(new { error = "Another request changed this workflow task. Refresh the workflow before reassigning it." });
+            }
+        }).RequireAuthorization().WithTags("Workflow Runtime");
         endpoints.MapPost("/purchase-approvals/submit", (SubmitPurchaseApprovalRequest request, PurchaseApprovalRuntimeService service, CancellationToken token) => service.Submit(request, token)).RequireAuthorization().WithTags("Purchase Approvals");
         endpoints.MapPost("/purchase-approvals/tasks/{taskId:guid}/decision", async (Guid taskId, PurchaseApprovalDecisionRequest request, PurchaseApprovalRuntimeService service, CancellationToken token) =>
         {

@@ -56,11 +56,16 @@ public sealed class TenantAiPolicyService(BuilderDbContext db, IConfiguration co
                 stored.MonthlyTokenLimit, stored.MonthlyRequestLimit, stored.MaxOutputTokens);
         }
 
-        var globalProvider = configuration["AI:Provider"] ?? "disabled";
-        var mode = globalProvider.Equals("disabled", StringComparison.OrdinalIgnoreCase)
-            ? designerFeature ? "Local" : "Disabled"
-            : globalProvider.Equals("local", StringComparison.OrdinalIgnoreCase) || globalProvider.Equals("ollama", StringComparison.OrdinalIgnoreCase)
-                ? "Local" : "PlatformManaged";
+        // Local Ollama is the built-in AI path for every feature and tenant.
+        // A missing provider (or the legacy "disabled" default) must not hide AI
+        // from features outside the original designer allowlist. Tenants can still
+        // explicitly choose Disabled in their saved policy where that is supported.
+        var globalProvider = configuration["AI:Provider"] ?? "local";
+        var mode = globalProvider.Equals("disabled", StringComparison.OrdinalIgnoreCase) ||
+                   globalProvider.Equals("local", StringComparison.OrdinalIgnoreCase) ||
+                   globalProvider.Equals("ollama", StringComparison.OrdinalIgnoreCase)
+            ? "Local"
+            : "PlatformManaged";
         var resolvedProvider = mode.Equals("Local", StringComparison.OrdinalIgnoreCase) ? "ollama" : globalProvider;
         var resolvedModel = mode.Equals("Local", StringComparison.OrdinalIgnoreCase)
             ? configuration["AI:Local:Model"] ?? "qwen3:8b"

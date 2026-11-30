@@ -6,7 +6,7 @@ Routes below are relative to the Builder API's configured route prefix and gatew
 
 ### `POST /applications/ai-scaffold/propose`
 
-Authenticated tenant user. Body: `{ "tenantId": "<guid>", "prompt": "...", "provider": "ollama", "model": "qwen3:8b" }`. Provider/model are optional and must match workspace policy. Returns a normalized proposal and server-issued `proposalId`. The proposal expires after 24 hours.
+Authenticated tenant user. Body: `{ "tenantId": "<guid>", "prompt": "...", "provider": "ollama", "model": "qwen3:8b" }`. Provider/model are optional and must match workspace policy. Returns a normalized proposal and server-issued `proposalId`. The proposal expires after 24 hours. Proposals can include native relationships in `{ key, name, sourceObjectKey, targetObjectKey, cardinality }` form; cardinality is one of `one-to-one`, `one-to-many`, `many-to-one`, or `many-to-many`. Relationship object keys must resolve to objects in the same proposed application.
 
 ### `GET /applications/ai-scaffold/proposals/{proposalId}?tenantId=<guid>`
 

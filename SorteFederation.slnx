@@ -18,4 +18,7 @@
   <Project Path="ANTSoftFederation.ServiceDefaults/SorteFederation.ServiceDefaults.csproj" />
   <Project Path="ANTSoftFederation.Shared/SorteFederation.Shared.csproj" />
   <Project Path="ANTSoftFederation.WebSite/SorteFederation.WebSite.csproj" />
+  <Project Path="SorteFederation.ApiDefaults/SorteFederation.ApiDefaults.csproj" Id="fcc03ce9-381c-491b-8177-ad56969b67a4" />
+  <Project Path="SorteFederation.Identity.Api/SorteFederation.Identity.Api.csproj" />
+  <Project Path="SorteFederation.Messaging/SorteFederation.Messaging.csproj" Id="4f1086e0-f15f-4c3a-ad11-b894e7a30dd5" />
 </Solution>

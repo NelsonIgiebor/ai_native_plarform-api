@@ -7,7 +7,7 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.AddServiceDefaults();
  
-builder.Host.UseANTLogging();
+builder.Host.UseSorteFederationLogging();
 
 builder.AddApplicationServices();
 

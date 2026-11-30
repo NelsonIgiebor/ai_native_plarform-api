@@ -8,16 +8,15 @@ builder.AddServiceDefaults();
 
 builder.Services.AddProblemDetails();
 
-builder.Host.UseANTLogging();
+builder.Host.UseSorteFederationLogging();
 
-builder.AddRabbitMQClient("messaging");
+builder.AddPlatformMessaging("signalr-gateway", startRealtimeInbox: false);
 
 var jwtKey = builder.Configuration["Auth:Jwt:Key"];
 
 if (string.IsNullOrWhiteSpace(jwtKey) || Encoding.UTF8.GetByteCount(jwtKey) < 32)
     throw new InvalidOperationException("Auth:Jwt:Key must be configured with at least 32 characters.");
 
-builder.Services.AddSingleton<IRealtimeEventBus, RabbitMqRealtimeEventBus>();
 builder.Services.AddHostedService<RealtimeEventForwarder>();
 builder.Services.AddSignalR();
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(options =>

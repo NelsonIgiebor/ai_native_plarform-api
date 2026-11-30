@@ -16,8 +16,14 @@
 *.userprefs
 
 .angular/*
+*.md
 
-
+artifacts/
+artifacts/*
+docs/
+docs/*
+TODO/
+TODO/*
 
 # Build results
 [Dd]ebug/

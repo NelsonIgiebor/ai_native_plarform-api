@@ -6,6 +6,8 @@ The existing AI workflow endpoints accept a natural-language prompt for a draft 
 
 The local default model is configured as `qwen3:8b`. `AI:Local:RequestTimeoutSeconds` controls inference timeout; timeout responses are `504`, unavailable provider responses are `503`, and invalid generated graphs are `422`.
 
+The workflow list proposal card now renders the proposed node list and transitions before acceptance; malformed or missing graph previews disable the create-draft action. Acceptance remains a separate explicit action that creates a draft and opens the existing designer. Angular source-only, unbuilt and unverified.
+
 ## Limits
 
 AI proposes workflow definitions only; it cannot execute actions, publish, access credentials, run SQL or invent connector URLs. Model output is not the source of truth. Builders validates and executes the accepted graph. Proposal output and acceptance are source-inspected, not verified by automated tests here.

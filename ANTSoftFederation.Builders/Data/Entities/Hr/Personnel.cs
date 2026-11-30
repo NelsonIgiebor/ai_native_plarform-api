@@ -32,12 +32,12 @@ public class Personnel: BuilderEntity
     public virtual Personnel PersonnelManager { get; set; }
      
     [EncryptColumn]
-    public string EmailAddress { get; set; }
+    public string? EmailAddress { get; set; }
 
     public bool? AllowMobileAccess { get; set; } = false;
 
     [EncryptColumn]
-    public string MobilePassword { get; set; }
+    public string? MobilePassword { get; set; }
       
     public string PhotoUrl { get; set; } 
 

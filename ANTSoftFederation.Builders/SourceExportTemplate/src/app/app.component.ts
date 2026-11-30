@@ -770,10 +770,31 @@ export class AppComponent implements OnInit, OnDestroy {
     this.activePage.set(key);
     history.replaceState(null, '', `?page=${encodeURIComponent(key)}`);
   }
-  pageForAction(node: AnyRecord): string { return node.pageKey ?? node.actionValue ?? ''; }
+  safeButtonUrl(value: unknown): string {
+    if (typeof value !== 'string' || !value || value.length > 2048) return '';
+    try {
+      const url = new URL(value);
+      return url.protocol === 'https:' && !!url.hostname && !url.username && !url.password ? url.href : '';
+    } catch {
+      return '';
+    }
+  }
+  pageForAction(node: AnyRecord): string {
+    const actionType = String(node.actionType ?? '').toLowerCase();
+    if (actionType === 'none' || actionType === 'url') return '';
+    const requested = String(actionType === 'page' || actionType === 'navigate'
+      ? node.actionValue ?? ''
+      : node.pageKey ?? '');
+    return this.navigationItems().some(item => item.key === requested) ? requested : '';
+  }
   actionForButton(node: AnyRecord): void {
-    if (node.actionType === 'url' && node.actionValue) window.open(node.actionValue, '_blank', 'noopener');
-    else if (node.actionType === 'page' || node.pageKey) this.navigate(this.pageForAction(node));
+    if (String(node.actionType ?? '').toLowerCase() === 'url') {
+      const url = this.safeButtonUrl(node.actionValue);
+      if (url) window.open(url, '_blank', 'noopener,noreferrer');
+      return;
+    }
+    const page = this.pageForAction(node);
+    if (page) this.navigate(page);
   }
   children(node: AnyRecord): AnyRecord[] { return node.children ?? []; }
   nodeStyle(node: AnyRecord): Record<string, string> { return node.styling ?? {}; }

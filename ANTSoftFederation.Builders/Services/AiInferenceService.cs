@@ -43,17 +43,15 @@ public sealed class AiInferenceService(
         var isSystemAdmin = BuilderRoleNames.IsSystemAdmin(currentUser);
         var policy = await policies.ResolveAsync(tenantId, feature, token, userId);
         if (isSystemAdmin)
-        {
-            // Platform administrators are not constrained by a tenant's AI quota or
-            // a tenant-level Disabled policy. Provider credentials still come from
-            // configured platform/user settings; absent one, use the local default.
+        { 
             if (policy.Mode.Equals("Disabled", StringComparison.OrdinalIgnoreCase))
                 policy = policy with { Mode = "Local", Provider = "ollama", Endpoint = null,
                     Model = configuration["AI:Local:Model"] ?? "qwen3:8b", ApiKeyReference = null, ApiKey = null };
             policy = policy with { MonthlyTokenLimit = 0, MonthlyRequestLimit = 0, MaxOutputTokens = 32_000 };
         }
         var localModel = configuration["AI:Local:Model"] ?? "qwen3:8b";
-        // A user's saved cloud model is an optional alternative; local Ollama remains the default choice.
+        
+
         if (requestedProvider?.Equals("ollama", StringComparison.OrdinalIgnoreCase) == true &&
             requestedModel?.Equals(localModel, StringComparison.OrdinalIgnoreCase) == true &&
             !policy.Mode.Equals("Local", StringComparison.OrdinalIgnoreCase))
@@ -143,6 +141,7 @@ public sealed class AiInferenceService(
             var response = await localChat.GetResponseAsync(
                 [new ChatMessage(ChatRole.System, systemPrompt), new ChatMessage(ChatRole.User, userPrompt)],
                 chatOptions, timeout.Token);
+
             return new AiCompletionResult("ollama", policy.Model ?? configuration["AI:Local:Model"] ?? "qwen3:8b",
                 response.Text, Convert.ToInt64(response.Usage?.InputTokenCount ?? 0),
                 Convert.ToInt64(response.Usage?.OutputTokenCount ?? 0), response.Usage is null);

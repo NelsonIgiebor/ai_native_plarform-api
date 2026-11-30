@@ -290,6 +290,7 @@ public sealed class BuilderDbContext(DbContextOptions<BuilderDbContext> options,
         modelBuilder.Entity<BuilderWorkflowApprovalPolicy>().Property(x => x.Key).HasMaxLength(120).IsRequired();
         modelBuilder.Entity<BuilderWorkflowApprovalPolicy>().Property(x => x.Name).HasMaxLength(160).IsRequired();
         modelBuilder.Entity<BuilderWorkflowApprovalPolicy>().Property(x => x.StepsJson).HasColumnType("jsonb").IsRequired();
+        modelBuilder.Entity<BuilderWorkflowApprovalPolicy>().Property(x => x.Version).IsConcurrencyToken();
         modelBuilder.Entity<BuilderWorkflowApprovalPolicy>().HasIndex(x => new { x.TenantId, x.ApplicationId, x.Key }).IsUnique();
         modelBuilder.Entity<BuilderWorkflowDelegation>().ToTable("WorkflowDelegations");
         modelBuilder.Entity<BuilderWorkflowDelegation>().Property(x => x.Reason).HasMaxLength(500);
