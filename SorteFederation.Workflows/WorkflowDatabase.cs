@@ -40,6 +40,7 @@ public static class WorkflowDatabase
             ALTER TABLE execution.schedules ADD COLUMN IF NOT EXISTS retry_at timestamptz;
             ALTER TABLE execution.schedules ADD COLUMN IF NOT EXISTS last_error text;
             ALTER TABLE execution.schedules ADD COLUMN IF NOT EXISTS task_type text NOT NULL DEFAULT 'rules.evaluate';
+            CREATE INDEX IF NOT EXISTS schedules_due_pending ON execution.schedules(retry_at,updated_at) WHERE revision<>applied_revision;
             CREATE TABLE IF NOT EXISTS execution.email_deliveries (
                 tenant_id uuid NOT NULL, dispatch_id text NOT NULL, state text NOT NULL,
                 created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now(),
