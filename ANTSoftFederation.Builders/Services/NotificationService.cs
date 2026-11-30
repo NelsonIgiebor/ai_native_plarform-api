@@ -1,7 +1,7 @@
 
 namespace SorteFederation.Builders.Services;
 
-public sealed class NotificationService(BuilderDbContext db)
+public sealed class NotificationService(BuilderDbContext db, ILogger<NotificationService> logger)
 {
     public Task<bool> IsActiveTenantUser(Guid tenantId, string recipientId, CancellationToken token) =>
         Guid.TryParse(recipientId, out var userId)
@@ -31,6 +31,12 @@ public sealed class NotificationService(BuilderDbContext db)
         if (string.IsNullOrWhiteSpace(request.RecipientId) || string.IsNullOrWhiteSpace(request.Title) || string.IsNullOrWhiteSpace(request.Message))
             throw new ArgumentException("RecipientId, title, and message are required.");
         var recipient = request.RecipientId.Trim();
+        if (!await IsActiveTenantUser(request.TenantId, recipient, token))
+        {
+            logger.LogWarning("Skipping notification for inactive or non-member user {RecipientId} in tenant {TenantId}.",
+                recipient, request.TenantId);
+            return null;
+        }
         var ownId = user.FindFirstValue(System.Security.Claims.ClaimTypes.NameIdentifier) ?? user.Identity?.Name;
         var canTargetOthers = BuilderRoleNames.IsSystemAdmin(user) || user.IsInRole(BuilderRoleNames.TenantAdmin);
         if (!canTargetOthers && !string.Equals(recipient, ownId, StringComparison.OrdinalIgnoreCase))

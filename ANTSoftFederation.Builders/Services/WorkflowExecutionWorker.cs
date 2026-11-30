@@ -11,6 +11,8 @@ public sealed class WorkflowExecutionWorker(
     IConfiguration configuration,
     IHostEnvironment environment) : BackgroundService
 {
+    private const int MaxTaskNotificationAttempts = 8;
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(10));
@@ -182,6 +184,7 @@ public sealed class WorkflowExecutionWorker(
                 SELECT task.* FROM builders_runtime."WorkflowTasks" AS task
                 WHERE task."TenantId" = {tenantId} AND NOT task."Completed" AND task."Activated"
                   AND task."AssignedTo" IS NOT NULL AND task."NotificationSentAt" IS NULL
+                  AND task."NotificationAttempts" < {MaxTaskNotificationAttempts}
                   AND (task."NotificationRetryAt" IS NULL OR task."NotificationRetryAt" <= {now})
                   AND (task."NotificationLeaseId" IS NULL OR task."NotificationLeaseAt" <= {staleBefore})
                   AND EXISTS (
@@ -345,14 +348,15 @@ public sealed class WorkflowExecutionWorker(
                 }
 
                 await FinishTaskNotificationAsync(runtime, tenantId, task,
-                    recipients.Length == 0 ? NotificationRetryAt(task) : null,
+                    recipients.Length == 0 && task.Attempts < MaxTaskNotificationAttempts ? NotificationRetryAt(task) : null,
                     recipients.Length == 0 ? "The assignee is not an active member of this application." : null, token);
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
             catch (Exception exception)
             {
-                await FinishTaskNotificationAsync(runtime, tenantId, task, NotificationRetryAt(task),
-                    exception.Message.Length <= 4000 ? exception.Message : exception.Message[..4000], token);
+                await FinishTaskNotificationAsync(runtime, tenantId, task,
+                    task.Attempts < MaxTaskNotificationAttempts ? NotificationRetryAt(task) : null,
+                    "Assignment notification delivery failed; inspect server logs using the task ID.", token);
                 logger.LogWarning(exception, "Could not notify assignees for workflow task {TaskId} in tenant {TenantId}.",
                     task.Id, tenantId);
             }
@@ -393,7 +397,7 @@ public sealed class WorkflowExecutionWorker(
                 .SetProperty(current => current.NotificationLeaseAt, (DateTimeOffset?)null)
                 .SetProperty(current => current.NotificationRetryAt, retryAt)
                 .SetProperty(current => current.NotificationSentAt, retryAt == null
-                    ? (DateTimeOffset?)DateTimeOffset.UtcNow
+                    && error is null ? (DateTimeOffset?)DateTimeOffset.UtcNow
                     : null)
                 .SetProperty(current => current.NotificationLastError, error), token);
     }
