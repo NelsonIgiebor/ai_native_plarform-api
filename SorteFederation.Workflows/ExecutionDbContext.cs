@@ -16,6 +16,9 @@ public sealed class ScheduleDefinition
     public string TaskType {get;set;}="";
     public string Definition {get;set;}="{}";
     public int AppliedRevision {get;set;}
+    public int ReconcileAttempts {get;set;}
+    public DateTime? RetryAt {get;set;}
+    public string? LastError {get;set;}
     public DateTime UpdatedAt {get;set;}=DateTime.UtcNow;
 }
 public sealed class EmailDelivery

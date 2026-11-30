@@ -31,10 +31,14 @@ public static class WorkflowDatabase
                 tenant_id uuid NOT NULL, id uuid NOT NULL, revision integer NOT NULL,
                 cron text NOT NULL, time_zone text NOT NULL, enabled boolean NOT NULL,
                 envelope text NOT NULL, definition jsonb NOT NULL,
-                applied_revision integer NOT NULL DEFAULT 0, updated_at timestamptz NOT NULL DEFAULT now(),
+                applied_revision integer NOT NULL DEFAULT 0, reconcile_attempts integer NOT NULL DEFAULT 0,
+                retry_at timestamptz, last_error text, updated_at timestamptz NOT NULL DEFAULT now(),
                 PRIMARY KEY(tenant_id,id)
             );
             CREATE INDEX IF NOT EXISTS schedules_pending ON execution.schedules(updated_at) WHERE revision<>applied_revision;
+            ALTER TABLE execution.schedules ADD COLUMN IF NOT EXISTS reconcile_attempts integer NOT NULL DEFAULT 0;
+            ALTER TABLE execution.schedules ADD COLUMN IF NOT EXISTS retry_at timestamptz;
+            ALTER TABLE execution.schedules ADD COLUMN IF NOT EXISTS last_error text;
             ALTER TABLE execution.schedules ADD COLUMN IF NOT EXISTS task_type text NOT NULL DEFAULT 'rules.evaluate';
             CREATE TABLE IF NOT EXISTS execution.email_deliveries (
                 tenant_id uuid NOT NULL, dispatch_id text NOT NULL, state text NOT NULL,

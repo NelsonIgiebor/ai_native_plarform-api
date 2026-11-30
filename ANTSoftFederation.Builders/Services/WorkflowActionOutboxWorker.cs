@@ -162,7 +162,7 @@ public sealed class WorkflowActionOutboxWorker(
                 {
                     try
                     {
-                        await RetryTriggerEventAsync(factory, tenantId, item, exception, token);
+                        await RetryTriggerEventAsync(factory, tenantId, item, token);
                     }
                     catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
                     catch (Exception retryException)
@@ -256,14 +256,16 @@ public sealed class WorkflowActionOutboxWorker(
     }
 
     private static async Task RetryTriggerEventAsync(TenantRuntimeContextFactory factory, Guid tenantId,
-        ClaimedTriggerEvent item, Exception exception, CancellationToken token)
+        ClaimedTriggerEvent item, CancellationToken token)
     {
         await using var db = await factory.CreateForWorkerAsync(tenantId, token);
         var entity = await db.WorkflowTriggerOutbox.SingleOrDefaultAsync(x => x.Id == item.Id &&
             x.TenantId == tenantId && x.Status == WorkflowActionStatus.Processing && x.LeaseId == item.LeaseId, token);
         if (entity is null) return;
         var now = DateTimeOffset.UtcNow;
-        entity.LastError = exception.Message.Length <= 4000 ? exception.Message : exception.Message[..4000];
+        // Persist a stable diagnostic, not provider/connector/SQL exception text. The full
+        // exception is logged by the worker with the event ID for operators to correlate.
+        entity.LastError = "Workflow trigger processing failed; inspect server logs using the event ID.";
         entity.LeaseId = null;
         entity.Status = item.Attempts >= 8 ? WorkflowActionStatus.Failed : WorkflowActionStatus.Pending;
         entity.RetryAt = entity.Status == WorkflowActionStatus.Failed ? null : now.AddSeconds(Math.Min(900, 15 * (1 << Math.Min(item.Attempts - 1, 6))));
