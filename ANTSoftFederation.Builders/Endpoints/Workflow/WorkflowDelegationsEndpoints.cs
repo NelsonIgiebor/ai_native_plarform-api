@@ -29,20 +29,7 @@ public sealed class WorkflowDelegationsEndpoints : IAppEndPoints
 
             var roleRows = await db.ApplicationRoles.AsNoTracking()
                 .Where(role => role.TenantId == tenantId && role.IsActive &&
-                    role.RecordState == RecordState.Active &&
-                    (db.ApplicationMemberships.Any(membership => membership.TenantId == tenantId &&
-                         membership.ApplicationId == applicationId && membership.IsActive &&
-                         membership.RecordState == RecordState.Active &&
-                         membership.Role.ToLower() == role.Key.ToLower() && membership.User.IsActive &&
-                         membership.User.DisabledAt == null && membership.User.RecordState == RecordState.Active) ||
-                     db.GroupRoleAssignments.Any(assignment => assignment.TenantId == tenantId &&
-                         assignment.ApplicationId == applicationId && assignment.RoleId == role.Id && assignment.IsActive &&
-                         assignment.RecordState == RecordState.Active && assignment.Group.IsActive &&
-                         assignment.Group.RecordState == RecordState.Active &&
-                         db.UserGroupMemberships.Any(member => member.TenantId == tenantId &&
-                             member.GroupId == assignment.GroupId && member.IsActive &&
-                             member.RecordState == RecordState.Active && member.User.IsActive &&
-                             member.User.DisabledAt == null && member.User.RecordState == RecordState.Active))))
+                    role.RecordState == RecordState.Active)
                 .Select(role => new { role.Key, role.Name })
                 .ToListAsync(token);
             var roleOptions = roleRows
