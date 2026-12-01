@@ -21,37 +21,45 @@ public sealed class WorkflowDelegationsEndpoints : IAppEndPoints
 
             var members = await db.ApplicationMemberships.AsNoTracking()
                 .Where(x => x.TenantId == tenantId && x.ApplicationId == applicationId && x.IsActive &&
-                    x.RecordState == SorteFederation.GlobalEnums.RecordState.Active && x.User.IsActive &&
-                    x.User.DisabledAt == null && x.User.RecordState == SorteFederation.GlobalEnums.RecordState.Active)
+                    x.RecordState == RecordState.Active && x.User.IsActive &&
+                    x.User.DisabledAt == null && x.User.RecordState == RecordState.Active)
                 .OrderBy(x => x.User.DisplayName)
                 .Select(x => new WorkflowDelegationMember(x.UserId, x.User.DisplayName, x.User.Email))
                 .ToListAsync(token);
-            var roles = await db.ApplicationRoles.AsNoTracking()
+
+            var roleRows = await db.ApplicationRoles.AsNoTracking()
                 .Where(role => role.TenantId == tenantId && role.IsActive &&
-                    role.RecordState == SorteFederation.GlobalEnums.RecordState.Active &&
+                    role.RecordState == RecordState.Active &&
                     (db.ApplicationMemberships.Any(membership => membership.TenantId == tenantId &&
                          membership.ApplicationId == applicationId && membership.IsActive &&
-                         membership.RecordState == SorteFederation.GlobalEnums.RecordState.Active &&
+                         membership.RecordState == RecordState.Active &&
                          membership.Role.ToLower() == role.Key.ToLower() && membership.User.IsActive &&
-                         membership.User.DisabledAt == null && membership.User.RecordState == SorteFederation.GlobalEnums.RecordState.Active) ||
+                         membership.User.DisabledAt == null && membership.User.RecordState == RecordState.Active) ||
                      db.GroupRoleAssignments.Any(assignment => assignment.TenantId == tenantId &&
                          assignment.ApplicationId == applicationId && assignment.RoleId == role.Id && assignment.IsActive &&
-                         assignment.RecordState == SorteFederation.GlobalEnums.RecordState.Active && assignment.Group.IsActive &&
-                         assignment.Group.RecordState == SorteFederation.GlobalEnums.RecordState.Active &&
+                         assignment.RecordState == RecordState.Active && assignment.Group.IsActive &&
+                         assignment.Group.RecordState == RecordState.Active &&
                          db.UserGroupMemberships.Any(member => member.TenantId == tenantId &&
                              member.GroupId == assignment.GroupId && member.IsActive &&
-                             member.RecordState == SorteFederation.GlobalEnums.RecordState.Active && member.User.IsActive &&
-                             member.User.DisabledAt == null && member.User.RecordState == SorteFederation.GlobalEnums.RecordState.Active))))
-                .Select(role => role.Key).Distinct().OrderBy(role => role).ToListAsync(token);
+                             member.RecordState == RecordState.Active && member.User.IsActive &&
+                             member.User.DisabledAt == null && member.User.RecordState == RecordState.Active))))
+                .Select(role => new { role.Key, role.Name })
+                .ToListAsync(token);
+            var roleOptions = roleRows
+                .Select(role => new WorkflowDelegationRole(role.Key, role.Name))
+                .Distinct()
+                .OrderBy(role => role.Name, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
             var delegations = await db.WorkflowDelegations.AsNoTracking()
                 .Where(x => x.TenantId == tenantId && x.ApplicationId == applicationId &&
-                    x.RecordState == SorteFederation.GlobalEnums.RecordState.Active)
+                    x.RecordState == RecordState.Active)
                 .OrderByDescending(x => x.StartsAt)
                 .Select(x => new WorkflowDelegationItem(x.Id, x.DelegatorUserId, x.DelegatorRole, x.DelegateUserId,
                     x.StartsAt, x.EndsAt, x.Reason, x.IsActive))
                 .ToListAsync(token);
             var names = members.ToDictionary(x => x.UserId, x => x.DisplayName);
-            return Results.Ok(new WorkflowDelegationList(members, roles, delegations.Select(item => item with
+            return Results.Ok(new WorkflowDelegationList(members, roleOptions.Select(role => role.Key).ToList(), roleOptions, delegations.Select(item => item with
             {
                 DelegatorName = item.DelegatorUserId is { } delegatorId ? names.GetValueOrDefault(delegatorId) : item.DelegatorRole,
                 DelegateName = names.GetValueOrDefault(item.DelegateUserId)
@@ -75,33 +83,35 @@ public sealed class WorkflowDelegationsEndpoints : IAppEndPoints
                 return Results.BadRequest(new { error = "Choose one user or role to cover, an active delegate, a valid date range, and a reason of at most 500 characters." });
 
             var activeUsers = await db.ApplicationMemberships.AsNoTracking().Where(x => x.TenantId == tenantId &&
-                x.ApplicationId == applicationId && x.IsActive && x.RecordState == SorteFederation.GlobalEnums.RecordState.Active &&
-                x.User.IsActive && x.User.DisabledAt == null && x.User.RecordState == SorteFederation.GlobalEnums.RecordState.Active)
+                x.ApplicationId == applicationId && x.IsActive && x.RecordState == RecordState.Active &&
+                x.User.IsActive && x.User.DisabledAt == null && x.User.RecordState == RecordState.Active)
                 .Select(x => x.UserId).ToListAsync(token);
+
             if (!activeUsers.Contains(request.DelegateUserId) ||
                 request.DelegatorUserId is { } delegator && !activeUsers.Contains(delegator))
                 return Results.BadRequest(new { error = "The delegate and any user being covered must have active membership in this application." });
+
             if (!string.IsNullOrWhiteSpace(role) && !await db.ApplicationRoles.AsNoTracking().AnyAsync(appRole =>
                     appRole.TenantId == tenantId && appRole.IsActive && appRole.Key.ToLower() == role.ToLower() &&
-                    appRole.RecordState == SorteFederation.GlobalEnums.RecordState.Active &&
+                    appRole.RecordState == RecordState.Active &&
                     (db.ApplicationMemberships.Any(membership => membership.TenantId == tenantId &&
                          membership.ApplicationId == applicationId && membership.IsActive &&
-                         membership.RecordState == SorteFederation.GlobalEnums.RecordState.Active &&
+                         membership.RecordState == RecordState.Active &&
                          membership.Role.ToLower() == appRole.Key.ToLower() && membership.User.IsActive &&
-                         membership.User.DisabledAt == null && membership.User.RecordState == SorteFederation.GlobalEnums.RecordState.Active) ||
+                         membership.User.DisabledAt == null && membership.User.RecordState == RecordState.Active) ||
                      db.GroupRoleAssignments.Any(assignment => assignment.TenantId == tenantId &&
                          assignment.ApplicationId == applicationId && assignment.RoleId == appRole.Id && assignment.IsActive &&
-                         assignment.RecordState == SorteFederation.GlobalEnums.RecordState.Active && assignment.Group.IsActive &&
-                         assignment.Group.RecordState == SorteFederation.GlobalEnums.RecordState.Active &&
+                         assignment.RecordState == RecordState.Active && assignment.Group.IsActive &&
+                         assignment.Group.RecordState == RecordState.Active &&
                          db.UserGroupMemberships.Any(member => member.TenantId == tenantId &&
                              member.GroupId == assignment.GroupId && member.IsActive &&
-                             member.RecordState == SorteFederation.GlobalEnums.RecordState.Active && member.User.IsActive &&
-                             member.User.DisabledAt == null && member.User.RecordState == SorteFederation.GlobalEnums.RecordState.Active))), token))
+                             member.RecordState == RecordState.Active && member.User.IsActive &&
+                             member.User.DisabledAt == null && member.User.RecordState == RecordState.Active))), token))
                 return Results.BadRequest(new { error = "The selected role is not assigned to an active application member." });
 
             var overlaps = await db.WorkflowDelegations.AnyAsync(x => x.TenantId == tenantId &&
                 x.ApplicationId == applicationId && x.DelegatorUserId == request.DelegatorUserId && x.DelegatorRole == role && x.IsActive &&
-                x.RecordState == SorteFederation.GlobalEnums.RecordState.Active &&
+                x.RecordState ==    RecordState.Active &&
                 x.StartsAt < request.EndsAt && x.EndsAt > request.StartsAt, token);
             if (overlaps) return Results.Conflict(new { error = "This user already has a delegation that overlaps the selected dates." });
 
@@ -149,10 +159,12 @@ public sealed class WorkflowDelegationsEndpoints : IAppEndPoints
     }
 
     public sealed record WorkflowDelegationMember(Guid UserId, string DisplayName, string Email);
+    public sealed record WorkflowDelegationRole(string Key, string Name);
     public sealed record WorkflowDelegationItem(Guid Id, Guid? DelegatorUserId, string? DelegatorRole, Guid DelegateUserId,
         DateTimeOffset StartsAt, DateTimeOffset EndsAt, string? Reason, bool IsActive,
         string? DelegatorName = null, string? DelegateName = null);
-    public sealed record WorkflowDelegationList(IReadOnlyList<WorkflowDelegationMember> Members, IReadOnlyList<string> Roles,
+    public sealed record WorkflowDelegationList(IReadOnlyList<WorkflowDelegationMember> Members,
+        IReadOnlyList<string> Roles, IReadOnlyList<WorkflowDelegationRole> RoleOptions,
         IReadOnlyList<WorkflowDelegationItem> Delegations);
     public sealed record SaveWorkflowDelegationRequest(Guid? DelegatorUserId, string? DelegatorRole, Guid DelegateUserId,
         DateTimeOffset StartsAt, DateTimeOffset EndsAt, string? Reason);

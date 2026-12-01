@@ -175,8 +175,11 @@ app.Use(async (context, next) =>
     {
         var db = context.RequestServices.GetRequiredService<BuilderDbContext>();
         var application = await db.Applications.AsNoTracking().SingleOrDefaultAsync(x => x.Id == applicationId, context.RequestAborted);
+
         if (application is null) { context.Response.StatusCode = 404; return; }
-        if (await db.ApplicationDeletionRequests.AsNoTracking().AnyAsync(x => x.ApplicationId == applicationId && x.Status == ApplicationDeletionRequestStatus.Pending, context.RequestAborted))
+
+        if (await db.ApplicationDeletionRequests.AsNoTracking()
+                    .AnyAsync(x => x.ApplicationId == applicationId && x.Status == ApplicationDeletionRequestStatus.Pending, context.RequestAborted))
         {
             context.Response.StatusCode = 423;
             await context.Response.WriteAsync("This application is locked while its deletion request is pending approval.", context.RequestAborted);

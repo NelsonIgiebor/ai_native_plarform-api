@@ -30,8 +30,6 @@ public static class AuthEndpoints
                 !security.VerifyPasswordHash(request.Password, user.Password, user.Salt))
                 return Results.Unauthorized();
 
-            // The legacy OTP implementation was not bound to a password-authenticated
-            // challenge. Fail closed for enrolled accounts until secure MFA is available.
             if (user.TwoFactorEnabled)
                 return Results.Unauthorized();
 
