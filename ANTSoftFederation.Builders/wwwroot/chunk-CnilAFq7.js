@@ -1,0 +1,1 @@
+import{o as w}from"./chunk-Bhnl8H4w.js";var o;var a;var r;var e=w(()=>{o=`dd.MM.yyyy`,`${o}`,a=`./images/logo/sm-logo.png`,r={parse:{dateInput:`DD.MM.YYYY`},display:{dateInput:`DD.MM.YYYY`,monthYearLabel:`MMM YYYY`,dateA11yLabel:`LL`,monthYearA11yLabel:`MMMM YYYY`}}});export{e as n,r,a as t};
