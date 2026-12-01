@@ -76,8 +76,7 @@ public static class ApplicationServiceRegistrations
             context.EnvironmentVariables["RABBITMQ_DEFAULT_USER"] = rabbitUser.Resource;
             context.EnvironmentVariables["RABBITMQ_DEFAULT_PASSWORD"] = rabbitPwd.Resource;
         })
-        .WithReference(messaging)
-        .WaitFor(messaging)
+        .WithReference(messaging).WaitFor(messaging)
         .WithOtlpExporter()
         ;
 
@@ -132,8 +131,7 @@ public static class ApplicationServiceRegistrations
               context.EnvironmentVariables["RABBITMQ_DEFAULT_USER"] = rabbitUser.Resource;
               context.EnvironmentVariables["RABBITMQ_DEFAULT_PASSWORD"] = rabbitPwd.Resource;
           })
-          .WithReference(messaging)
-          .WaitFor(messaging)
+          .WithReference(messaging).WaitFor(messaging)
           .WithOtlpExporter()
           ;
 
@@ -185,9 +183,8 @@ public static class ApplicationServiceRegistrations
             .WithReference(portalDb).WaitFor(postgres)
             .WithReference(cache).WaitFor(cache)
             .WithReference(messaging).WaitFor(messaging)
-            .WaitFor(realtimeService)
+            .WithReference(realtimeService).WaitFor(realtimeService)
             .WithOtlpExporter()
-            .WithReference(realtimeService)
             ;
 
         var platformBuilderService = builder.AddDotnetProject("sorte-portal-builder", "../ANTSoftFederation.Builders/SorteFederation.Builders.csproj")
@@ -225,17 +222,13 @@ public static class ApplicationServiceRegistrations
                 context.EnvironmentVariables["JwtSettings__SecretKey"] = jwtSigningKey.Resource;
             })
             .WithReference(platformBuilderDb)
-            .WithReference(ollamaChatModel)
-            .WaitFor(ollamaChatModel)
+            .WithReference(ollamaChatModel).WaitFor(ollamaChatModel)
             .WithReference(embeddingModel)
             .WaitFor(postgres)
-            .WithReference(cache)
-            .WaitFor(cache)
-            .WithReference(messaging)
-            .WaitFor(messaging)
-            .WaitFor(realtimeService)
+            .WithReference(cache).WaitFor(cache)
+            .WithReference(messaging).WaitFor(messaging)
+            .WithReference(realtimeService).WaitFor(realtimeService)
             .WithOtlpExporter()
-            .WithReference(realtimeService)
             ;
 
         var platformBlobService = builder.AddDotnetProject("sorte-blob-builder", "../ANTSoftFederation.BlobApi/SorteFederation.BlobApi.csproj")
