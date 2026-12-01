@@ -142,7 +142,7 @@ public static class ApplicationServiceRegistrations
         var ollamaChatModel = chatModel.AddModel("ollama-chat", "qwen3:8b");
         var embeddingModel = chatModel.AddModel("ollama-embeddings", "qwen3-embedding:0.6b");
 
-        var postgres = builder.AddPostgres("postgres")
+        var postgres = builder.AddPostgres("postgres", postgresUsr, postgresPwd)
                               .WithDataVolume("sorte-platform-builder-portal-data")
                               .WithPgAdmin()
                               .WithImage("pgvector/pgvector", "pg18")
