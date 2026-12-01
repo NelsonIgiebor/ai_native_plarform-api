@@ -17,6 +17,7 @@
 
 .angular/*
 *.md
+*.txt
 
 artifacts/
 artifacts/*
@@ -361,8 +362,6 @@ healthchecksdb
 /docs/*
 AGENTS.md
 /ANTSoftFederation.AppHost/Readme.txt
-
-*.txt
 
 # Local configuration and credentials. Keep sanitized examples in source control.
 **/appsettings.json
