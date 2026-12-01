@@ -4,6 +4,7 @@ public class ApplicationModuleIssueMessagesEndPoints : IAppEndPoints
 {
     public void MapEndpoint(IEndpointRouteBuilder group)
     {
+        group = group.MapGroup(string.Empty).RequireAuthorization("SystemAdmin");
         // GET: Get all application module issue messages with pagination
         group.MapGet("/application-module-issue-messages", async (
             IApplicationModuleIssueMessageService applicationModuleIssueMessageService,

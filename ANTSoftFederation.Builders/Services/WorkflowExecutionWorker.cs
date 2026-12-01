@@ -75,18 +75,22 @@ public sealed class WorkflowExecutionWorker(
             // Completion requests lock the instance before editing sibling task rows.
             // Use the same order here to avoid a task->instance versus instance->task deadlock.
             var candidateInstanceIds = await db.WorkflowTasks.FromSqlInterpolated($"""
-                SELECT * FROM builders_runtime."WorkflowTasks"
-                WHERE "TenantId" = {tenantId} AND NOT "Completed" AND "Activated"
-                  AND ("DueAt" <= {now} OR "RetryAt" <= {now} OR "EscalateAt" <= {now})
+                SELECT task.* FROM builders_runtime."WorkflowTasks" AS task
+                WHERE task."TenantId" = {tenantId} AND NOT task."Completed" AND task."Activated"
+                  AND (task."DueAt" <= {now} OR task."RetryAt" <= {now} OR task."EscalateAt" <= {now})
+                  AND EXISTS (
+                    SELECT 1 FROM builders_runtime."WorkflowInstances" AS instance
+                    WHERE instance."Id" = task."WorkflowInstanceId"
+                      AND instance."TenantId" = task."TenantId"
+                      AND instance."Status" = {(int)WorkflowInstanceStatus.Running})
                 ORDER BY LEAST(
-                    COALESCE("DueAt", TIMESTAMPTZ 'infinity'),
-                    COALESCE("RetryAt", TIMESTAMPTZ 'infinity'),
-                    COALESCE("EscalateAt", TIMESTAMPTZ 'infinity'))
+                    COALESCE(task."DueAt", TIMESTAMPTZ 'infinity'),
+                    COALESCE(task."RetryAt", TIMESTAMPTZ 'infinity'),
+                    COALESCE(task."EscalateAt", TIMESTAMPTZ 'infinity'))
                 LIMIT 100
                 """)
                 .AsNoTracking()
-                .Where(x => x.TenantId == tenantId && !x.Completed && x.Activated &&
-                    x.WorkflowInstance.Status == WorkflowInstanceStatus.Running)
+                .Where(x => x.TenantId == tenantId && !x.Completed && x.Activated)
                 .Select(x => x.WorkflowInstanceId).Distinct().ToArrayAsync(token);
 
             var lockedInstances = await db.WorkflowInstances.FromSqlInterpolated($"""

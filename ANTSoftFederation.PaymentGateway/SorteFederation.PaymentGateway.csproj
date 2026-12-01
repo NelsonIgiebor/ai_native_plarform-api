@@ -12,7 +12,7 @@
 
 	<ItemGroup>
 		<PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.15" />
-		<PackageReference Include="Scalar.AspNetCore" Version="3.0.1" />
+		<PackageReference Include="Scalar.AspNetCore" Version="3.4.0" />
 
 		<PackageReference Include="Aspire.StackExchange.Redis" Version="17.1.0-preview.1.26580.7" />
 		<PackageReference Include="Microsoft.AspNetCore.SpaServices.Extensions" Version="10.0.15" />
@@ -36,7 +36,7 @@
 
 		<PackageReference Include="Figgle" Version="0.6.6" />
 		<PackageReference Include="Figgle.Fonts" Version="0.6.6" />
-		<PackageReference Include="Stripe.net" Version="53.1.0" />
+		<PackageReference Include="Stripe.net" Version="53.2.0" />
 
 	</ItemGroup>
 

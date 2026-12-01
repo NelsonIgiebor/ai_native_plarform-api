@@ -4,6 +4,7 @@ public class UserApplicationChatsEndPoints : IAppEndPoints
 {
     public void MapEndpoint(IEndpointRouteBuilder group)
     {
+        group = group.MapGroup(string.Empty).RequireAuthorization("SystemAdmin");
         // GET: Get all user application chats with pagination
         group.MapGet("/user-application-chats", async (
             IUserApplicationChatService userApplicationChatService,

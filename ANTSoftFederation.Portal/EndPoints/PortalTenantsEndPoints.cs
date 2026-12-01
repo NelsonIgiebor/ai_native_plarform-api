@@ -5,6 +5,7 @@ public sealed class PortalTenantsEndPoints : IAppEndPoints
 {
     public void MapEndpoint(IEndpointRouteBuilder group)
     {
+        group = group.MapGroup(string.Empty).RequireAuthorization("SystemAdmin");
         group.MapPost("/portal-tenants", async (
             PortalTenantRequest request,
             ANTSoftPortalDbContext masterDb,

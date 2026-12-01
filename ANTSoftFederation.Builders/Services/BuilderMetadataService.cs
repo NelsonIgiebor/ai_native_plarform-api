@@ -1477,6 +1477,14 @@ public sealed class BuilderMetadataService(BuilderDbContext db, TenantRuntimeCon
                     !item.Fields.Any(field => string.Equals(field.Key, reference.FieldKey, StringComparison.OrdinalIgnoreCase))))
                 errors.Add($"Workflow '{workflowName}' action '{reference.NodeTitle}' references field '{reference.FieldKey}', which is not available on every data object used by its trigger.");
         }
+        foreach (var reference in graph.DataUpdateFieldReferences())
+        {
+            if (triggerObjects.Length == 0 || triggerObjects.Any(item =>
+                    !item.Fields.Any(field => string.Equals(field.Key, reference.FieldKey, StringComparison.OrdinalIgnoreCase) &&
+                        field.RecordState == RecordState.Active &&
+                        !field.ReadOnly && !FormRuntimeService.IsCalculated(field))))
+                errors.Add($"Workflow '{workflowName}' data update '{reference.NodeTitle}' targets field '{reference.FieldKey}', which must be writable and available on every data object used by its trigger.");
+        }
         foreach (var reference in graph.DynamicApprovalAssigneeFieldReferences())
         {
             if (triggerObjects.Length == 0 || triggerObjects.Any(item =>

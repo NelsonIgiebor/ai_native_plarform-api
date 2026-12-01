@@ -35,41 +35,60 @@ public sealed class RuleRecordActionService(
             [new Claim(ClaimTypes.Role, BuilderRoleNames.SystemAdmin),
              new Claim(ClaimTypes.NameIdentifier, actorUserId ?? "rule-action")], "rule-action"));
         await using var runtime = await runtimeFactory.CreateForWorkerAsync(tenantId, token);
-        var record = await runtime.Records.SingleOrDefaultAsync(value => value.TenantId == tenantId &&
-            value.ObjectId == objectId && value.Id == recordId, token)
-            ?? throw new InvalidOperationException("The rule action source record no longer exists.");
+        var strategy = runtime.Database.CreateExecutionStrategy();
+        Guid? updatedRecordId = await strategy.ExecuteAsync<Guid?>(async () =>
+        {
+            runtime.ChangeTracker.Clear();
+            await using var transaction = await runtime.Database.BeginTransactionAsync(token);
+            var targetObjectId = await runtime.Records.AsNoTracking().Where(value => value.TenantId == tenantId &&
+                value.ObjectId == objectId && value.Id == recordId).Select(value => (Guid?)value.ObjectId).SingleOrDefaultAsync(token)
+                ?? throw new InvalidOperationException("The rule action source record no longer exists.");
+            await TenantRecordWriteLock.AcquireAsync(runtime, tenantId, targetObjectId, token);
+            var record = await runtime.Records.SingleOrDefaultAsync(value => value.TenantId == tenantId &&
+                value.ObjectId == objectId && value.Id == recordId, token)
+                ?? throw new InvalidOperationException("The rule action source record no longer exists.");
 
-        using var originalDocument = JsonDocument.Parse(record.DataJson);
-        var original = originalDocument.RootElement;
-        if (original.ValueKind != JsonValueKind.Object)
-            throw new InvalidOperationException("The source record data is not a JSON object.");
-        var current = original.EnumerateObject().FirstOrDefault(property =>
-            string.Equals(property.Name, fieldKey, StringComparison.OrdinalIgnoreCase));
-        if (current.Name is not null && JsonValuesEqual(current.Value, requestedValue)) return;
+            using var originalDocument = JsonDocument.Parse(record.DataJson);
+            var original = originalDocument.RootElement;
+            if (original.ValueKind != JsonValueKind.Object)
+                throw new InvalidOperationException("The source record data is not a JSON object.");
+            var current = original.EnumerateObject().FirstOrDefault(property =>
+                string.Equals(property.Name, fieldKey, StringComparison.OrdinalIgnoreCase));
+            if (current.Name is not null && JsonValuesEqual(current.Value, requestedValue))
+            {
+                await transaction.CommitAsync(token);
+                return null;
+            }
 
-        var values = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
-        foreach (var property in original.EnumerateObject()) values[property.Name] = property.Value.Clone();
-        foreach (var existingKey in values.Keys.Where(key => string.Equals(key, fieldKey, StringComparison.OrdinalIgnoreCase)).ToArray())
-            values.Remove(existingKey);
-        values[fieldKey] = requestedValue.Clone();
-        var proposedJson = JsonSerializer.Serialize(values);
-        var dataJson = await forms.PreserveUnwritableFieldsAsync(tenantId, objectId, record.DataJson, proposedJson, user, token);
-        dataJson = await forms.PrepareForWrite(tenantId, objectId, dataJson, token);
-        await purchaseOrganization.ValidateAsync(tenantId, objectId, dataJson, record.DataJson, record.Id, token);
-        var validation = await forms.Validate(new ValidateFormRequest(tenantId, objectId, dataJson), user, token, record.DataJson);
-        var ruleErrors = await rules.ValidateRecordWriteAsync(tenantId, objectId, "record.updated", dataJson, token, record.DataJson);
-        if (!validation.Valid || ruleErrors.Count > 0)
-            throw new InvalidOperationException(string.Join(" ", validation.Errors.Concat(ruleErrors)));
+            var values = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
+            foreach (var property in original.EnumerateObject()) values[property.Name] = property.Value.Clone();
+            foreach (var existingKey in values.Keys.Where(key => string.Equals(key, fieldKey, StringComparison.OrdinalIgnoreCase)).ToArray())
+                values.Remove(existingKey);
+            values[fieldKey] = requestedValue.Clone();
+            var proposedJson = JsonSerializer.Serialize(values);
+            var dataJson = await forms.PreserveUnwritableFieldsAsync(tenantId, objectId, record.DataJson, proposedJson, user, token);
+            dataJson = await forms.PrepareForWrite(tenantId, objectId, dataJson, token);
+            await purchaseOrganization.ValidateAsync(tenantId, objectId, dataJson, record.DataJson, record.Id, token);
+            var validation = await forms.Validate(new ValidateFormRequest(tenantId, objectId, dataJson), user, token, record.DataJson);
+            var ruleErrors = await rules.ValidateRecordWriteAsync(tenantId, objectId, "record.updated", dataJson, token, record.DataJson);
+            var aggregateErrors = await rules.ValidateAggregateRecordWriteAsync(runtime, tenantId, objectId,
+                "record.updated", dataJson, record.Id, token);
+            if (!validation.Valid || ruleErrors.Count > 0 || aggregateErrors.Count > 0)
+                throw new InvalidOperationException(string.Join(" ", validation.Errors.Concat(ruleErrors).Concat(aggregateErrors)));
 
-        record.DataJson = dataJson;
-        record.Version++;
-        record.UpdatedAt = DateTimeOffset.UtcNow;
-        runtime.WorkflowTriggerOutbox.AddRange(await rules.CreateWorkflowTriggerEventsAsync(tenantId, objectId,
-            "record.updated", record.Id, record.Version, dataJson, actorUserId, token));
-        // Rule-generated field writes deliberately do not enqueue another rule-trigger event,
-        // preventing recursive rules from toggling values indefinitely.
-        await runtime.SaveChangesAsync(token);
-        await audit.Record(new CreateAuditEventRequest(tenantId, "record.updated", "record", record.Id,
+            record.DataJson = dataJson;
+            record.Version++;
+            record.UpdatedAt = DateTimeOffset.UtcNow;
+            runtime.WorkflowTriggerOutbox.AddRange(await rules.CreateWorkflowTriggerEventsAsync(tenantId, objectId,
+                "record.updated", record.Id, record.Version, dataJson, actorUserId, token));
+            // Rule-generated field writes deliberately do not enqueue another rule-trigger event,
+            // preventing recursive rules from toggling values indefinitely.
+            await runtime.SaveChangesAsync(token);
+            await transaction.CommitAsync(token);
+            return record.Id;
+        });
+        if (updatedRecordId is null) return;
+        await audit.Record(new CreateAuditEventRequest(tenantId, "record.updated", "record", updatedRecordId.Value,
             JsonSerializer.Serialize(new { source = "rule.field.set", field = fieldKey })), user, null, token);
     }
 

@@ -6,28 +6,35 @@ public class CompaniesEndPoints : IAppEndPoints
     { 
         group.MapGet("/companies", async (
             ICompanyService companyService,
+            ClaimsPrincipal user,
             int page = 1,
             int pageSize = 20,
             string search = null
             ) =>
         {
+            var isSystemAdmin = RoleNames.IsSuperAdmin(user);
+            var tenantId = GetTenantId(user);
+            if (!isSystemAdmin && tenantId is null) return Results.Forbid();
+            page = Math.Max(1, page);
+            pageSize = Math.Clamp(pageSize, 1, 100);
             try
             {
-                var (companies, totalCount) = await companyService.GetCompaniesAsync(page, pageSize, search);
+                var (companies, totalCount) = await companyService.GetCompaniesAsync(page, pageSize, search, isSystemAdmin ? null : tenantId);
 
                 return Results.Ok(new { companies, totalCount, page, pageSize });
             }
             catch (Exception ex)
             {
-                return Results.Problem($"Error retrieving companies: {ex.Message}");
+                return Results.Problem("The company list could not be loaded.");
             }
         })
         .WithTags("Companies")
         .WithName("GetCompanies")
         .RequireAuthorization();
 
-        group.MapGet("/companies/{id:guid}", async ( Guid id, ICompanyService companyService ) =>
+        group.MapGet("/companies/{id:guid}", async (Guid id, ClaimsPrincipal user, ICompanyService companyService) =>
         {
+            if (!CanAccessCompany(user, id)) return Results.NotFound();
             try
             {
                 var company = await companyService.GetCompanyByIdAsync(id);
@@ -39,7 +46,7 @@ public class CompaniesEndPoints : IAppEndPoints
             }
             catch (Exception ex)
             {
-                return Results.Problem($"Error retrieving company: {ex.Message}");
+                return Results.Problem("The company record could not be loaded.");
             }
         })
         .WithTags("Companies")
@@ -64,7 +71,7 @@ public class CompaniesEndPoints : IAppEndPoints
             }
             catch (Exception ex)
             {
-                return Results.Problem($"Error creating company: {ex.Message}");
+            return Results.Problem("The company could not be created.");
             }
         })
         .WithTags("Companies")
@@ -96,8 +103,9 @@ public class CompaniesEndPoints : IAppEndPoints
         .DisableAntiforgery()
         .RequireAuthorization();
 
-        group.MapGet("/companies/{id:guid}/logo", async (Guid id, ICompanyService companyService, CancellationToken cancellationToken) =>
+        group.MapGet("/companies/{id:guid}/logo", async (Guid id, ClaimsPrincipal user, ICompanyService companyService, CancellationToken cancellationToken) =>
         {
+            if (!CanAccessCompany(user, id)) return Results.NotFound();
             var logo = await companyService.GetCompanyLogoAsync(id, cancellationToken);
             return logo is null
                 ? Results.NotFound()
@@ -127,7 +135,7 @@ public class CompaniesEndPoints : IAppEndPoints
             }
             catch (Exception ex)
             {
-                return Results.Problem($"Error updating company: {ex.Message}");
+                return Results.Problem("The company could not be updated.");
             }
         })
         .WithTags("Companies")
@@ -150,13 +158,20 @@ public class CompaniesEndPoints : IAppEndPoints
             }
             catch (Exception ex)
             {
-                return Results.Problem($"Error deleting company: {ex.Message}");
+                return Results.Problem("The company could not be deleted.");
             }
         })
         .WithTags("Companies")
         .WithName("DeleteCompany")
         .RequireAuthorization();
     }
+
+    private static Guid? GetTenantId(ClaimsPrincipal user) =>
+        Guid.TryParse(user.FindFirstValue("company_id") ?? user.FindFirstValue("companyId") ?? user.FindFirstValue("tenant_id") ?? user.FindFirstValue("tenantId"), out var id)
+            && id != Guid.Empty ? id : null;
+
+    private static bool CanAccessCompany(ClaimsPrincipal user, Guid companyId) =>
+        RoleNames.IsSuperAdmin(user) || GetTenantId(user) == companyId;
 }
 
 

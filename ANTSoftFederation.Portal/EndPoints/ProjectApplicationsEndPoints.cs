@@ -4,6 +4,7 @@ public class ProjectApplicationsEndPoints : IAppEndPoints
 {
     public void MapEndpoint(IEndpointRouteBuilder group)
     {
+        group = group.MapGroup(string.Empty).RequireAuthorization("SystemAdmin");
         group.MapGet("/project-applications", async (
             IProjectApplicationService projectApplicationService,
             int page = 1,

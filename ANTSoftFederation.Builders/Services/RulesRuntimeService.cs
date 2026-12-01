@@ -70,6 +70,36 @@ public sealed class RulesRuntimeService(AuditService audit, IHttpContextAccessor
                     index++;
                 }
             }
+            if (root.TryGetProperty("aggregateValidations", out var aggregateValidations))
+            {
+                if (aggregateValidations.ValueKind != JsonValueKind.Array || aggregateValidations.GetArrayLength() is < 1 or > 20)
+                    throw new ArgumentException("Rule aggregateValidations must contain between 1 and 20 entries.");
+                if (!root.TryGetProperty("objectId", out _) || !root.TryGetProperty("trigger", out var aggregateTrigger) ||
+                    aggregateTrigger.GetString() is not ("record.created" or "record.updated"))
+                    throw new ArgumentException("Aggregate validations must be bound to a data object and use record.created or record.updated.");
+                if (root.TryGetProperty("field", out _) || root.TryGetProperty("all", out _) || root.TryGetProperty("any", out _) ||
+                    root.TryGetProperty("validations", out _) || root.TryGetProperty("transitions", out _) || root.TryGetProperty("actions", out _))
+                    throw new ArgumentException("Aggregate budget rules are standalone rules and cannot include conditions, other validations, transitions, or actions.");
+                var index = 0;
+                foreach (var aggregate in aggregateValidations.EnumerateArray())
+                {
+                    if (aggregate.ValueKind != JsonValueKind.Object ||
+                        aggregate.EnumerateObject().Any(property => property.Name is not ("field" or "groupBy" or "maximum" or "message")) ||
+                        !aggregate.TryGetProperty("field", out var field) || field.ValueKind != JsonValueKind.String ||
+                        string.IsNullOrWhiteSpace(field.GetString()) || field.GetString()!.Length > 200 ||
+                        !aggregate.TryGetProperty("groupBy", out var groupBy) || groupBy.ValueKind != JsonValueKind.Array ||
+                        groupBy.GetArrayLength() is < 1 or > 4 ||
+                        groupBy.EnumerateArray().Any(item => item.ValueKind != JsonValueKind.String ||
+                            string.IsNullOrWhiteSpace(item.GetString()) || item.GetString()!.Length > 200) ||
+                        groupBy.EnumerateArray().Select(item => item.GetString()!).Distinct(StringComparer.Ordinal).Count() != groupBy.GetArrayLength() ||
+                        !aggregate.TryGetProperty("maximum", out var maximum) || maximum.ValueKind != JsonValueKind.Number ||
+                        !maximum.TryGetDecimal(out var maximumValue) || maximumValue < 0 ||
+                        !aggregate.TryGetProperty("message", out var aggregateMessage) || aggregateMessage.ValueKind != JsonValueKind.String ||
+                        string.IsNullOrWhiteSpace(aggregateMessage.GetString()) || aggregateMessage.GetString()!.Length > 1000)
+                        throw new ArgumentException($"Rule aggregate validation {index + 1} requires a numeric field, one to four unique grouping fields, a non-negative maximum, and a message.");
+                    index++;
+                }
+            }
             if (root.TryGetProperty("actions", out var actions))
             {
                 if (actions.ValueKind != JsonValueKind.Array || actions.GetArrayLength() > 20)
@@ -115,6 +145,22 @@ public sealed class RulesRuntimeService(AuditService audit, IHttpContextAccessor
                     throw new ArgumentException($"Rule transition field '{fieldKey}' must be a text or choice field on the selected data object.");
             }
         }
+        if (document.RootElement.TryGetProperty("aggregateValidations", out var aggregateValidations))
+        {
+            foreach (var aggregate in aggregateValidations.EnumerateArray())
+            {
+                var fieldKey = aggregate.GetProperty("field").GetString()!;
+                if (!fields.TryGetValue(fieldKey, out var fieldType) || fieldType is not (BuilderFieldType.Integer or BuilderFieldType.Decimal))
+                    throw new ArgumentException($"Aggregate validation field '{fieldKey}' must be a numeric field on the selected data object.");
+                foreach (var groupField in aggregate.GetProperty("groupBy").EnumerateArray())
+                {
+                    var groupKey = groupField.GetString()!;
+                    if (!fields.TryGetValue(groupKey, out var groupType) || groupType is
+                        BuilderFieldType.File or BuilderFieldType.UploadFile or BuilderFieldType.MultiChoice)
+                        throw new ArgumentException($"Aggregate grouping field '{groupKey}' must be a scalar field on the selected data object.");
+                }
+            }
+        }
     }
 
     public static IReadOnlyList<string> EvaluateValidationErrors(string rulesJson, string dataJson, string eventName,
@@ -158,6 +204,53 @@ public sealed class RulesRuntimeService(AuditService audit, IHttpContextAccessor
         }
         return errors;
     }
+
+    public static IReadOnlyList<AggregateRuleCheck> GetAggregateRuleChecks(string rulesJson, string dataJson, string eventName)
+    {
+        using var rules = JsonDocument.Parse(rulesJson);
+        using var data = JsonDocument.Parse(dataJson);
+        ValidateDefinition(rulesJson);
+        if (data.RootElement.ValueKind != JsonValueKind.Object ||
+            !rules.RootElement.TryGetProperty("trigger", out var trigger) ||
+            !string.Equals(trigger.GetString(), eventName, StringComparison.OrdinalIgnoreCase) ||
+            !rules.RootElement.TryGetProperty("aggregateValidations", out var aggregates)) return [];
+
+        var checks = new List<AggregateRuleCheck>();
+        foreach (var aggregate in aggregates.EnumerateArray())
+        {
+            var fieldKey = aggregate.GetProperty("field").GetString()!;
+            if (!TryGetPropertyIgnoreCase(data.RootElement, fieldKey, out var amountNode) ||
+                amountNode.ValueKind != JsonValueKind.Number || !amountNode.TryGetDecimal(out var amount))
+            {
+                checks.Add(new AggregateRuleCheck(fieldKey, new Dictionary<string, JsonElement>(), 0, 0, aggregate.GetProperty("message").GetString()!,
+                    InvalidProposedValue: true));
+                continue;
+            }
+
+            var groups = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
+            var missingGroupValue = false;
+            foreach (var groupField in aggregate.GetProperty("groupBy").EnumerateArray())
+            {
+                var groupKey = groupField.GetString()!;
+                if (!TryGetPropertyIgnoreCase(data.RootElement, groupKey, out var groupValue) ||
+                    groupValue.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined ||
+                    groupValue.ValueKind is JsonValueKind.Array or JsonValueKind.Object)
+                {
+                    missingGroupValue = true;
+                    break;
+                }
+                groups[groupKey] = groupValue.Clone();
+            }
+            var maximum = aggregate.GetProperty("maximum").GetDecimal();
+            checks.Add(new AggregateRuleCheck(fieldKey, groups, amount, maximum,
+                aggregate.GetProperty("message").GetString()!, missingGroupValue));
+        }
+        return checks;
+    }
+
+    public sealed record AggregateRuleCheck(string FieldKey, IReadOnlyDictionary<string, JsonElement> GroupValues,
+        decimal ProposedValue, decimal Maximum, string Message, bool MissingGroupValue = false,
+        bool InvalidProposedValue = false);
 
     private static string? ReadStringField(JsonElement data, string fieldKey) =>
         TryGetPropertyIgnoreCase(data, fieldKey, out var value) && value.ValueKind == JsonValueKind.String
@@ -334,7 +427,7 @@ public sealed class RulesRuntimeService(AuditService audit, IHttpContextAccessor
         if (node.ValueKind != JsonValueKind.Object)
             throw new ArgumentException($"{path} must be an object.");
         var allowedProperties = new HashSet<string>(StringComparer.Ordinal) { "all", "any", "field", "operator", "value", "valueField" };
-        if (isRoot) { allowedProperties.Add("trigger"); allowedProperties.Add("actions"); allowedProperties.Add("objectId"); allowedProperties.Add("validations"); allowedProperties.Add("transitions"); }
+        if (isRoot) { allowedProperties.Add("trigger"); allowedProperties.Add("actions"); allowedProperties.Add("objectId"); allowedProperties.Add("validations"); allowedProperties.Add("transitions"); allowedProperties.Add("aggregateValidations"); }
         if (node.EnumerateObject().Any(property => !allowedProperties.Contains(property.Name)))
             throw new ArgumentException($"{path} contains an unsupported property.");
         var hasAll = node.TryGetProperty("all", out var all);
@@ -349,6 +442,7 @@ public sealed class RulesRuntimeService(AuditService audit, IHttpContextAccessor
             foreach (var child in group.EnumerateArray()) ValidateNode(child, $"{path}.{(hasAll ? "all" : "any")}[{index++}]", depth + 1, ref budget);
             return;
         }
+        if (isRoot && node.TryGetProperty("aggregateValidations", out _)) return;
         if (!node.TryGetProperty("field", out var field) || field.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(field.GetString()) || field.GetString()!.Length > 200 ||
             !node.TryGetProperty("operator", out var op) || op.ValueKind != JsonValueKind.String)
             throw new ArgumentException($"{path} requires a field and operator.");
@@ -386,15 +480,22 @@ public sealed class RulesRuntimeService(AuditService audit, IHttpContextAccessor
             if (data.RootElement.ValueKind != JsonValueKind.Object)
                 throw new ArgumentException("Rule data must be a JSON object.");
             var errors = new List<string>();
-            var matched = Evaluate(rules.RootElement, data.RootElement, errors, "rule");
+            var matched = rules.RootElement.TryGetProperty("aggregateValidations", out _) ||
+                Evaluate(rules.RootElement, data.RootElement, errors, "rule");
             var actions = matched && rules.RootElement.TryGetProperty("actions", out var actionNode) && actionNode.ValueKind == JsonValueKind.Array
                 ? actionNode.EnumerateArray().Select(x => x.ValueKind == JsonValueKind.String ? x.GetString() :
                     x.TryGetProperty("type", out var type) && type.ValueKind == JsonValueKind.String ? type.GetString() : null)
                     .OfType<string>().Where(x => x.Length <= 160).Distinct(StringComparer.OrdinalIgnoreCase).ToArray()
                 : Array.Empty<string>();
+            var eventName = rules.RootElement.TryGetProperty("trigger", out var trigger) && trigger.ValueKind == JsonValueKind.String
+                ? trigger.GetString()! : string.Empty;
             var validationErrors = EvaluateValidationErrors(request.RulesJson, request.DataJson,
-                rules.RootElement.TryGetProperty("trigger", out var trigger) && trigger.ValueKind == JsonValueKind.String
-                    ? trigger.GetString()! : string.Empty, request.PreviousDataJson);
+                eventName, request.PreviousDataJson).ToList();
+            if (rules.RootElement.TryGetProperty("aggregateValidations", out _))
+                validationErrors.AddRange(GetAggregateRuleChecks(request.RulesJson, request.DataJson, eventName)
+                    .Where(check => check.InvalidProposedValue || check.MissingGroupValue)
+                    .Select(check => check.Message));
+            validationErrors = validationErrors.Distinct(StringComparer.Ordinal).ToList();
             var result = new EvaluateRulesResponse(matched, errors, actions, validationErrors);
             await audit.Record(new CreateAuditEventRequest(request.TenantId, "rules.evaluated", "rules", null,
                 JsonSerializer.Serialize(new { matched, errorCount = errors.Count })), user, accessor.HttpContext?.TraceIdentifier, token);

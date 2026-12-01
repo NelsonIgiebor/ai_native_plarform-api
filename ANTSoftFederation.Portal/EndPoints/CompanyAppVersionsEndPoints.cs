@@ -4,6 +4,7 @@ public class CompanyAppVersionsEndPoints : IAppEndPoints
 {
     public void MapEndpoint(IEndpointRouteBuilder group)
     {
+        group = group.MapGroup(string.Empty).RequireAuthorization("SystemAdmin");
         // GET: Get all company app versions with pagination
         group.MapGet("/company-app-versions", async (
             ICompanyAppVersionService companyAppVersionService,

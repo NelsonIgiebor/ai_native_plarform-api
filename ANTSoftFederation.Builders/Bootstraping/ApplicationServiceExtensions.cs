@@ -341,6 +341,7 @@ public static class ApplicationServiceExtensions
         builder.Services.AddScoped<RulesRuntimeService>();
         builder.Services.AddScoped<RuleDefinitionService>();
         builder.Services.AddScoped<RuleRecordActionService>();
+        builder.Services.AddScoped<WorkflowRecordUpdateService>();
         builder.Services.AddScoped<NotificationService>();
         builder.Services.AddScoped<PlatformActionDispatcher>();
         builder.Services.AddScoped<IScheduledJobActionDispatcher, ScheduledJobActionDispatcher>();

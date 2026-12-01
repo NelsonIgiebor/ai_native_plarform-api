@@ -13,14 +13,17 @@ public partial class ANTSoftPortalDbContext : DbContext
     public ANTSoftPortalDbContext(
         DbContextOptions<ANTSoftPortalDbContext> options,
         DatabaseService databaseService,
-        IHttpContextAccessor httpAccessor
+        IHttpContextAccessor httpAccessor,
+        IConfiguration configuration
         )
         : base(options)
     {
         _databaseService = databaseService;
         _httpContextAccessor = httpAccessor;
 
-        _provider = new GenerateEncryptionProvider("E546C8DF278CD5931069B522E695D4F2");
+        var encryptionKey = configuration["Encryption:Key"]
+            ?? throw new InvalidOperationException("Encryption:Key must be configured through a secret provider.");
+        _provider = new GenerateEncryptionProvider(encryptionKey);
     }
 
     public bool IsSuperAdminTenant => CurrentUser is not null && RoleNames.IsSuperAdmin(CurrentUser);
@@ -86,9 +89,7 @@ public partial class ANTSoftPortalDbContext : DbContext
 
         modelBuilder.HasPostgresExtension("vector");
 
-        var provider = new GenerateEncryptionProvider("Z546B8DF278CD5931069B522E695D4E8");
-
-        modelBuilder.UseEncryption(provider);
+        modelBuilder.UseEncryption(_provider);
 
     }
 

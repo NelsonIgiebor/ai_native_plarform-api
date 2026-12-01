@@ -13,17 +13,20 @@ public static class BuilderRoleNames
     public static bool IsTenantAdmin(ClaimsPrincipal? user)
     {
         if (user is null) return false;
+
         return user.Claims.Any(claim =>
             (claim.Type == ClaimTypes.Role || claim.Type.Equals("role", StringComparison.OrdinalIgnoreCase) ||
              claim.Type.Equals("roles", StringComparison.OrdinalIgnoreCase)) &&
             (claim.Value.Equals(TenantAdmin, StringComparison.OrdinalIgnoreCase) ||
              claim.Value.Equals("Tenant Admin", StringComparison.OrdinalIgnoreCase)));
+
     }
 
     /// <summary>Platform administrator roles are never subject to tenant subscription or builder business limits.</summary>
     public static bool IsSystemAdmin(ClaimsPrincipal? user)
     {
         if (user is null) return false;
+
         return user.IsInRole(SystemAdmin) || user.IsInRole(SysAdmin) || user.Claims.Any(claim =>
             (claim.Type == ClaimTypes.Role || claim.Type.Equals("role", StringComparison.OrdinalIgnoreCase) ||
              claim.Type.Equals("roles", StringComparison.OrdinalIgnoreCase)) &&

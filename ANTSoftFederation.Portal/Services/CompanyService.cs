@@ -18,10 +18,13 @@ public class CompanyService : BaseService, ICompanyService
         _securityService = securityService;
     }
 
-    public async Task<(IEnumerable<CompanyListDto> Companies, int TotalCount)> GetCompaniesAsync(int page = 1, int pageSize = 10, string? search = null)
+    public async Task<(IEnumerable<CompanyListDto> Companies, int TotalCount)> GetCompaniesAsync(int page = 1, int pageSize = 10, string? search = null, Guid? scopedCompanyId = null)
     {
         var query = _context.Companies.AsQueryable();
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
+
+        if (scopedCompanyId.HasValue)
+            query = query.Where(company => company.Id == scopedCompanyId.Value);
 
         // Apply search filter if provided
         if (!string.IsNullOrWhiteSpace(search))

@@ -1,5 +1,7 @@
 ﻿namespace SorteFederation.Portal;
 
+using Microsoft.AspNetCore.RateLimiting;
+
 public static class ApplicationServiceExtensions
 {
     public static IHostApplicationBuilder AddApplicationServices(this IHostApplicationBuilder builder)
@@ -35,9 +37,9 @@ public static class ApplicationServiceExtensions
                .AddMemoryCache()
                .Configure<FormOptions>(o =>
                {
-                   o.ValueLengthLimit = int.MaxValue;
-                   o.MultipartBodyLengthLimit = int.MaxValue;
-                   o.MemoryBufferThreshold = int.MaxValue;
+                   o.ValueLengthLimit = 1_048_576;
+                   o.MultipartBodyLengthLimit = 10 * 1024 * 1024;
+                   o.MemoryBufferThreshold = 64 * 1024;
 
                })
                .ConfigureHttpJsonOptions(options =>
@@ -69,7 +71,11 @@ public static class ApplicationServiceExtensions
             opts.SubstituteApiVersionInUrl = true;
         });
 
-        builder.Services.ConfigureCorsPolicy();
+        builder.Services.ConfigureCorsPolicy(builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? []);
+
+        var encryptionKey = builder.Configuration["Encryption:Key"];
+        if (string.IsNullOrWhiteSpace(encryptionKey) || Encoding.UTF8.GetByteCount(encryptionKey) is not (16 or 24 or 32))
+            throw new InvalidOperationException("Encryption:Key must be configured as a 16, 24, or 32-byte secret.");
 
         // TokenService still binds the legacy JwtSettings section. Accept that same
         // configuration here so Portal-issued tokens and Portal's validator agree.
@@ -99,10 +105,69 @@ public static class ApplicationServiceExtensions
                         if (string.IsNullOrEmpty(context.Token) && context.Request.Cookies.TryGetValue(SsoTokenCookie.Name, out var token))
                             context.Token = token;
                         return Task.CompletedTask;
+                    },
+                    OnTokenValidated = async context =>
+                    {
+                        var userIdValue = context.Principal?.FindFirstValue(ClaimTypes.NameIdentifier);
+                        if (!Guid.TryParse(userIdValue, out var userId))
+                        {
+                            context.Fail("The token subject is invalid.");
+                            return;
+                        }
+
+                        var db = context.HttpContext.RequestServices.GetRequiredService<ANTSoftPortalDbContext>();
+                        var account = await db.Users.AsNoTracking()
+                            .Where(user => user.Id == userId)
+                            .Select(user => new { user.RecordState, user.IsLockedOut, user.PasswordChangedAt, user.CompanyId })
+                            .SingleOrDefaultAsync(context.HttpContext.RequestAborted);
+
+                        if (account is null || account.RecordState != RecordState.Active || account.IsLockedOut == true)
+                        {
+                            context.Fail("The account is inactive or locked.");
+                            return;
+                        }
+
+                        if (!RoleNames.IsSuperAdmin(context.Principal!)
+                            && (!account.CompanyId.HasValue || !await db.Companies.IgnoreQueryFilters().AsNoTracking()
+                                .AnyAsync(company => company.Id == account.CompanyId.Value && company.RecordState == RecordState.Active,
+                                    context.HttpContext.RequestAborted)))
+                        {
+                            context.Fail("The tenant is inactive.");
+                            return;
+                        }
+
+                        var issuedAtValue = context.Principal?.FindFirstValue("auth_time");
+                        if (!long.TryParse(issuedAtValue, out var issuedAtMilliseconds))
+                        {
+                            context.Fail("The token is missing its issue time.");
+                            return;
+                        }
+
+                        if (account.PasswordChangedAt.HasValue
+                            && account.PasswordChangedAt.Value.ToUniversalTime() > DateTimeOffset.FromUnixTimeMilliseconds(issuedAtMilliseconds).UtcDateTime)
+                            context.Fail("The credentials changed after this token was issued.");
                     }
                 };
             });
-        builder.Services.AddAuthorization();
+        builder.Services.AddAuthorization(options =>
+        {
+            options.AddPolicy("SystemAdmin", policy => policy.RequireAuthenticatedUser()
+                .RequireAssertion(context => RoleNames.IsSuperAdmin(context.User)));
+        });
+        builder.Services.AddRateLimiter(options =>
+        {
+            options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+            options.AddPolicy("PortalAuth", context =>
+                System.Threading.RateLimiting.RateLimitPartition.GetFixedWindowLimiter(
+                    context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                    _ => new System.Threading.RateLimiting.FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = 30,
+                        Window = TimeSpan.FromMinutes(5),
+                        QueueLimit = 0,
+                        AutoReplenishment = true
+                    }));
+        });
 
         builder.Services.AddScoped<TokenService>();
         builder.Services.AddHttpClient<TcmbExchangeRateImporter>();

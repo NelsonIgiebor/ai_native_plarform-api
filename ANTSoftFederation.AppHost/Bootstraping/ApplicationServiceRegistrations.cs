@@ -10,6 +10,7 @@ public static class ApplicationServiceRegistrations
         IResourceBuilder<ParameterResource> postgresPwd = builder.AddParameter("postgres-password", secret: true);
         IResourceBuilder<ParameterResource> jwtSigningKey = builder.AddParameter("jwt-signing-key", secret: true);
         IResourceBuilder<ParameterResource> builderEncryptionKey = builder.AddParameter("builder-encryption-key", secret: true);
+        IResourceBuilder<ParameterResource> portalEncryptionKey = builder.AddParameter("portal-encryption-key", secret: true);
 
         IResourceBuilder<ParameterResource> rabbitUser = builder.AddParameter("rabbitmq-user", secret: true);
         IResourceBuilder<ParameterResource> rabbitPwd = builder.AddParameter("rabbitmq-password", secret: true);
@@ -169,6 +170,7 @@ public static class ApplicationServiceRegistrations
                 context.EnvironmentVariables["Auth__Jwt__Issuer"] = "sorte.portal";
                 context.EnvironmentVariables["Auth__Jwt__Audience"] = "sorte";
                 context.EnvironmentVariables["Auth__Jwt__Key"] = jwtSigningKey.Resource;
+                context.EnvironmentVariables["Encryption__Key"] = portalEncryptionKey.Resource;
                 context.EnvironmentVariables["POSTGRES_HOST"] = postgres.Resource.PrimaryEndpoint.Property(EndpointProperty.Host);
                 context.EnvironmentVariables["POSTGRES_PORT"] = postgres.Resource.PrimaryEndpoint.Property(EndpointProperty.Port);
                 context.EnvironmentVariables["POSTGRES_USER"] = postgresUsr.Resource;
@@ -182,8 +184,8 @@ public static class ApplicationServiceRegistrations
             })
             .WithReference(portalDb).WaitFor(postgres)
             .WithReference(cache).WaitFor(cache)
-            .WithReference(messaging).WaitFor(messaging)
-            .WithReference(realtimeService).WaitFor(realtimeService)
+            .WithReference(messaging)
+            .WithReference(realtimeService)
             .WithOtlpExporter()
             ;
 
@@ -226,8 +228,8 @@ public static class ApplicationServiceRegistrations
             .WithReference(embeddingModel)
             .WaitFor(postgres)
             .WithReference(cache).WaitFor(cache)
-            .WithReference(messaging).WaitFor(messaging)
-            .WithReference(realtimeService).WaitFor(realtimeService)
+            .WithReference(messaging)
+            .WithReference(realtimeService)
             .WithOtlpExporter()
             ;
 
@@ -309,15 +311,15 @@ public static class ApplicationServiceRegistrations
                              .WithReference(platformBuilderService).WaitFor(platformBuilderService)
                              .WithReference(platformBlobService).WaitFor(platformBlobService)
                              .WithReference(designStudioService).WaitFor(designStudioService)
-                             .WithReference(realtimeService).WaitFor(realtimeService)
                              .WithReference(paymentService).WaitFor(paymentService)
+                              .WithReference(realtimeService).WaitFor(realtimeService)
                              .WithOtlpExporter()
                               ;
 
         var npmCommand = OperatingSystem.IsWindows() ? "npm.cmd" : "npm";
 
         var studio = builder.AddExecutable("sorte-builder-studio", npmCommand, "../../Clients/AntsoftBuilder", "run", "start:aspire")
-             .WithReference(gateway).WaitFor(gateway)
+             //.WithReference(gateway).WaitFor(gateway)
              .WithReference(portalService).WaitFor(portalService)
              .WithHttpEndpoint(port: 4202, targetPort: 4202, isProxied: false)
              .WithExternalHttpEndpoints()
@@ -325,7 +327,7 @@ public static class ApplicationServiceRegistrations
           ;
 
         var designStudioUi = builder.AddExecutable("sorte-design-studio-ui", npmCommand, "../../Clients/ANTSoftDesignStudio", "run", "start:aspire")
-               .WithReference(gateway).WaitFor(gateway)
+              // .WithReference(gateway).WaitFor(gateway)
                .WithReference(designStudioService).WaitFor(designStudioService)
                .WithHttpEndpoint(port: 4203, targetPort: 4203, isProxied: false)
                .WithExternalHttpEndpoints()
@@ -333,7 +335,7 @@ public static class ApplicationServiceRegistrations
                ;
 
         var portalUi = builder.AddExecutable("sorte-portal-ui", npmCommand, "../../Clients/SortePlatformPortal", "run", "start:aspire")
-              .WithReference(gateway).WaitFor(gateway)
+            //  .WithReference(gateway).WaitFor(gateway)
               .WithReference(portalService).WaitFor(portalService)
               .WithHttpEndpoint(port: 4204, targetPort: 4204, isProxied: false)
               .WithExternalHttpEndpoints()

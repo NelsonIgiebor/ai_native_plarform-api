@@ -1,6 +1,3 @@
- 
-using SorteFederation.Messaging;
-using SorteFederation.Shared;
 
 namespace SorteFederation.Portal.DataDbContext;
 
@@ -16,16 +13,16 @@ public static class MasterSeed
 
     public static async Task SeedAsync(ANTSoftPortalDbContext db,
         ISecurityService securityService,
-        IRealtimeEventBus eventBus,
+        IServiceProvider services,
         ILogger logger,
         CancellationToken cancellationToken)
     {
         var defaultCompany = await EnsureDefaultCompanyAsync(db);
         try
-        {
+        { 
+            var eventBus = services.GetRequiredService<IRealtimeEventBus>();
             await eventBus.PublishAsync(new RealtimeEvent
-            {
-                // Portal Company.Id is the canonical Builder TenantId.
+            { 
                 TenantId = defaultCompany.Id,
                 EventName = RabbitMQTopics.CompanyCreated,
                 UserFacing = false,
@@ -41,9 +38,7 @@ public static class MasterSeed
             throw;
         }
         catch (Exception exception)
-        {
-            // MasterSeed runs on every Portal startup, so a later startup retries
-            // this idempotent sync without preventing Portal from becoming available.
+        { 
             logger.LogError(exception,
                 "Could not publish the default company {CompanyId} to the Builder tenant directory. The sync will be retried on the next startup.",
                 defaultCompany.Id);
@@ -108,6 +103,7 @@ public static class MasterSeed
             }
 
             var superAdmin = await EnsureRoleAsync(db, RoleNames.SystemAdmin, "Full platform access", permissions);
+
             await EnsureRoleAsync(db, RoleNames.Admin, "Portal administrator", permissions.Where(x => x.Name != "Security.Manage"));
             await EnsureRoleAsync(db, RoleNames.TenantAdmin, "Tenant Admin", permissions.Where(x => x.Name == "Tenant.Admin"));
             await EnsureRoleAsync(db, RoleNames.PortalUser, "Portal user", permissions.Where(x => x.Name == "Portal.View"));
@@ -152,7 +148,7 @@ public static class MasterSeed
                 await db.SaveChangesAsync();
             }
         }
-    
+
     }
 
     private static async Task<Role> EnsureRoleAsync(ANTSoftPortalDbContext db, string name, string description, IEnumerable<Permission> permissions)

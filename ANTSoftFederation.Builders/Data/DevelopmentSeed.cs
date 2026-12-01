@@ -140,8 +140,10 @@ public static class DevelopmentSeed
     private static async Task SeedVacationSettingsDataCore(BuilderDbContext db, Guid tenantId, CancellationToken token)
     {
         var seed = ReadSeedData<VacationSettingSeed>("vacationtsettings.json");
+
         var existingNames = await db.VacationSettings.IgnoreQueryFilters().AsNoTracking()
             .Where(item => item.TenantId == tenantId).Select(item => item.Name).ToListAsync(token);
+
         var knownNames = existingNames.ToHashSet(StringComparer.OrdinalIgnoreCase);
         var missing = seed.Where(item => !string.IsNullOrWhiteSpace(item.Name) && knownNames.Add(item.Name))
             .Select(item => new VacationSetting
@@ -172,8 +174,10 @@ public static class DevelopmentSeed
     private static List<T> ReadSeedData<T>(string fileName)
     {
         var resourceName = $"SorteFederation.Builders.Data.Seed.{fileName}";
+    
         using var stream = typeof(DevelopmentSeed).Assembly.GetManifestResourceStream(resourceName)
             ?? throw new InvalidOperationException($"Embedded HR seed resource '{resourceName}' was not found.");
+
         return JsonSerializer.Deserialize<List<T>>(stream, SeedJsonOptions)
             ?? throw new InvalidOperationException($"HR seed resource '{resourceName}' contains no valid data.");
     }

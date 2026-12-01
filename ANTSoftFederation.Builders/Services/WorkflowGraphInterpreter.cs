@@ -123,6 +123,7 @@ public sealed class WorkflowGraphInterpreter
     }
 
     public bool IsApprovalNode(string nodeId) => _nodes.TryGetValue(nodeId, out var node) && node.Type == "approval";
+    public bool HasDataUpdateNodes => _nodes.Values.Any(node => node.Type == "data-update");
 
     public bool HasApprovalOutcome(string nodeId, string outcome) =>
         IsApprovalNode(nodeId) && _nodes.TryGetValue(nodeId, out var node) &&
@@ -219,6 +220,16 @@ public sealed class WorkflowGraphInterpreter
                         yield return (node.Title, match.Groups[1].Value);
                 }
             }
+        }
+    }
+
+    public IEnumerable<(string NodeTitle, string FieldKey)> DataUpdateFieldReferences()
+    {
+        foreach (var node in _nodes.Values.Where(node => node.Type == "data-update"))
+        {
+            using var updates = JsonDocument.Parse(node.Settings["updates"]);
+            foreach (var property in updates.RootElement.EnumerateObject())
+                yield return (node.Title, property.Name);
         }
     }
 
@@ -377,7 +388,7 @@ public sealed class WorkflowGraphInterpreter
             if (string.IsNullOrWhiteSpace(id) || id.Length > 200 || string.IsNullOrWhiteSpace(type) || type.Length > 32 ||
                 string.IsNullOrWhiteSpace(title) || title.Length > 200)
                 throw new ArgumentException("Every workflow node requires an id (up to 200 characters), type, and title (up to 200 characters).");
-            if (type is not ("trigger" or "condition" or "approval" or "email" or "alert" or "connector" or "delay" or "parallel-fork" or "parallel-join" or "end"))
+            if (type is not ("trigger" or "condition" or "approval" or "email" or "alert" or "connector" or "data-update" or "delay" or "parallel-fork" or "parallel-join" or "end"))
                 throw new ArgumentException($"Workflow node type '{type}' is not executable.");
             var settings = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             if (element.TryGetProperty("settings", out var values) && values.ValueKind == JsonValueKind.Object)
@@ -397,6 +408,7 @@ public sealed class WorkflowGraphInterpreter
                 !string.IsNullOrWhiteSpace(triggerObjectId) && !Guid.TryParse(triggerObjectId, out _))
                 throw new ArgumentException($"Trigger node '{title}' has an invalid data object id.");
             if (type is "email" or "alert") ValidateAction(type, title, settings);
+            if (type == "data-update") ValidateDataUpdate(title, settings);
             if (type == "connector" && (!settings.TryGetValue("connectorId", out var connectorId) ||
                 !Guid.TryParse(connectorId, out _)))
                 throw new ArgumentException($"Integration node '{title}' requires a valid connectorId.");
@@ -476,7 +488,7 @@ public sealed class WorkflowGraphInterpreter
             var sourceNode = nodes[sourceNodeId];
             var validSourcePort = sourceNode.Type switch
             {
-                "trigger" or "email" or "alert" or "connector" or "delay" => sourcePort == "out",
+                "trigger" or "email" or "alert" or "connector" or "data-update" or "delay" => sourcePort == "out",
                 "condition" => sourcePort is "yes" or "no",
                 "approval" => sourcePort is "approved" or "rejected" or "returned",
                 "parallel-fork" or "parallel-join" => sourcePort == "out",
@@ -494,13 +506,13 @@ public sealed class WorkflowGraphInterpreter
             var outgoing = edges.Where(x => EndpointNode(x.Source, nodes) == node.Id).ToArray();
             if (node.Type == "end" && outgoing.Length != 0) throw new ArgumentException($"End node '{node.Title}' cannot have outgoing connections.");
 
-            if (node.Type is "trigger" or "approval" or "email" or "alert" or "connector" or "delay" or "parallel-fork" or "parallel-join" && !outgoing.Any(x => Output(node, x.Source) == "approved" || Output(node, x.Source) == "out"))
+            if (node.Type is "trigger" or "approval" or "email" or "alert" or "connector" or "data-update" or "delay" or "parallel-fork" or "parallel-join" && !outgoing.Any(x => Output(node, x.Source) == "approved" || Output(node, x.Source) == "out"))
                 throw new ArgumentException($"Node '{node.Title}' has no continuation connection.");
 
             if (node.Type == "condition" && (!outgoing.Any(x => Output(node, x.Source) == "yes") || !outgoing.Any(x => Output(node, x.Source) == "no")))
                 throw new ArgumentException($"Condition '{node.Title}' must connect both yes and no branches.");
 
-            if (node.Type is "trigger" or "approval" or "email" or "alert" or "connector" or "delay" or "parallel-join" && outgoing.Count(x => Output(node, x.Source) == "approved" || Output(node, x.Source) == "out") != 1)
+            if (node.Type is "trigger" or "approval" or "email" or "alert" or "connector" or "data-update" or "delay" or "parallel-join" && outgoing.Count(x => Output(node, x.Source) == "approved" || Output(node, x.Source) == "out") != 1)
                 throw new ArgumentException($"Node '{node.Title}' must have exactly one continuation for its completed outcome.");
 
             if (node.Type == "parallel-fork" && outgoing.Count(x => Output(node, x.Source) == "out") < 2)
@@ -760,7 +772,7 @@ public sealed class WorkflowGraphInterpreter
                     current = Next(current, approvalOutcome) ?? throw new InvalidOperationException($"Approval '{current.Title}' has no '{approvalOutcome}' connection.");
                     continue;
                 }
-                if (current.Type is "email" or "alert" or "connector" or "delay")
+                if (current.Type is "email" or "alert" or "connector" or "data-update" or "delay")
                 {
                     _ = BuildAction(current, data.RootElement, null, simulationState.MappedOutputs);
                     if (current.Type == "connector")
@@ -836,7 +848,7 @@ public sealed class WorkflowGraphInterpreter
     public GraphExecutionResult ContinueAction(Guid tenantId, string nodeId, string recordJson,
         string? executionContextJson = null, string? executionStateJson = null, string? connectorResponseJson = null)
     {
-        if (!_nodes.TryGetValue(nodeId, out var node) || node.Type is not ("email" or "alert" or "connector" or "delay"))
+        if (!_nodes.TryGetValue(nodeId, out var node) || node.Type is not ("email" or "alert" or "connector" or "data-update" or "delay"))
             throw new InvalidOperationException("The completed workflow action does not map to a supported action node.");
         var next = Next(node, "out") ?? throw new InvalidOperationException($"Action node '{node.Title}' has no continuation connection.");
         var state = ReadExecutionState(executionStateJson);
@@ -907,7 +919,7 @@ public sealed class WorkflowGraphInterpreter
                     tasks.AddRange(CreateApprovalTasks(tenantId, current, 0, data.RootElement, WriteTokenContext(token.Context)));
                     break;
                 }
-                if (current.Type is "email" or "alert" or "connector" or "delay")
+                if (current.Type is "email" or "alert" or "connector" or "data-update" or "delay")
                 {
                     actions.Add(BuildAction(current, data.RootElement, WriteTokenContext(token.Context), state.MappedOutputs));
                     break;
@@ -974,6 +986,7 @@ public sealed class WorkflowGraphInterpreter
             "email" => BuildEmailPayload(node, recipient, Setting("subject"), Expand(node.Settings.GetValueOrDefault("body") ?? $"Workflow step: {node.Title}", record, mappedOutputs, encodeHtml: true)),
             "alert" => BuildAlertPayload(node, recipient, Setting("message")),
             "connector" => BuildConnectorPayload(node, record, mappedOutputs),
+            "data-update" => BuildDataUpdatePayload(node),
             "delay" => new { delayMinutes = DelayMinutes(node) },
             _ => throw new InvalidOperationException($"Node type '{node.Type}' is not a side-effect action.")
         };
@@ -983,6 +996,12 @@ public sealed class WorkflowGraphInterpreter
 
     private static int DelayMinutes(Node node) =>
         int.Parse(node.Settings["delayMinutes"], NumberStyles.None, CultureInfo.InvariantCulture);
+
+    private static object BuildDataUpdatePayload(Node node)
+    {
+        using var updates = JsonDocument.Parse(node.Settings["updates"]);
+        return new { updates = updates.RootElement.Clone() };
+    }
 
     private static object BuildConnectorPayload(Node node, JsonElement record, IReadOnlyDictionary<string, string>? mappedOutputs)
     {
@@ -1099,6 +1118,30 @@ public sealed class WorkflowGraphInterpreter
             }
             throw new ArgumentException($"Workflow action template references missing record field '{key}'.");
         });
+
+    private static void ValidateDataUpdate(string title, IReadOnlyDictionary<string, string> settings)
+    {
+        if (!settings.TryGetValue("updates", out var json) || string.IsNullOrWhiteSpace(json) ||
+            System.Text.Encoding.UTF8.GetByteCount(json) > 16_000)
+            throw new ArgumentException($"Data update node '{title}' requires an updates object up to 16 KB.");
+        try
+        {
+            using var document = JsonDocument.Parse(json);
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object || root.EnumerateObject().Count() is < 1 or > 20)
+                throw new ArgumentException($"Data update node '{title}' must contain 1–20 field values.");
+            foreach (var property in root.EnumerateObject())
+            {
+                if (!System.Text.RegularExpressions.Regex.IsMatch(property.Name, @"\A[a-zA-Z][a-zA-Z0-9_-]{0,99}\z") ||
+                    property.Value.ValueKind is not (JsonValueKind.String or JsonValueKind.Number or JsonValueKind.True or JsonValueKind.False))
+                    throw new ArgumentException($"Data update node '{title}' must use valid field keys and non-null scalar values.");
+            }
+        }
+        catch (JsonException exception)
+        {
+            throw new ArgumentException($"Data update node '{title}' updates must be valid JSON.", exception);
+        }
+    }
 
     private static void ValidateAction(string type, string title, IReadOnlyDictionary<string, string> settings)
     {

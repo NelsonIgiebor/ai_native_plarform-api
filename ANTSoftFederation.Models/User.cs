@@ -1,5 +1,7 @@
 ﻿namespace SorteFederation.Models;
 
+using System.Text.Json.Serialization;
+
 public class User : BaseEntity
 { 
     [Required]
@@ -17,7 +19,9 @@ public class User : BaseEntity
     public string TelePhone { get; set; }
 
     public bool EmailVerified { get; set; } = false;
+    [JsonIgnore]
     public byte[]? Password { get; set; }
+    [JsonIgnore]
     public byte[]? Salt { get; set; }
     public bool IsOnline { get; set; } = false;
     public DateTime? PasswordChangedAt { get; set; }

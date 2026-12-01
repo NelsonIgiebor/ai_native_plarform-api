@@ -13,11 +13,13 @@ public static class RoleNames
     public const string Integrator = "Integrator";
     public const string User = "User";
 
-    private static readonly string[] SuperAdminAliases = { SystemAdmin, "SystemAdmin", "systemAdmin"};
+    // Role comparisons are case-insensitive, but sysAdmin is a distinct legacy
+    // spelling from SystemAdmin and must be accepted for existing accounts.
+    private static readonly string[] SuperAdminAliases = { SystemAdmin, "sysAdmin" };
     private static readonly string[] AdminAliases = { Admin, TenantAdmin, "TenantAdmin" };
-    private static readonly string[] HiddenLegacyRoles = {"SystemAdmin", "systemAdmin", "TenantAdmin"};
-    public static bool IsSuperAdmin(ClaimsPrincipal user) => IsSuperAdminRole(user.FindFirstValue(ClaimTypes.Role));
-    public static bool IsTenantAdmin(ClaimsPrincipal user) => IsTenantAdminRole(user.FindFirstValue(ClaimTypes.Role));
+    private static readonly string[] HiddenLegacyRoles = { SystemAdmin, "sysAdmin", "TenantAdmin" };
+    public static bool IsSuperAdmin(ClaimsPrincipal user) => user.FindAll(ClaimTypes.Role).Any(role => IsSuperAdminRole(role.Value));
+    public static bool IsTenantAdmin(ClaimsPrincipal user) => user.FindAll(ClaimTypes.Role).Any(role => IsTenantAdminRole(role.Value));
     public static bool IsAdmin(ClaimsPrincipal user) => IsSuperAdmin(user) || IsTenantAdmin(user);
     public static bool IsSuperAdminRole(string? role) => SuperAdminAliases.Any(alias => string.Equals(alias, role, StringComparison.OrdinalIgnoreCase));
     public static bool IsTenantAdminRole(string? role) => AdminAliases.Any(alias => string.Equals(alias, role, StringComparison.OrdinalIgnoreCase));

@@ -4,6 +4,7 @@ public class CompanyApplicationLicencesEndPoints : IAppEndPoints
 {
     public void MapEndpoint(IEndpointRouteBuilder group)
     { 
+        group = group.MapGroup(string.Empty).RequireAuthorization("SystemAdmin");
         group.MapGet("/company-application-licences", async (
             ICompanyApplicationLicenceService companyApplicationLicenceService,
             int page = 1,

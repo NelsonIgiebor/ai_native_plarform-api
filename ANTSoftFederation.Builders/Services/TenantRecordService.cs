@@ -18,10 +18,22 @@ public sealed class TenantRecordService(
         var user = accessor.HttpContext?.User ?? new ClaimsPrincipal();
         var dataJson = await PrepareCreateData(request, user, token);
         await using var runtime = await factory.CreateAsync(request.TenantId, token);
-        var record = new BuilderRecord { TenantId = request.TenantId, ObjectId = request.ObjectId, DataJson = dataJson };
-        runtime.Records.Add(record);
-        await AddRecordCreatedEventsAsync(runtime, record, user, token);
-        await runtime.SaveChangesAsync(token);
+        var strategy = runtime.Database.CreateExecutionStrategy();
+        var record = await strategy.ExecuteAsync(async () =>
+        {
+            runtime.ChangeTracker.Clear();
+            await using var transaction = await runtime.Database.BeginTransactionAsync(token);
+            await TenantRecordWriteLock.AcquireAsync(runtime, request.TenantId, request.ObjectId, token);
+            var aggregateErrors = await rules.ValidateAggregateRecordWriteAsync(runtime, request.TenantId,
+                request.ObjectId, "record.created", dataJson, null, token);
+            if (aggregateErrors.Count > 0) throw new ArgumentException(string.Join(" ", aggregateErrors));
+            var created = new BuilderRecord { TenantId = request.TenantId, ObjectId = request.ObjectId, DataJson = dataJson };
+            runtime.Records.Add(created);
+            await AddRecordCreatedEventsAsync(runtime, created, user, token);
+            await runtime.SaveChangesAsync(token);
+            await transaction.CommitAsync(token);
+            return created;
+        });
         await audit.Record(new CreateAuditEventRequest(request.TenantId, "record.created", "record", record.Id, null), user,
             accessor.HttpContext?.TraceIdentifier, token);
         return record;
@@ -67,6 +79,7 @@ public sealed class TenantRecordService(
                 runtime.ChangeTracker.Clear();
                 alreadyDelivered = false;
                 await using var transaction = await runtime.Database.BeginTransactionAsync(token);
+                await TenantRecordWriteLock.AcquireAsync(runtime, tenantId, objectId, token);
                 var receipt = await runtime.WebhookReceipts.SingleOrDefaultAsync(x => x.TenantId == tenantId &&
                     x.ConnectorId == connectorId && x.DeliveryId == deliveryId, token);
                 if (receipt is not null)
@@ -78,6 +91,9 @@ public sealed class TenantRecordService(
                     return new BuilderRecord { Id = receipt.RecordId, TenantId = tenantId, ObjectId = objectId, DataJson = "{}" };
                 }
 
+                var aggregateErrors = await rules.ValidateAggregateRecordWriteAsync(runtime, tenantId,
+                    objectId, "record.created", preparedJson, null, token);
+                if (aggregateErrors.Count > 0) throw new ArgumentException(string.Join(" ", aggregateErrors));
                 var created = new BuilderRecord { TenantId = tenantId, ObjectId = objectId, DataJson = preparedJson };
                 runtime.Records.Add(created);
                 await AddRecordCreatedEventsAsync(runtime, created, user, token);
@@ -164,32 +180,46 @@ public sealed class TenantRecordService(
     {
         var user = accessor.HttpContext?.User ?? new ClaimsPrincipal();
         await using var runtime = await factory.CreateAsync(tenantId, token);
-        var record = await runtime.Records.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == id, token)
-            ?? throw new KeyNotFoundException("Record was not found.");
-        await authorization.EnsureRecordAccess(tenantId, record.ObjectId, record.Id, "update", user, token);
-        if (record.Version != request.Version) throw new InvalidOperationException("The record was changed by another request.");
-        var originalJson = record.DataJson;
-        var objectKey = await metadata.Objects.AsNoTracking().Where(x => x.Id == record.ObjectId && x.TenantId == tenantId)
-            .Select(x => x.Key).SingleOrDefaultAsync(token);
-        var mergedJson = await forms.PreserveUnwritableFieldsAsync(tenantId, record.ObjectId, originalJson, request.DataJson, user, token);
-        var dataJson = await forms.PrepareForWrite(tenantId, record.ObjectId, mergedJson, token);
-        if (PurchaseApprovalRecordRules.IsRequestObject(objectKey)) PurchaseApprovalRecordRules.EnsureStatusUnchanged(originalJson, dataJson, "status");
-        await purchaseOrganization.ValidateAsync(tenantId, record.ObjectId, dataJson, originalJson, record.Id, token);
-        var valid = await forms.Validate(new ValidateFormRequest(tenantId, record.ObjectId, dataJson), user, token, originalJson);
-        var ruleErrors = await rules.ValidateRecordWriteAsync(tenantId, record.ObjectId,
-            "record.updated", dataJson, token, originalJson);
-        if (!valid.Valid || ruleErrors.Count > 0)
-            throw new ArgumentException(string.Join(" ", valid.Errors.Concat(ruleErrors)));
-        record.DataJson = dataJson;
-        record.Version++;
-        record.UpdatedAt = DateTimeOffset.UtcNow;
-        var triggerEvents = await rules.CreateWorkflowTriggerEventsAsync(tenantId, record.ObjectId,
-            "record.updated", record.Id, record.Version, dataJson,
-            ApplicationEditingPolicy.UserId(user), token);
-        runtime.WorkflowTriggerOutbox.AddRange(triggerEvents);
-        runtime.RuleTriggerOutbox.Add(rules.CreateRuleTriggerEvent(tenantId, record.ObjectId,
-            "record.updated", record.Id, record.Version, dataJson, ApplicationEditingPolicy.UserId(user)));
-        await runtime.SaveChangesAsync(token);
+        var strategy = runtime.Database.CreateExecutionStrategy();
+        var record = await strategy.ExecuteAsync(async () =>
+        {
+            runtime.ChangeTracker.Clear();
+            await using var transaction = await runtime.Database.BeginTransactionAsync(token);
+            var objectId = await runtime.Records.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == id)
+                .Select(x => (Guid?)x.ObjectId).SingleOrDefaultAsync(token)
+                ?? throw new KeyNotFoundException("Record was not found.");
+            await TenantRecordWriteLock.AcquireAsync(runtime, tenantId, objectId, token);
+            var current = await runtime.Records.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == id, token)
+                ?? throw new KeyNotFoundException("Record was not found.");
+            await authorization.EnsureRecordAccess(tenantId, current.ObjectId, current.Id, "update", user, token);
+            if (current.Version != request.Version) throw new InvalidOperationException("The record was changed by another request.");
+            var originalJson = current.DataJson;
+            var objectKey = await metadata.Objects.AsNoTracking().Where(x => x.Id == current.ObjectId && x.TenantId == tenantId)
+                .Select(x => x.Key).SingleOrDefaultAsync(token);
+            var mergedJson = await forms.PreserveUnwritableFieldsAsync(tenantId, current.ObjectId, originalJson, request.DataJson, user, token);
+            var dataJson = await forms.PrepareForWrite(tenantId, current.ObjectId, mergedJson, token);
+            if (PurchaseApprovalRecordRules.IsRequestObject(objectKey)) PurchaseApprovalRecordRules.EnsureStatusUnchanged(originalJson, dataJson, "status");
+            await purchaseOrganization.ValidateAsync(tenantId, current.ObjectId, dataJson, originalJson, current.Id, token);
+            var valid = await forms.Validate(new ValidateFormRequest(tenantId, current.ObjectId, dataJson), user, token, originalJson);
+            var ruleErrors = await rules.ValidateRecordWriteAsync(tenantId, current.ObjectId,
+                "record.updated", dataJson, token, originalJson);
+            var aggregateErrors = await rules.ValidateAggregateRecordWriteAsync(runtime, tenantId, current.ObjectId,
+                "record.updated", dataJson, current.Id, token);
+            if (!valid.Valid || ruleErrors.Count > 0 || aggregateErrors.Count > 0)
+                throw new ArgumentException(string.Join(" ", valid.Errors.Concat(ruleErrors).Concat(aggregateErrors)));
+            current.DataJson = dataJson;
+            current.Version++;
+            current.UpdatedAt = DateTimeOffset.UtcNow;
+            var triggerEvents = await rules.CreateWorkflowTriggerEventsAsync(tenantId, current.ObjectId,
+                "record.updated", current.Id, current.Version, dataJson,
+                ApplicationEditingPolicy.UserId(user), token);
+            runtime.WorkflowTriggerOutbox.AddRange(triggerEvents);
+            runtime.RuleTriggerOutbox.Add(rules.CreateRuleTriggerEvent(tenantId, current.ObjectId,
+                "record.updated", current.Id, current.Version, dataJson, ApplicationEditingPolicy.UserId(user)));
+            await runtime.SaveChangesAsync(token);
+            await transaction.CommitAsync(token);
+            return current;
+        });
         await audit.Record(new CreateAuditEventRequest(tenantId, "record.updated", "record", record.Id, null), user,
             accessor.HttpContext?.TraceIdentifier, token);
         return record;
@@ -199,16 +229,37 @@ public sealed class TenantRecordService(
     {
         var user = accessor.HttpContext?.User ?? new ClaimsPrincipal();
         await using var runtime = await factory.CreateAsync(tenantId, token);
-        var record = await runtime.Records.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == id, token);
-        if (record is null) return false;
-        await authorization.EnsureRecordAccess(tenantId, record.ObjectId, record.Id, "delete", user, token);
-        // Persist the deletion event in the same database commit as the record
-        // removal so rule triggers are not lost if the process exits afterwards.
-        runtime.RuleTriggerOutbox.Add(rules.CreateRuleTriggerEvent(tenantId, record.ObjectId,
-            "record.deleted", record.Id, record.Version, record.DataJson, ApplicationEditingPolicy.UserId(user)));
-        runtime.Records.Remove(record);
-        await runtime.SaveChangesAsync(token);
-        await audit.Record(new CreateAuditEventRequest(tenantId, "record.deleted", "record", record.Id, null), user,
+        var strategy = runtime.Database.CreateExecutionStrategy();
+        BuilderRecord? deletedRecord = await strategy.ExecuteAsync<BuilderRecord?>(async () =>
+        {
+            runtime.ChangeTracker.Clear();
+            await using var transaction = await runtime.Database.BeginTransactionAsync(token);
+            var objectId = await runtime.Records.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == id)
+                .Select(x => (Guid?)x.ObjectId).SingleOrDefaultAsync(token);
+            if (objectId is null)
+            {
+                await transaction.CommitAsync(token);
+                return null;
+            }
+            await TenantRecordWriteLock.AcquireAsync(runtime, tenantId, objectId.Value, token);
+            var current = await runtime.Records.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == id, token);
+            if (current is null)
+            {
+                await transaction.CommitAsync(token);
+                return null;
+            }
+            await authorization.EnsureRecordAccess(tenantId, current.ObjectId, current.Id, "delete", user, token);
+            // Persist the deletion event in the same database commit as the record
+            // removal so rule triggers are not lost if the process exits afterwards.
+            runtime.RuleTriggerOutbox.Add(rules.CreateRuleTriggerEvent(tenantId, current.ObjectId,
+                "record.deleted", current.Id, current.Version, current.DataJson, ApplicationEditingPolicy.UserId(user)));
+            runtime.Records.Remove(current);
+            await runtime.SaveChangesAsync(token);
+            await transaction.CommitAsync(token);
+            return current;
+        });
+        if (deletedRecord is null) return false;
+        await audit.Record(new CreateAuditEventRequest(tenantId, "record.deleted", "record", deletedRecord.Id, null), user,
             accessor.HttpContext?.TraceIdentifier, token);
         return true;
     }

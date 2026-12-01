@@ -1,7 +1,7 @@
 namespace SorteFederation.Realtime.Services;
 
 public sealed class RealtimeEventForwarder(
-    IRealtimeEventBus eventBus,
+    IServiceProvider services,
     IHubContext<RealtimeHub> hub,
     ILogger<RealtimeEventForwarder> logger) : BackgroundService
 {
@@ -11,6 +11,9 @@ public sealed class RealtimeEventForwarder(
         {
             try
             {
+                // Broker outages should pause event forwarding, not prevent the
+                // realtime HTTP/WebSocket service from starting.
+                var eventBus = services.GetRequiredService<IRealtimeEventBus>();
                 await eventBus.SubscribeAsync("signalr-gateway", async (message, token) =>
                 {
                     if (!message.UserFacing) return;

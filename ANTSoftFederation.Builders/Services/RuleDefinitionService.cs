@@ -2,6 +2,9 @@ using SorteFederation.Builders.Contracts;
 using SorteFederation.Builders.Data.Entities;
 using SorteFederation.Builders.Data.Enums;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
+using System.Data;
+using System.Globalization;
 using System.Text.Json;
 
 namespace SorteFederation.Builders.Services;
@@ -55,6 +58,9 @@ public sealed class RuleDefinitionService(BuilderDbContext db, RulesRuntimeServi
                 continue;
             }
             using var definition = JsonDocument.Parse(rule.DefinitionJson);
+            // Aggregate caps are enforced synchronously inside the record-write transaction;
+            // they have no post-commit actions and do not need an outbox execution.
+            if (definition.RootElement.TryGetProperty("aggregateValidations", out _)) continue;
             if (definition.RootElement.TryGetProperty("objectId", out var boundObjectId) &&
                 (!Guid.TryParse(boundObjectId.GetString(), out var expectedObjectId) || expectedObjectId != trigger.ObjectId)) continue;
             if (!definition.RootElement.TryGetProperty("trigger", out var triggerDefinition) ||
@@ -106,9 +112,107 @@ public sealed class RuleDefinitionService(BuilderDbContext db, RulesRuntimeServi
         return errors;
     }
 
+    public async Task<IReadOnlyList<string>> ValidateAggregateRecordWriteAsync(TenantRuntimeDbContext runtimeContext,
+        Guid tenantId, Guid objectId, string eventName, string dataJson, Guid? currentRecordId, CancellationToken token)
+    {
+        if (runtimeContext.Database.CurrentTransaction is null)
+            throw new InvalidOperationException("Aggregate rule evaluation requires an active record-write transaction.");
+
+        var fieldTypes = await db.Fields.AsNoTracking().Where(field =>
+                field.TenantId == tenantId && field.ObjectId == objectId)
+            .ToDictionaryAsync(field => field.Key, field => field.Type, StringComparer.Ordinal, token);
+        var rules = await db.Rules.AsNoTracking()
+            .Where(rule => rule.TenantId == tenantId && rule.Enabled &&
+                db.Objects.Any(item => item.Id == objectId && item.TenantId == tenantId && item.ApplicationId == rule.ApplicationId))
+            .Select(rule => new { rule.Id, rule.Name, rule.DefinitionJson })
+            .ToListAsync(token);
+        var errors = new List<string>();
+        foreach (var rule in rules)
+        {
+            JsonDocument definition;
+            try { definition = JsonDocument.Parse(rule.DefinitionJson); }
+            catch (JsonException exception)
+            {
+                logger.LogError(exception, "Skipping malformed rule definition {RuleId} while checking aggregates for object {ObjectId}.", rule.Id, objectId);
+                continue;
+            }
+            using (definition)
+            {
+                var root = definition.RootElement;
+                if (!root.TryGetProperty("aggregateValidations", out _) ||
+                    !root.TryGetProperty("objectId", out var boundObjectId) ||
+                    boundObjectId.ValueKind != JsonValueKind.String ||
+                    !Guid.TryParse(boundObjectId.GetString(), out var selectedObjectId) || selectedObjectId != objectId)
+                    continue;
+            }
+            try
+            {
+                RulesRuntimeService.ValidateDefinition(rule.DefinitionJson);
+                RulesRuntimeService.ValidateFieldCompatibility(rule.DefinitionJson, fieldTypes);
+                foreach (var check in RulesRuntimeService.GetAggregateRuleChecks(rule.DefinitionJson, dataJson, eventName))
+                {
+                    if (check.InvalidProposedValue || check.MissingGroupValue)
+                    {
+                        errors.Add(check.Message);
+                        continue;
+                    }
+                    var priorTotal = await ReadAggregateTotalAsync(runtimeContext, tenantId, objectId,
+                        currentRecordId, check, token);
+                    if (priorTotal + check.ProposedValue > check.Maximum) errors.Add(check.Message);
+                }
+            }
+            catch (Exception exception) when (exception is ArgumentException or JsonException or InvalidOperationException or OverflowException)
+            {
+                logger.LogError(exception, "Enabled aggregate validation rule {RuleId} is invalid for tenant {TenantId}.", rule.Id, tenantId);
+                throw new InvalidOperationException(
+                    $"Enabled aggregate validation rule '{rule.Name}' is invalid. Correct or disable it before changing records.", exception);
+            }
+        }
+        return errors;
+    }
+
+    private static async Task<decimal> ReadAggregateTotalAsync(TenantRuntimeDbContext runtimeContext,
+        Guid tenantId, Guid objectId, Guid? excludedRecordId, RulesRuntimeService.AggregateRuleCheck check,
+        CancellationToken token)
+    {
+        var command = runtimeContext.Database.GetDbConnection().CreateCommand();
+        await using (command)
+        {
+            command.Transaction = runtimeContext.Database.CurrentTransaction!.GetDbTransaction();
+            command.CommandText = """
+                SELECT COALESCE(SUM(CASE
+                    WHEN jsonb_typeof("DataJson" -> @sum_field) = 'number'
+                    THEN ("DataJson" ->> @sum_field)::numeric
+                    ELSE 0
+                END), 0)
+                FROM builders_runtime."Records"
+                WHERE "TenantId" = @tenant_id
+                  AND "ObjectId" = @object_id
+                  AND "DataJson" @> CAST(@group_values AS jsonb)
+                  AND (@excluded_record_id IS NULL OR "Id" <> @excluded_record_id);
+                """;
+            AddParameter(command, "sum_field", check.FieldKey, DbType.String);
+            AddParameter(command, "tenant_id", tenantId, DbType.Guid);
+            AddParameter(command, "object_id", objectId, DbType.Guid);
+            AddParameter(command, "group_values", JsonSerializer.Serialize(check.GroupValues), DbType.String);
+            AddParameter(command, "excluded_record_id", excludedRecordId is null ? DBNull.Value : excludedRecordId.Value, DbType.Guid);
+            var result = await command.ExecuteScalarAsync(token);
+            return Convert.ToDecimal(result, CultureInfo.InvariantCulture);
+        }
+    }
+
+    private static void AddParameter(System.Data.Common.DbCommand command, string name, object value, DbType type)
+    {
+        var parameter = command.CreateParameter();
+        parameter.ParameterName = name;
+        parameter.DbType = type;
+        parameter.Value = value;
+        command.Parameters.Add(parameter);
+    }
+
     public async Task<IReadOnlyList<BuilderWorkflowTriggerOutbox>> CreateWorkflowTriggerEventsAsync(
         Guid tenantId, Guid objectId, string eventName, Guid recordId, int recordVersion, string dataJson,
-        string? actorUserId, CancellationToken token)
+        string? actorUserId, CancellationToken token, Guid? excludedWorkflowId = null)
     {
         if (eventName is not ("record.created" or "record.updated")) return [];
         var applicationId = await db.Objects.AsNoTracking().Where(x => x.Id == objectId && x.TenantId == tenantId)
@@ -119,6 +223,7 @@ public sealed class RuleDefinitionService(BuilderDbContext db, RulesRuntimeServi
         var events = new List<BuilderWorkflowTriggerOutbox>();
         foreach (var workflow in workflows)
         {
+            if (workflow.Id == excludedWorkflowId) continue;
             try
             {
                 if (!WorkflowGraphInterpreter.MatchesRecordEvent(workflow.DefinitionJson, eventName, objectId)) continue;

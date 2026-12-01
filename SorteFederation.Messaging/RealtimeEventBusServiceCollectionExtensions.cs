@@ -10,7 +10,7 @@ public static class RealtimeEventBusServiceCollectionExtensions
     {
         services.TryAddSingleton<IRealtimeEventBus, RabbitMqRealtimeEventBus>();
         services.AddSingleton<IHostedService>(provider => new RealtimeEventInbox(
-            provider.GetRequiredService<IRealtimeEventBus>(),
+            provider,
             provider.GetRequiredService<IServiceScopeFactory>(),
             provider.GetRequiredService<Microsoft.Extensions.Logging.ILogger<RealtimeEventInbox>>(),
             subscriberName));

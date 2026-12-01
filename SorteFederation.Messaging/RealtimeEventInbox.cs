@@ -4,7 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace SorteFederation.Messaging;
 
-public sealed class RealtimeEventInbox(IRealtimeEventBus eventBus, IServiceScopeFactory scopes, ILogger<RealtimeEventInbox> logger, string subscriberName, IMessageInboxProcessor? processor = null) : BackgroundService
+public sealed class RealtimeEventInbox(IServiceProvider services, IServiceScopeFactory scopes, ILogger<RealtimeEventInbox> logger, string subscriberName, IMessageInboxProcessor? processor = null) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -12,6 +12,9 @@ public sealed class RealtimeEventInbox(IRealtimeEventBus eventBus, IServiceScope
         {
             try
             {
+                // Resolve lazily so an unavailable broker does not fail host startup.
+                // A failed singleton factory can be retried on the next loop.
+                var eventBus = services.GetRequiredService<IRealtimeEventBus>();
                 await eventBus.SubscribeAsync(subscriberName, async (message, ct) =>
                 {
                     if (processor is not null) { await processor.ProcessAsync(subscriberName, message, ct); return; }

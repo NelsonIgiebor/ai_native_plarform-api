@@ -1,4 +1,5 @@
 using Microsoft.IdentityModel.Tokens;
+using System.Globalization;
 using System.Text;
 
 namespace SorteFederation.Portal.Security;
@@ -40,16 +41,23 @@ public sealed class TokenService(IConfiguration configuration)
             ?? throw new InvalidOperationException("Auth:Jwt:Audience is required.");
         var key = jwt["Key"] ?? configuration["JwtSettings:SecretKey"]
             ?? throw new InvalidOperationException("Auth:Jwt:Key is required.");
-        var expires = DateTimeOffset.UtcNow.AddHours(8);
+        var accessTokenMinutes = int.TryParse(jwt["AccessTokenMinutes"], out var configuredMinutes)
+            ? Math.Clamp(configuredMinutes, 5, 60)
+            : 15;
+        var expires = DateTimeOffset.UtcNow.AddMinutes(accessTokenMinutes);
         var claims = new List<Claim>
         {
             new(ClaimTypes.NameIdentifier, user.Id.ToString()),
-            new(ClaimTypes.Name, user.Username)
+            new(ClaimTypes.Name, user.Username),
+            new("auth_time", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds().ToString(CultureInfo.InvariantCulture))
         };
         claims.AddRange(roleNames.Select(x => new Claim(ClaimTypes.Role, x)));
+        claims.Add(new Claim("must_change_password", (user.ChangePasswordOnFirstLogin == true).ToString().ToLowerInvariant()));
 
         if (user.CompanyId is not null)
         {
+            claims.Add(new Claim("company_id", user.CompanyId.Value.ToString()));
+            claims.Add(new Claim("tenant_id", user.CompanyId.Value.ToString()));
             claims.Add(new Claim("companyId", user.CompanyId.Value.ToString()));
             claims.Add(new Claim("tenantId", user.CompanyId.Value.ToString()));
         }
@@ -65,7 +73,7 @@ public sealed class TokenService(IConfiguration configuration)
 
     private static int GetRolePriority(string role) => role.ToLowerInvariant() switch
     {
-        "SystemAdmin" or "systemAdmin" => 0,
+        "systemadmin" => 0,
         "admin" or "tenant admin" or "tenantadmin" => 1,
         "portal developer" => 2,
         "integrator" => 3,

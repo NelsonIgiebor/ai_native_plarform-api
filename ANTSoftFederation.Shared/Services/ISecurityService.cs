@@ -14,6 +14,9 @@ public interface ISecurityService
 
 public class SecurityService : ISecurityService
 {
+    private const int Pbkdf2Iterations = 600_000;
+    private const int SaltSize = 16;
+    private const int HashSize = 64;
     public string GetSha256Hash(string input)
     {
         using var hashAlgorithm = new SHA256CryptoServiceProvider();
@@ -24,18 +27,14 @@ public class SecurityService : ISecurityService
 
     public byte[] GetpasswordSalt()
     {
-        using (var hmac = new HMACSHA512())
-        {
-            return hmac.Key;
-        }
+        return RandomNumberGenerator.GetBytes(SaltSize);
     }
 
     public byte[] GetpasswordHash(byte[] storedSalt, string password)
     {
-        using (var hmac = new System.Security.Cryptography.HMACSHA512(storedSalt))
-        {
-            return hmac.ComputeHash(System.Text.Encoding.UTF8.GetBytes(password));
-        }
+        ArgumentNullException.ThrowIfNull(storedSalt);
+        ArgumentException.ThrowIfNullOrWhiteSpace(password);
+        return Rfc2898DeriveBytes.Pbkdf2(password, storedSalt, Pbkdf2Iterations, HashAlgorithmName.SHA256, HashSize);
     }
 
     private static void CreatePasswordHash(string password, out byte[] passwordHash, out byte[] passwordSalt)
@@ -54,19 +53,28 @@ public class SecurityService : ISecurityService
     {
         if (password == null) throw new ArgumentNullException("password");
         if (string.IsNullOrWhiteSpace(password)) throw new ArgumentException("Value cannot be empty or whitespace only string.", "password");
-        if (storedHash.Length != 64) throw new ArgumentException("Invalid length of password hash (64 bytes expected).", "passwordHash");
-        if (storedSalt.Length != 128) throw new ArgumentException("Invalid length of password salt (128 bytes expected).", "passwordHash");
+        ArgumentNullException.ThrowIfNull(storedHash);
+        ArgumentNullException.ThrowIfNull(storedSalt);
+        ArgumentException.ThrowIfNullOrWhiteSpace(password);
 
-        using (var hmac = new HMACSHA512(storedSalt))
+        byte[] computedHash;
+        if (storedSalt.Length == SaltSize && storedHash.Length == HashSize)
         {
-            var computedHash = hmac.ComputeHash(System.Text.Encoding.UTF8.GetBytes(password));
-            for (int i = 0; i < computedHash.Length; i++)
-            {
-                if (computedHash[i] != storedHash[i]) return false;
-            }
+            computedHash = Rfc2898DeriveBytes.Pbkdf2(password, storedSalt, Pbkdf2Iterations, HashAlgorithmName.SHA256, storedHash.Length);
+        }
+        else if (storedSalt.Length == 128 && storedHash.Length == 64)
+        {
+            // Compatibility path for legacy HMAC-SHA512 hashes. Successful logins
+            // are rehashed by the authentication endpoint using the PBKDF2 format.
+            using var hmac = new HMACSHA512(storedSalt);
+            computedHash = hmac.ComputeHash(Encoding.UTF8.GetBytes(password));
+        }
+        else
+        {
+            return false;
         }
 
-        return true;
+        return CryptographicOperations.FixedTimeEquals(computedHash, storedHash);
     }
 
 }

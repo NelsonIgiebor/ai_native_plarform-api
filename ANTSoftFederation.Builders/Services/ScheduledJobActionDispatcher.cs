@@ -37,14 +37,10 @@ public sealed class ScheduledJobActionDispatcher(
     {
         ArgumentNullException.ThrowIfNull(job);
         if (job.JobId == Guid.Empty || job.TenantId == Guid.Empty || job.ApplicationId == Guid.Empty)
-            throw new InvalidOperationException("A scheduled action requires job, tenant, and application IDs.");
-
-        using var document = JsonDocument.Parse(job.ActionJson);
-        if (document.RootElement.ValueKind != JsonValueKind.Object)
-            throw new InvalidOperationException("Scheduled action payload must be a JSON object.");
-
-        var context = new ScheduledJobActionContext(job.JobId, job.TenantId, job.ApplicationId,
-            job.Key, job.ActionType, document.RootElement.Clone(), DateTimeOffset.UtcNow);
+        {
+            logger.LogWarning("Skipping scheduled action with missing job, tenant, or application ID.");
+            return;
+        }
 
         await using var scope = scopes.CreateAsyncScope();
 
@@ -58,20 +54,42 @@ public sealed class ScheduledJobActionDispatcher(
             return;
         }
 
+        var triggeredAt = DateTimeOffset.UtcNow;
+        JsonDocument document;
+        try { document = JsonDocument.Parse(persistedJob.ActionJson); }
+        catch (JsonException exception)
+        {
+            logger.LogError(exception,
+                "Skipping scheduled occurrence for job {JobId}: its stored action payload is invalid JSON.", persistedJob.Id);
+            await MarkRunCompletedAsync(db, persistedJob, triggeredAt, cancellationToken);
+            return;
+        }
+
+        using var parsedAction = document;
+        if (parsedAction.RootElement.ValueKind != JsonValueKind.Object)
+        {
+            logger.LogError("Skipping scheduled occurrence for job {JobId}: its stored action payload is not a JSON object.", persistedJob.Id);
+            await MarkRunCompletedAsync(db, persistedJob, triggeredAt, cancellationToken);
+            return;
+        }
+
+        var context = new ScheduledJobActionContext(persistedJob.Id, persistedJob.TenantId, persistedJob.ApplicationId,
+            persistedJob.Key, persistedJob.ActionType, parsedAction.RootElement.Clone(), triggeredAt);
+
         var handlers = scope.ServiceProvider.GetServices<IScheduledJobActionHandler>().ToArray();
 
-        var matches = handlers.Where(x => string.Equals(x.ActionType, job.ActionType, StringComparison.OrdinalIgnoreCase)).ToArray();
+        var matches = handlers.Where(x => string.Equals(x.ActionType, persistedJob.ActionType, StringComparison.OrdinalIgnoreCase)).ToArray();
 
         if (matches.Length != 1)
         {
             logger.LogWarning("Skipping scheduled action {ActionType} for job {JobId}: found {HandlerCount} matching handlers.",
-                job.ActionType, job.JobId, matches.Length);
+                persistedJob.ActionType, job.JobId, matches.Length);
             await MarkRunCompletedAsync(db, persistedJob, context.TriggeredAtUtc, cancellationToken);
             return;
         }
 
         logger.LogInformation("Executing scheduled action {ActionType} for job {JobId} in tenant {TenantId}.",
-            job.ActionType, job.JobId, job.TenantId);
+            persistedJob.ActionType, job.JobId, job.TenantId);
         try
         {
             await matches[0].ExecuteAsync(context, cancellationToken);
@@ -84,11 +102,11 @@ public sealed class ScheduledJobActionDispatcher(
         {
             logger.LogError(exception,
                 "Scheduled action {ActionType} failed for job {JobId}; skipping this occurrence and continuing with the next schedule.",
-                job.ActionType, job.JobId);
+                persistedJob.ActionType, job.JobId);
         }
 
         await MarkRunCompletedAsync(db, persistedJob, context.TriggeredAtUtc, cancellationToken);
-        logger.LogInformation("Scheduled action occurrence {ActionType} finished for job {JobId}.", job.ActionType, job.JobId);
+        logger.LogInformation("Scheduled action occurrence {ActionType} finished for job {JobId}.", persistedJob.ActionType, job.JobId);
     }
 
     private async Task MarkRunCompletedAsync(BuilderDbContext db, SorteFederation.Builders.Data.Domain.BuilderScheduledJob persistedJob,

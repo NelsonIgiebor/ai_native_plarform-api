@@ -34,7 +34,7 @@ These are source-level findings. The required negative tenant-isolation and life
 ## Known limits and verification
 
 - AI proposal generation and Builder metadata creation are implemented, but runtime behavior and cross-tenant denial require the user's verification.
-- AI scaffold rules are limited to record validation; scaffold generation still does not create permissions or integrations.
+- AI scaffolds may include bounded dashboards, validation-only rules, and simple approval workflows when useful to the request; all are reviewed in the proposal UI and the generated rules/workflows remain disabled/draft. Scaffold generation does not create permissions or integrations.
 - The downloadable Angular source includes a documented Docker deployment path. It needs a reachable compatible API gateway and existing backend/data services; it does not export those services.
 - Exported forms now render `User` fields as selectors populated by a published-application-scoped endpoint. It returns only active application member IDs and display names, and rechecks the caller's tenant and current application membership before returning options. This source change is unbuilt and unverified.
 - Exported `File` and `UploadFile` fields upload files up to 10 MB through the gateway to Blob API storage scoped by the signed tenant and application claims. The generated client uses bearer-authenticated requests for upload and download, and the Compose Blob API service persists uploaded files in a named volume. This source change is unbuilt and unverified; the user's verification is still required.

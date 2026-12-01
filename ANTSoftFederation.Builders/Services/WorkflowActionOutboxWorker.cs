@@ -332,6 +332,12 @@ public sealed class WorkflowActionOutboxWorker(
                     connectorResponseJson = await ExecuteWorkflowConnectorAsync(scope.ServiceProvider, tenantId, action.WorkflowInstanceId,
                         connectorId, action.Id, Required(root, "payloadJson"), token);
                     break;
+                case "data-update":
+                    if (!root.TryGetProperty("updates", out var updates))
+                        throw new InvalidOperationException("Workflow data update action requires an updates object.");
+                    await scope.ServiceProvider.GetRequiredService<WorkflowRecordUpdateService>()
+                        .ApplyAsync(tenantId, action.WorkflowInstanceId, updates, token);
+                    break;
                 case "delay":
                     // The outbox item's RetryAt is set to the scheduled resume time.
                     // Claiming it means the delay elapsed; completing it resumes the graph.

@@ -25,6 +25,7 @@ internal static class WorkflowActionFailureSummary
         "email-notification" => "workflowEmailNotification",
         "alert" => "alertDelivery",
         "connector" => "connectorDelivery",
+        "data-update" => "dataUpdate",
         "delay" => "delayResume",
         _ => "generic"
     };
@@ -392,8 +393,11 @@ public sealed class TenantWorkflowRuntimeService(BuilderDbContext metadata, Tena
                 pending.Version++;
                 pending.UpdatedAt = now;
             }
+            var continuationData = graph.HasDataUpdateNodes
+                ? record.DataJson
+                : task.WorkflowInstance.TriggerDataJson ?? record.DataJson;
             var execution = graph.ContinueApprovalLevelExecution(r.TenantId, task.BranchKey ?? string.Empty, level, outcome,
-                task.WorkflowInstance.TriggerDataJson ?? record.DataJson, task.ExecutionContextJson,
+                continuationData, task.ExecutionContextJson,
                 task.WorkflowInstance.ExecutionStateJson);
             await EnsureResolvedAssigneesActiveAsync(r.TenantId, task.WorkflowInstance.WorkflowId, execution.Tasks, t);
             task.WorkflowInstance.ExecutionStateJson = execution.ExecutionStateJson;
@@ -722,7 +726,10 @@ public sealed class TenantWorkflowRuntimeService(BuilderDbContext metadata, Tena
                 x => x.Id == instance.RecordId && x.TenantId == tenantId, token)
                 ?? throw new InvalidOperationException("The record for this workflow action no longer exists.");
             var graph = WorkflowGraphInterpreter.Parse(instance.WorkflowDefinitionJson ?? pinnedDefinition);
-            var execution = graph.ContinueAction(tenantId, action.NodeId, instance.TriggerDataJson ?? record.DataJson,
+            var continuationData = graph.HasDataUpdateNodes
+                ? record.DataJson
+                : instance.TriggerDataJson ?? record.DataJson;
+            var execution = graph.ContinueAction(tenantId, action.NodeId, continuationData,
                 action.ExecutionContextJson, instance.ExecutionStateJson, connectorResponseJson);
             await EnsureResolvedAssigneesActiveAsync(tenantId, instance.WorkflowId, execution.Tasks, token);
             instance.ExecutionStateJson = execution.ExecutionStateJson;

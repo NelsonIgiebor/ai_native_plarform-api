@@ -183,6 +183,7 @@ services:
       Auth__Jwt__Issuer: "sorte.portal"
       Auth__Jwt__Audience: "sorte"
       Auth__Jwt__Key: "${JWT_SIGNING_KEY}"
+      Encryption__Key: "${PORTAL_ENCRYPTION_KEY}"
       POSTGRES_HOST: "postgres"
       POSTGRES_PORT: "5432"
       POSTGRES_USER: "${POSTGRES_USER}"
