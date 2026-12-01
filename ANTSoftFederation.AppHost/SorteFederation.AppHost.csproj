@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
 	<PropertyGroup>
 		<OutputType>Exe</OutputType>
@@ -11,20 +11,20 @@
 
 	<ItemGroup>
  
-		<PackageReference Include="Aspire.Hosting.Docker" Version="17.1.0-preview.1.26579.6" />
-		<PackageReference Include="Aspire.Hosting.AppHost" Version="17.1.0-preview.1.26579.6" />
-		<PackageReference Include="Aspire.Hosting.Dotnet" Version="17.1.0-preview.1.26579.6" />
-		<PackageReference Include="Aspire.Hosting.Redis" Version="17.1.0-preview.1.26579.6" />
-		<PackageReference Include="Aspire.Hosting.PostgreSQL" Version="17.1.0-preview.1.26579.6" />
-		<PackageReference Include="Aspire.Hosting.RabbitMQ" Version="17.1.0-preview.1.26579.6" />
-		<PackageReference Include="Aspire.Hosting.Yarp" Version="17.1.0-preview.1.26579.6" />
+		<PackageReference Include="Aspire.Hosting.Docker" Version="17.1.0-preview.1.26580.7" />
+		<PackageReference Include="Aspire.Hosting.AppHost" Version="17.1.0-preview.1.26580.7" />
+		<PackageReference Include="Aspire.Hosting.Dotnet" Version="17.1.0-preview.1.26580.7" />
+		<PackageReference Include="Aspire.Hosting.Redis" Version="17.1.0-preview.1.26580.7" />
+		<PackageReference Include="Aspire.Hosting.PostgreSQL" Version="17.1.0-preview.1.26580.7" />
+		<PackageReference Include="Aspire.Hosting.RabbitMQ" Version="17.1.0-preview.1.26580.7" />
+		<PackageReference Include="Aspire.Hosting.Yarp" Version="17.1.0-preview.1.26580.7" />
 
-		<PackageReference Include="Aspire.Hosting.Qdrant" Version="17.1.0-preview.1.26579.6" />
+		<PackageReference Include="Aspire.Hosting.Qdrant" Version="17.1.0-preview.1.26580.7" />
 		<PackageReference Include="Aspire.Hosting.NodeJs" Version="9.5.2" />
-		<PackageReference Include="Aspire.Hosting.Seq" Version="17.1.0-preview.1.26579.6" />
+		<PackageReference Include="Aspire.Hosting.Seq" Version="17.1.0-preview.1.26580.7" />
 
-		<PackageReference Include="Aspire.Hosting.JavaScript" Version="17.1.0-preview.1.26579.6" />
-		<PackageReference Include="Aspire.Npgsql.EntityFrameworkCore.PostgreSQL" Version="17.1.0-preview.1.26579.6" />
+		<PackageReference Include="Aspire.Hosting.JavaScript" Version="17.1.0-preview.1.26580.7" />
+		<PackageReference Include="Aspire.Npgsql.EntityFrameworkCore.PostgreSQL" Version="17.1.0-preview.1.26580.7" />
 
 		<PackageReference Include="Scalar.Aspire" Version="1.3.0" />
 		<PackageReference Include="VaultSharp" Version="1.17.5.1" />
@@ -54,8 +54,7 @@
 
 		<ProjectReference Include="..\ANTSoftFederation.Portal\SorteFederation.Portal.csproj" />
 		<ProjectReference Include="..\ANTSoftFederation.Realtime\SorteFederation.Realtime.csproj" />
-		<ProjectReference Include="..\ANTSoftFederation.WebSite\SorteFederation.WebSite.csproj" />
-
+		 
 		<ProjectReference Include="..\ANTSoftFederation.PortalWeb\SorteFederation.PortalWeb.csproj" />
 
 	</ItemGroup>

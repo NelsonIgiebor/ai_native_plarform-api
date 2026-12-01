@@ -6,11 +6,6 @@ public static class ApplicationServiceRegistrations
     public static IDistributedApplicationBuilder AddApplicationServices(this IDistributedApplicationBuilder builder)
     {
 
-        builder.Configuration.SetBasePath(Directory.GetCurrentDirectory())
-               .AddJsonFile("appsettings.json", optional: false, reloadOnChange: true)
-               .AddJsonFile($"appsettings.{builder.Environment.EnvironmentName}.json", optional: true)
-               .AddEnvironmentVariables();
-
         IResourceBuilder<ParameterResource> postgresUsr = builder.AddParameter("postgres-user", secret: true);
         IResourceBuilder<ParameterResource> postgresPwd = builder.AddParameter("postgres-password", secret: true);
         IResourceBuilder<ParameterResource> jwtSigningKey = builder.AddParameter("jwt-signing-key", secret: true);
@@ -325,20 +320,6 @@ public static class ApplicationServiceRegistrations
                              .WithReference(paymentService).WaitFor(paymentService)
                              .WithOtlpExporter()
                               ;
-
-        builder.AddDotnetProject("sorte-web-site", "../ANTSoftFederation.WebSite/SorteFederation.WebSite.csproj")
-               .WithEndpoint("http", endpoint =>
-               {
-                   endpoint.IsProxied = false;
-               })
-               .WithExternalHttpEndpoints()
-               .WithEnvironment("POSTGRES_USER", postgresUsr.Resource)
-               .WithReference(cache)
-               .WaitFor(cache)
-               .WithVolume("data", "/data", env: "WEB_DATA_PATH")
-               .WithOtlpExporter()
-           ;
-
 
         var npmCommand = OperatingSystem.IsWindows() ? "npm.cmd" : "npm";
 

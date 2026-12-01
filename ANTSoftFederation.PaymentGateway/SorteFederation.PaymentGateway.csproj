@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk.Web">
+<Project Sdk="Microsoft.NET.Sdk.Web">
 
 	<PropertyGroup>
 		<TargetFramework>net10.0</TargetFramework>
@@ -14,7 +14,7 @@
 		<PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.15" />
 		<PackageReference Include="Scalar.AspNetCore" Version="3.0.1" />
 
-		<PackageReference Include="Aspire.StackExchange.Redis" Version="17.1.0-preview.1.26579.6" />
+		<PackageReference Include="Aspire.StackExchange.Redis" Version="17.1.0-preview.1.26580.7" />
 		<PackageReference Include="Microsoft.AspNetCore.SpaServices.Extensions" Version="10.0.15" />
 
 		<PackageReference Include="Asp.Versioning.Http" Version="10.2.3" />
