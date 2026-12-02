@@ -2,6 +2,8 @@ name: Builders CI
 
 on:
   push:
+    branches-ignore:
+      - deploy   # deploy only receives code that already passed CI on master
     paths:
       - 'ANTSoftFederation.Builders/**'
       - 'ANTSoftFederation.EncryptEFCoreColumn/**'
