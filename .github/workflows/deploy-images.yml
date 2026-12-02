@@ -1,4 +1,4 @@
-name: CD - Build and push service images (Docker Hub)
+name: Deploy - Build and push images to Docker Hub
 
 # Runs on every push to the `deploy` branch. `master` is for development; deploying means
 # merging master into deploy and pushing. Builds the 9 .NET service images with

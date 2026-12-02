@@ -1,7 +1,7 @@
 name: CI - Api
 
 # Pull-request validation: builds the whole solution. No images, no secrets.
-# Images are built by services-deploy.yml when the deploy branch is pushed.
+# Images are built by deploy-images.yml when the deploy branch is pushed.
 
 on:
   pull_request:

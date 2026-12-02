@@ -8,7 +8,7 @@
 | `deploy` | merge `master` into it when you want to deploy | CD builds 9 images → Docker Hub `sortedev/sorte:<service>-dev` → Watchtower updates the dev server |
 
 1. **CI** (`api-ci.yml`) builds the whole solution for every pull request. No images, no secrets.
-2. **CD** (`services-deploy.yml`) runs on every push to `deploy`. It builds the Builders and DesignerStudio UIs from their client repos' `master` into the services' `wwwroot`, builds all 9 service images with `Dockerfile.project`, and pushes them to the private repo `sortedev/sorte`, one tag per service (`portal-builder-dev`, `portal-gateway-dev`, …).
+2. **CD** (`deploy-images.yml`) runs on every push to `deploy`. It builds the Builders and DesignerStudio UIs from their client repos' `master` into the services' `wwwroot`, builds all 9 service images with `Dockerfile.project`, and pushes them to the private repo `sortedev/sorte`, one tag per service (`portal-builder-dev`, `portal-gateway-dev`, …).
 3. **Watchtower** on the dev server checks those tags every 5 minutes and recreates any service whose image changed. It sends a Gotify notification when it does.
 
 ### Deploying
