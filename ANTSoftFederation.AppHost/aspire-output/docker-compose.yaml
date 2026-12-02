@@ -1,3 +1,4 @@
+name: "sorte"
 services:
   env-dashboard:
     image: "mcr.microsoft.com/aspire/nightly/dashboard:17.0"
@@ -76,37 +77,39 @@ services:
   gotify:
     image: "gotify/server:latest"
     environment:
-      TZ: "Europe/Turkey"
+      TZ: "Europe/Istanbul"
       GOTIFY_SERVER_SSL_ENABLED: "false"
       GOTIFY_SERVER_SSL_LETSENCRYPT_ENABLED: "false"
       GOTIFY_SERVER_SSL_LETSENCRYPT_ACCEPTTOS: "false"
-      GOTIFY_DEFAULTUSER_PASS: "sortey@z2026!"
       GOTIFY_DEFAULTUSER_NAME: "sorte"
+      GOTIFY_DEFAULTUSER_PASS: "${GOTIFY_ADMIN_PASSWORD}"
       GOTIFY_LOCALAUTH_ENABLED: "true"
     expose:
       - "80"
+    volumes:
+      - type: "volume"
+        target: "/app/data"
+        source: "gotify-data"
+        read_only: false
     networks:
       - "aspire"
   watchtower:
-    image: "containrrr/watchtower:latest"
+    image: "nickfedor/watchtower:latest"
     environment:
-      TZ: "Europe/Turkey"
-      DOCKER_API_VERSION: "1.40"
+      TZ: "Europe/Istanbul"
       WATCHTOWER_CLEANUP: "true"
-      WATCHTOWER_SCHEDULE: "0 0 3 * * *"
       WATCHTOWER_LABEL_ENABLE: "true"
+      WATCHTOWER_SCHEDULE: "${WATCHTOWER_SCHEDULE}"
+      REPO_USER: "${DOCKERHUB_USER}"
+      REPO_PASS: "${DOCKERHUB_READ_TOKEN}"
       WATCHTOWER_NOTIFICATIONS: "gotify"
       WATCHTOWER_NOTIFICATION_GOTIFY_URL: "http://gotify:80"
-      WATCHTOWER_NOTIFICATION_GOTIFY_TOKEN: "APkcoq89TrkYjZD"
+      WATCHTOWER_NOTIFICATION_GOTIFY_TOKEN: "${GOTIFY_APP_TOKEN}"
       WATCHTOWER_NOTIFICATION_GOTIFY_TLS_SKIP_VERIFY: "true"
     volumes:
       - type: "bind"
         target: "/var/run/docker.sock"
         source: "/var/run/docker.sock"
-        read_only: false
-      - type: "bind"
-        target: "/etc/timezone"
-        source: "${WATCHTOWER_BINDMOUNT_0}"
         read_only: false
     depends_on:
       gotify:
@@ -227,10 +230,6 @@ services:
         condition: "service_started"
       cache:
         condition: "service_started"
-      messaging:
-        condition: "service_started"
-      sorte-realtime-service:
-        condition: "service_started"
     networks:
       - "aspire"
     labels:
@@ -302,10 +301,6 @@ services:
       postgres:
         condition: "service_started"
       cache:
-        condition: "service_started"
-      messaging:
-        condition: "service_started"
-      sorte-realtime-service:
         condition: "service_started"
     networks:
       - "aspire"
@@ -408,6 +403,30 @@ services:
       - "aspire"
     labels:
       com.centurylinklabs.watchtower.enable: "true"
+  sorte-integrations-service:
+    image: "${SORTE_INTEGRATIONS_SERVICE_IMAGE}"
+    environment:
+      OTEL_DOTNET_EXPERIMENTAL_OTLP_RETRY: "in_memory"
+      ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true"
+      Kestrel__Endpoints__http__Url: "http://*:9100"
+      Auth__Jwt__Issuer: "sorte.portal"
+      Auth__Jwt__Audience: "sorte"
+      Auth__Jwt__Key: "${JWT_SIGNING_KEY}"
+      ConnectionStrings__cache: "cache:6379,password=${CACHE_PASSWORD}"
+      CACHE_HOST: "cache"
+      CACHE_PORT: "6379"
+      CACHE_PASSWORD: "${CACHE_PASSWORD}"
+      CACHE_URI: "redis://:${CACHE_PASSWORD}@cache:6379"
+      OTEL_EXPORTER_OTLP_ENDPOINT: "http://env-dashboard:18889"
+      OTEL_EXPORTER_OTLP_PROTOCOL: "grpc"
+      OTEL_SERVICE_NAME: "sorte-integrations-service"
+    ports:
+      - "9100:9100"
+      - "9100"
+    networks:
+      - "aspire"
+    labels:
+      com.centurylinklabs.watchtower.enable: "true"
   sorte-gateway:
     image: "${SORTE_GATEWAY_IMAGE}"
     environment:
@@ -430,12 +449,15 @@ services:
       SORTE_DESIGNER_STUDIO_SERVICE_HTTP: "http://sorte-designer-studio-service:11005"
       services__sorte-designer-studio-service__http__0: "http://sorte-designer-studio-service:11005"
       SORTE_DESIGNER_STUDIO_SERVICE_HTTPS: "https://sorte-designer-studio-service:11005"
-      SORTE_REALTIME_SERVICE_HTTP: "http://sorte-realtime-service:11008"
-      services__sorte-realtime-service__http__0: "http://sorte-realtime-service:11008"
-      SORTE_REALTIME_SERVICE_HTTPS: "https://sorte-realtime-service:11008"
       SORTE_PAYMENT_SERVICE_HTTP: "http://sorte-payment-service:11007"
       services__sorte-payment-service__http__0: "http://sorte-payment-service:11007"
       SORTE_PAYMENT_SERVICE_HTTPS: "https://sorte-payment-service:11007"
+      SORTE_REALTIME_SERVICE_HTTP: "http://sorte-realtime-service:11008"
+      services__sorte-realtime-service__http__0: "http://sorte-realtime-service:11008"
+      SORTE_REALTIME_SERVICE_HTTPS: "https://sorte-realtime-service:11008"
+      SORTE_INTEGRATIONS_SERVICE_HTTP: "http://sorte-integrations-service:9100"
+      services__sorte-integrations-service__http__0: "http://sorte-integrations-service:9100"
+      SORTE_INTEGRATIONS_SERVICE_HTTPS: "https://sorte-integrations-service:9100"
       OTEL_EXPORTER_OTLP_ENDPOINT: "http://env-dashboard:18889"
       OTEL_EXPORTER_OTLP_PROTOCOL: "grpc"
       OTEL_SERVICE_NAME: "sorte-gateway"
@@ -451,10 +473,27 @@ services:
         condition: "service_started"
       sorte-designer-studio-service:
         condition: "service_started"
-      sorte-realtime-service:
-        condition: "service_started"
       sorte-payment-service:
         condition: "service_started"
+      sorte-realtime-service:
+        condition: "service_started"
+      sorte-integrations-service:
+        condition: "service_started"
+    networks:
+      - "aspire"
+    labels:
+      com.centurylinklabs.watchtower.enable: "true"
+  sorte-web-site:
+    image: "${SORTE_WEB_SITE_IMAGE}"
+    environment:
+      OTEL_DOTNET_EXPERIMENTAL_OTLP_RETRY: "in_memory"
+      ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true"
+      HTTP_PORTS: "${SORTE_WEB_SITE_PORT}"
+      OTEL_EXPORTER_OTLP_ENDPOINT: "http://env-dashboard:18889"
+      OTEL_EXPORTER_OTLP_PROTOCOL: "grpc"
+      OTEL_SERVICE_NAME: "sorte-web-site"
+    ports:
+      - "${SORTE_WEB_SITE_PORT}"
     networks:
       - "aspire"
     labels:
@@ -464,6 +503,8 @@ networks:
     driver: "bridge"
 volumes:
   sorte-rabbitmq_vol:
+    driver: "local"
+  gotify-data:
     driver: "local"
   sortefederation.apphost-ddc79b5ce3-sorte-platform-ollama-ollama:
     driver: "local"

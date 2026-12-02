@@ -27,6 +27,9 @@ name: Deploy - Build and push images to Docker Hub
 on:
   push:
     branches: [deploy]
+    paths-ignore:                                  # these don't change any image
+      - '**/*.md'
+      - 'ANTSoftFederation.AppHost/aspire-output/**'
 
 concurrency:
   group: cd-deploy
