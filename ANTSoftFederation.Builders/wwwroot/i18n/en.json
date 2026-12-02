@@ -1606,6 +1606,12 @@
     "publishTitle": "Publish your app",
     "subdomainLabel": "App subdomain",
     "domainPreview": "Your app address",
+    "localPreviewTitle": "Local development preview",
+    "localPreviewDescription": "Open this draft on the current localhost origin. It does not publish the app or reserve or change its production subdomain.",
+    "previewOnLocalhost": "Preview on localhost",
+    "openingLocalPreview": "Opening local preview…",
+    "localPreviewNoScreen": "There is no screen available to preview yet.",
+    "localPreviewFailed": "Could not open the local preview. Try again.",
     "accessSettingsTitle": "Application access",
     "accessSettingsDescription": "Publishing keeps the access permissions already configured for this application. The subdomain does not make it public.",
     "securityStatus": "Security status",
@@ -1968,7 +1974,8 @@
     "navigation": "Application navigation",
     "expand": "Expand menu",
     "collapse": "Collapse menu",
-    "returnDesigner": "Return to designer"
+    "returnDesigner": "Return to designer",
+    "publishToSubdomain": "Publish to subdomain"
   },
   "businessBlocks": {
     "bar": "Bar chart",

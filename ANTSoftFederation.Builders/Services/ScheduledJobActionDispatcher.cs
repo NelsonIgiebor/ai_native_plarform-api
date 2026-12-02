@@ -308,7 +308,7 @@ public sealed class ScheduledMailService(IOptions<ScheduledEmailOptions> options
             smtp.UseSsl ? SecureSocketOptions.SslOnConnect : SecureSocketOptions.StartTlsWhenAvailable, cancellationToken);
         if (!string.IsNullOrWhiteSpace(smtp.Username))
             await client.AuthenticateAsync(smtp.Username, smtp.Password, cancellationToken);
-        await client.SendAsync(message, cancellationToken);
+        await client.SendAsync(new MailKit.Net.Smtp.SmtpSendRequest(message), cancellationToken);
         await client.DisconnectAsync(true, cancellationToken);
     }
 }

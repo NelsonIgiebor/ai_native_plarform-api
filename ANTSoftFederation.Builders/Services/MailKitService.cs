@@ -166,8 +166,8 @@ public sealed class MailKitService : IMailKitService
         smtp.Authenticated += (_, _) =>
             _logger.LogInformation("Authenticated to SMTP server {Host}:{Port}.", settings.Host, settings.Port);
 
-        smtp.MessageSent += (_, e) =>
-            _logger.LogInformation("Mail successfully sent. Response: {Response}", e.Response);
+        smtp.MessageSent += (_, _) =>
+            _logger.LogInformation("Mail successfully sent.");
 
         smtp.Disconnected += (_, _) =>
             _logger.LogInformation("Disconnected from SMTP server {Host}:{Port}.", settings.Host, settings.Port);
@@ -199,7 +199,7 @@ public sealed class MailKitService : IMailKitService
                         _logger.LogWarning(
                             "Retry {Attempt}/3 sending email due to: {Message}. Waiting {Seconds}s.",
                             attempt, ex.Message, ts.TotalSeconds))
-                .ExecuteAsync(() => smtp.SendAsync(mail, ct));
+                .ExecuteAsync(() => smtp.SendAsync(new MailKit.Net.Smtp.SmtpSendRequest(mail), ct));
 
             await smtp.DisconnectAsync(true, ct);
             return true;

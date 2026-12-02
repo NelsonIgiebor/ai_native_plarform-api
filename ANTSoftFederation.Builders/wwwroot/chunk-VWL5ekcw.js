@@ -1,1 +1,0 @@
-import{p as Pe}from"./chunk-DeQvouhl.js";import{Ut as si}from"./chunk-ZYGSAARr.js";import{Mt as R,li as qM}from"./chunk-zYS0nD1M.js";import{o as w}from"./chunk-Bhnl8H4w.js";function P(o,r,e){return si(o,r,e,`Material`,`mat-input`)}var c;var M;var A=w(()=>{qM();Pe();c=new R(`MATERIAL_CONFIG`),M=new R(`MAT_INPUT_TYPE_OVERRIDE`)});export{c as i,M as n,P as r,A as t};

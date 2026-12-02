@@ -1608,6 +1608,12 @@
     "publishTitle": "Uygulamanızı yayımlayın",
     "subdomainLabel": "Uygulama alt alan adı",
     "domainPreview": "Uygulama adresiniz",
+    "localPreviewTitle": "Yerel geliştirme önizlemesi",
+    "localPreviewDescription": "Bu taslağı mevcut localhost adresinde açar. Uygulamayı yayımlamaz, üretim alt alan adını ayırmaz veya değiştirmez.",
+    "previewOnLocalhost": "Localhost üzerinde önizle",
+    "openingLocalPreview": "Yerel önizleme açılıyor…",
+    "localPreviewNoScreen": "Önizlenecek bir ekran henüz yok.",
+    "localPreviewFailed": "Yerel önizleme açılamadı. Tekrar deneyin.",
     "accessSettingsTitle": "Uygulama erişimi",
     "accessSettingsDescription": "Yayımlama, bu uygulama için yapılandırılmış mevcut erişim izinlerini korur. Alt alan adı uygulamayı herkese açık yapmaz.",
     "securityStatus": "Güvenlik durumu",
@@ -1961,7 +1967,8 @@
     "navigation": "Uygulama menüsü",
     "expand": "Menüyü genişlet",
     "collapse": "Menüyü daralt",
-    "returnDesigner": "Tasarımcıya dön"
+    "returnDesigner": "Tasarımcıya dön",
+    "publishToSubdomain": "Alt alan adıyla yayımla"
   },
   "businessBlocks": {
     "bar": "Sütun grafik",

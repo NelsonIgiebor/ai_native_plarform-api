@@ -1,1 +1,0 @@
-import{o as w}from"./chunk-Bhnl8H4w.js";var t;var p;w(()=>{t=[{path:``,loadComponent:()=>import(`./chunk-2O_e68wv.js`),children:[{path:`:id`,loadComponent:()=>import(`./chunk-BmYNrD9Y.js`)}]}],p=t})();export{p as default};
