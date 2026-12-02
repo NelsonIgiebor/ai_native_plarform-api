@@ -1,77 +1,152 @@
-name: Build and Publish .NET Service Images
+name: CD - Build and push service images (Docker Hub)
+
+# Runs on every push to the `deploy` branch. `master` is for development; deploying means
+# merging master into deploy and pushing. Builds the 9 .NET service images with
+# Dockerfile.project and pushes them to Docker Hub. The dev server's Watchtower pulls
+# them, so this workflow never touches the server.
+#
+# Docker Hub free plan = 1 private repository, so all services share the private repo
+# sortedev/sorte and are told apart by tag: sortedev/sorte:<service>-dev.
+# The images must stay private: the services' appsettings.json files contain keys and
+# connection strings. Only the moving tag is pushed (no per-commit tags) to stay within
+# the free plan's storage; the commit is recorded in the image label
+# org.opencontainers.image.revision (docker inspect).
+#
+# Builders and DesignerStudio ship their Angular UI inside the image. The UI is built here
+# from each client repo's master instead of using the copy committed in wwwroot, because the
+# committed Builders wwwroot is incomplete (.gitignore excludes the hashed JS/CSS files).
+#
+# Repos are checked out in the layout the AppHost and angular.json expect:
+#   Api/                         (this repo)
+#   Clients/AntsoftBuilder/      (sorte-dev/ai-native-platform-builder)
+#   Clients/ANTSoftDesignStudio/ (sorte-dev/ai-native-platform-designstudio)
+#
+# Secrets: DOCKERHUB_USERNAME, DOCKERHUB_TOKEN (read/write),
+#          CLIENT_REPOS_TOKEN (read access to the two client repos)
 
 on:
   push:
-    paths:
-      - 'ANTSoftFederation.*/**'
-      - 'Dockerfile.project'
-      - '.dockerignore'
-      - '.github/workflows/services-deploy.yml'
+    branches: [deploy]
+
+concurrency:
+  group: cd-deploy
+  cancel-in-progress: true
 
 permissions:
   contents: read
-  packages: write
+
+env:
+  DOCKERHUB_REPO: sortedev/sorte
+  TAG_SUFFIX: dev
+  NODE_VERSION: '26'
 
 jobs:
   build-and-push:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
-      max-parallel: 3
+      max-parallel: 4
       matrix:
         include:
-          - project: ANTSoftFederation.BlobApi/SorteFederation.BlobApi.csproj
-            assembly: SorteFederation.BlobApi.dll
-            image: sortefederation-blobapi
-          - project: ANTSoftFederation.Builders/SorteFederation.Builders.csproj
-            assembly: SorteFederation.Builders.dll
-            image: antsoft-builders
-          - project: ANTSoftFederation.DesignerStudio/SorteFederation.DesignerStudio.csproj
-            assembly: SorteFederation.DesignerStudio.dll
-            image: sortefederation-designerstudio
           - project: ANTSoftFederation.LoadBalancing/SorteFederation.LoadBalancing.csproj
             assembly: SorteFederation.LoadBalancing.dll
-            image: sortefederation-loadbalancing
-          - project: ANTSoftFederation.PaymentGateway/SorteFederation.PaymentGateway.csproj
-            assembly: SorteFederation.PaymentGateway.dll
-            image: sortefederation-paymentgateway
+            image: portal-gateway
+          - project: ANTSoftFederation.Builders/SorteFederation.Builders.csproj
+            assembly: SorteFederation.Builders.dll
+            image: portal-builder
+            client: AntsoftBuilder
+            client_repo: sorte-dev/ai-native-platform-builder
+            client_lib_script: build:sorte-action-flow   # the app imports this library from dist/
+          - project: ANTSoftFederation.DesignerStudio/SorteFederation.DesignerStudio.csproj
+            assembly: SorteFederation.DesignerStudio.dll
+            image: designer-studio-service
+            client: ANTSoftDesignStudio
+            client_repo: sorte-dev/ai-native-platform-designstudio
           - project: ANTSoftFederation.Portal/SorteFederation.Portal.csproj
             assembly: SorteFederation.Portal.dll
-            image: sortefederation-portal          
+            image: portal-service
+          - project: ANTSoftFederation.BlobApi/SorteFederation.BlobApi.csproj
+            assembly: SorteFederation.BlobApi.dll
+            image: blob-builder
+          - project: ANTSoftFederation.PaymentGateway/SorteFederation.PaymentGateway.csproj
+            assembly: SorteFederation.PaymentGateway.dll
+            image: payment-service
           - project: ANTSoftFederation.Realtime/SorteFederation.Realtime.csproj
             assembly: SorteFederation.Realtime.dll
-            image: sortefederation-realtime 
+            image: realtime-service
+          - project: SorteFederation.IntegrationsApi/SorteFederation.IntegrationsApi.csproj
+            assembly: SorteFederation.IntegrationsApi.dll
+            image: integrations-service
+          - project: ANTSoftFederation.WebSite/SorteFederation.WebSite.csproj
+            assembly: SorteFederation.WebSite.dll
+            image: sorte-web-site
 
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout Api
+        uses: actions/checkout@v4
+        with:
+          path: Api
 
+      # ---- Angular UI (only for images that host one) ----
+      - name: Checkout client ${{ matrix.client }}
+        if: ${{ matrix.client }}
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ matrix.client_repo }}
+          ref: master
+          token: ${{ secrets.CLIENT_REPOS_TOKEN }}
+          path: Clients/${{ matrix.client }}
+
+      - name: Setup Node
+        if: ${{ matrix.client }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: Clients/${{ matrix.client }}/package-lock.json
+
+      - name: Build ${{ matrix.client }} into the service wwwroot
+        if: ${{ matrix.client }}
+        working-directory: Clients/${{ matrix.client }}
+        env:
+          # Some packages declare older Angular peer versions; the team installs with this too.
+          npm_config_legacy_peer_deps: 'true'
+        run: |
+          WWWROOT="../../Api/$(dirname '${{ matrix.project }}')/wwwroot"
+          rm -rf "$WWWROOT"          # drop the committed copy so only this build ships
+          npm ci
+          if [ -n "${{ matrix.client_lib_script }}" ]; then
+            npm run "${{ matrix.client_lib_script }}"
+          fi
+          npm run sorte              # angular.json outputPath writes to ../../Api/<project>/wwwroot
+          test -f "$WWWROOT/index.html"
+
+      # ---- .NET image ----
       - uses: docker/setup-buildx-action@v3
 
       - uses: docker/login-action@v3
         with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-      - uses: docker/metadata-action@v5
-        id: metadata
+      - name: Image tags
+        id: meta
+        uses: docker/metadata-action@v5
         with:
-          images: ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}
+          images: ${{ env.DOCKERHUB_REPO }}
           tags: |
-            type=ref,event=branch
-            type=ref,event=tag
-            type=sha
-            type=raw,value=latest,enable={{is_default_branch}}
+            type=raw,value=${{ matrix.image }}-${{ env.TAG_SUFFIX }}
 
-      - uses: docker/build-push-action@v6
+      - name: Build and push ${{ matrix.image }}
+        uses: docker/build-push-action@v6
         with:
-          context: .
-          file: Dockerfile.project
+          context: Api
+          file: Api/Dockerfile.project
           push: true
           build-args: |
             PROJECT_PATH=${{ matrix.project }}
             APP_ASSEMBLY=${{ matrix.assembly }}
-          tags: ${{ steps.metadata.outputs.tags }}
-          labels: ${{ steps.metadata.outputs.labels }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha,scope=${{ matrix.image }}
           cache-to: type=gha,mode=max,scope=${{ matrix.image }}

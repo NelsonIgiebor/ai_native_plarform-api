@@ -81,38 +81,46 @@ public static class ApplicationServiceRegistrations
         .WithOtlpExporter()
         ;
 
-        var gotify = builder.AddContainer("gotify", "gotify/server")
-                            // .WithBindMount(source: "gotify_data", target: "/app/data")
-                            .WithHttpEndpoint(port: 7777, targetPort: 80, name: "http")
-                            .WithEnvironment(delegate (EnvironmentCallbackContext context)
-                            {
-                                context.EnvironmentVariables["TZ"] = "Europe/Turkey";
-                                context.EnvironmentVariables["GOTIFY_SERVER_SSL_ENABLED"] = "false";
-                                context.EnvironmentVariables["GOTIFY_SERVER_SSL_LETSENCRYPT_ENABLED"] = "false";
-                                context.EnvironmentVariables["GOTIFY_SERVER_SSL_LETSENCRYPT_ACCEPTTOS"] = "false";
-                                context.EnvironmentVariables["GOTIFY_DEFAULTUSER_PASS"] = "sortey@z2026!";
-                                context.EnvironmentVariables["GOTIFY_DEFAULTUSER_NAME"] = "sorte";
-                                context.EnvironmentVariables["GOTIFY_LOCALAUTH_ENABLED"] = "true";
-                            })
-                            ;
+        if (builder.ExecutionContext.IsPublishMode)
+        {
+            // Deployment-only containers: Watchtower keeps every service labelled
+            // com.centurylinklabs.watchtower.enable=true (see ConfigureComposeFile below) on the
+            // newest pushed image, and Gotify receives its notifications. Neither starts in local runs.
+            // Values come from the deployment's .env file; nothing secret is kept in code.
+            var dockerHubUser = builder.AddParameter("dockerhub-user");
+            var dockerHubReadToken = builder.AddParameter("dockerhub-read-token", secret: true);
+            var gotifyAdminPassword = builder.AddParameter("gotify-admin-password", secret: true);
+            var gotifyAppToken = builder.AddParameter("gotify-app-token", secret: true);
+            // Six-field cron (with seconds). Default: daily 03:00. Dev .env: "0 */5 * * * *".
+            var watchtowerSchedule = builder.AddParameter("watchtower-schedule", "0 0 3 * * *", publishValueAsDefault: true);
 
-        var watchTower = builder.AddContainer("watchTower", "containrrr/watchtower")
-                                .WithBindMount(source: "/var/run/docker.sock", target: "/var/run/docker.sock")
-                                .WithBindMount(source: "/etc/timezone", target: "/etc/timezone")
-                                .WithEnvironment(delegate (EnvironmentCallbackContext context)
-                                {
-                                    context.EnvironmentVariables["TZ"] = "Europe/Turkey";
-                                    context.EnvironmentVariables["DOCKER_API_VERSION"] = builder.Configuration["Watchtower:DockerApiVersion"] ?? "1.40";
-                                    context.EnvironmentVariables["WATCHTOWER_CLEANUP"] = "true";
-                                    context.EnvironmentVariables["WATCHTOWER_SCHEDULE"] = "0 0 3 * * *";
-                                    context.EnvironmentVariables["WATCHTOWER_LABEL_ENABLE"] = "true";
-                                    context.EnvironmentVariables["WATCHTOWER_NOTIFICATIONS"] = "gotify";
-                                    context.EnvironmentVariables["WATCHTOWER_NOTIFICATION_GOTIFY_URL"] = gotify.GetEndpoint("http");
-                                    context.EnvironmentVariables["WATCHTOWER_NOTIFICATION_GOTIFY_TOKEN"] = "APkcoq89TrkYjZD";
-                                    context.EnvironmentVariables["WATCHTOWER_NOTIFICATION_GOTIFY_TLS_SKIP_VERIFY"] = "true";
-                                })
-                                .WaitFor(gotify)
-                                ;
+            var gotify = builder.AddContainer("gotify", "gotify/server")
+                                .WithHttpEndpoint(port: 7777, targetPort: 80, name: "http")
+                                .WithVolume("gotify-data", "/app/data")
+                                .WithEnvironment("TZ", "Europe/Istanbul")
+                                .WithEnvironment("GOTIFY_SERVER_SSL_ENABLED", "false")
+                                .WithEnvironment("GOTIFY_SERVER_SSL_LETSENCRYPT_ENABLED", "false")
+                                .WithEnvironment("GOTIFY_SERVER_SSL_LETSENCRYPT_ACCEPTTOS", "false")
+                                .WithEnvironment("GOTIFY_DEFAULTUSER_NAME", "sorte")
+                                .WithEnvironment("GOTIFY_DEFAULTUSER_PASS", gotifyAdminPassword)
+                                .WithEnvironment("GOTIFY_LOCALAUTH_ENABLED", "true");
+
+            // nickfedor/watchtower is the maintained fork of the archived containrrr/watchtower
+            // and negotiates the Docker API version itself (needed for Docker Engine 29+).
+            builder.AddContainer("watchtower", "nickfedor/watchtower")
+                   .WithBindMount(source: "/var/run/docker.sock", target: "/var/run/docker.sock")
+                   .WithEnvironment("TZ", "Europe/Istanbul")
+                   .WithEnvironment("WATCHTOWER_CLEANUP", "true")
+                   .WithEnvironment("WATCHTOWER_LABEL_ENABLE", "true")
+                   .WithEnvironment("WATCHTOWER_SCHEDULE", watchtowerSchedule)
+                   .WithEnvironment("REPO_USER", dockerHubUser)
+                   .WithEnvironment("REPO_PASS", dockerHubReadToken)
+                   .WithEnvironment("WATCHTOWER_NOTIFICATIONS", "gotify")
+                   .WithEnvironment("WATCHTOWER_NOTIFICATION_GOTIFY_URL", gotify.GetEndpoint("http"))
+                   .WithEnvironment("WATCHTOWER_NOTIFICATION_GOTIFY_TOKEN", gotifyAppToken)
+                   .WithEnvironment("WATCHTOWER_NOTIFICATION_GOTIFY_TLS_SKIP_VERIFY", "true")
+                   .WaitFor(gotify);
+        }
 
         var paymentService = builder.AddDotnetProject("sorte-payment-service", "../ANTSoftFederation.PaymentGateway/SorteFederation.PaymentGateway.csproj")
           .WithHttpHealthCheck("/health", endpointName: "http")
@@ -337,6 +345,15 @@ public static class ApplicationServiceRegistrations
                              .WithOtlpExporter()
                               ;
 
+        var webSite = builder.AddDotnetProject("sorte-web-site", "../ANTSoftFederation.WebSite/SorteFederation.WebSite.csproj")
+                             .WithEndpoint("http", endpoint =>
+                             {
+                                 endpoint.IsProxied = false;
+                             })
+                             .WithExternalHttpEndpoints()
+                             .WithOtlpExporter()
+                             ;
+
         var npmCommand = OperatingSystem.IsWindows() ? "npm.cmd" : "npm";
 
         var studio = builder.AddExecutable("sorte-builder-studio", npmCommand, "../../Clients/AntsoftBuilder", "run", "start:aspire")
@@ -365,6 +382,10 @@ public static class ApplicationServiceRegistrations
 
         dockerComposeEnvironment.ConfigureComposeFile(compose =>
         {
+            // Fixed Compose project name: all containers are grouped as one "sorte" stack
+            // (Docker Desktop, Portainer, `docker compose ls`) no matter which folder the file is in.
+            compose.Name = "sorte";
+
             var watchtowerProjectNames = new[]
             {
                 "sorte-realtime-service",
@@ -374,7 +395,8 @@ public static class ApplicationServiceRegistrations
                 "sorte-blob-builder",
                 "sorte-designer-studio-service",
                 "sorte-integrations-service",
-                "sorte-gateway"
+                "sorte-gateway",
+                "sorte-web-site"
             };
 
             foreach (var name in watchtowerProjectNames)
