@@ -4,6 +4,7 @@
 		<Nullable>enable</Nullable>
 		<ImplicitUsings>enable</ImplicitUsings>
 		<EnableHotReloadInRuntimeConfigDevFile>false</EnableHotReloadInRuntimeConfigDevFile>
+		<UserSecretsId>dd58ee23-df64-4852-b315-814f3be9e739</UserSecretsId>
 	</PropertyGroup>
 
 	<ItemGroup>

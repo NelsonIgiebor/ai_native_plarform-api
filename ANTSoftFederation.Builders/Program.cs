@@ -1,6 +1,7 @@
 
 using SorteFederation.Builders;
 using Hangfire.PostgreSql;
+using ModelContextProtocol.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
 var gatewayPublicUrl = builder.Configuration["Gateway:PublicUrl"];
@@ -14,6 +15,9 @@ builder.AddApplicationServices();
 builder.Services.AddSingleton<PlatformPluginRegistry>();
 builder.Services.AddProblemDetails();
 builder.Services.AddEndPoints(typeof(Program).Assembly);
+builder.Services.AddMcpServer()
+    .WithHttpTransport(options => options.SessionMode = HttpServerSessionMode.Stateless)
+    .WithTools<PublishedApplicationMcpTools>();
 
 builder.Host.UseSorteFederationLogging();
 builder.Services.AddHttpClient("builders-connectors", client =>
@@ -264,6 +268,9 @@ var buildersApi = app.MapGroup("/api/v1")
 app.MapEndpoints(buildersApi);
 SorteFederation.Builders.Endpoints.Connectors.IntegrationWebhookEndpoints.Map(app);
 PublishedApplicationAiEndpoints.Map(app.MapGroup("/api/v1").WithTags("Published application AI").RequireRateLimiting("builders-api"));
+app.MapMcp("/api/v1/published-runtime/mcp")
+    .RequireAuthorization(PublishedApplicationAiEndpoints.RuntimeUserPolicy)
+    .RequireRateLimiting("builders-api");
 BuilderApplicationUserEndpoints.MapEndpoint(app.MapGroup("/api/v1").WithTags("Builders"));
 BuilderWorkspaceEndpoints.Map(app.MapGroup("/api/v1").WithTags("Builders"));
 TenantAccessEndpoints.Map(app.MapGroup("/api/v1").WithTags("Builders"));

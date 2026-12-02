@@ -54,6 +54,7 @@ public sealed class ExecutionDbContext(DbContextOptions<ExecutionDbContext> opti
         model.HasDefaultSchema("execution");
         model.AddPlatformOutbox();
         model.Entity<ProcessDispatch>().ToTable("process_dispatches").HasKey(x=>x.Id);
+        model.Entity<ProcessDispatch>().HasQueryFilter(x=>TenantId!=null&&x.TenantId==TenantId);
         model.Entity<DesignerPublication>().ToTable("designer_publications").HasKey(x=>new{x.TenantId,x.Kind,x.Id,x.Revision});
         model.Entity<DesignerPublication>().Property(x=>x.Definition).HasColumnType("jsonb");
         model.Entity<DesignerPublication>().HasQueryFilter(x=>TenantId!=null&&x.TenantId==TenantId);

@@ -4,7 +4,7 @@ namespace SorteFederation.Builders.Endpoints;
 
 public static class PublishedApplicationAiEndpoints
 {
-    private static readonly AuthorizationPolicy RuntimeUserPolicy = new AuthorizationPolicyBuilder(
+    public static readonly AuthorizationPolicy RuntimeUserPolicy = new AuthorizationPolicyBuilder(
         "BuilderAppUser", JwtBearerDefaults.AuthenticationScheme, "BuilderWorkspace")
         .RequireAuthenticatedUser().Build();
 

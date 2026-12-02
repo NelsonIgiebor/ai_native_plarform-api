@@ -29,14 +29,18 @@ public sealed class ProcessDispatcher(IDbContextFactory<ExecutionDbContext> cont
         {
             try{for(var i=0;i<20&&await DispatchAsync(stoppingToken);i++){}}
             catch(OperationCanceledException)when(stoppingToken.IsCancellationRequested){break;}
-            catch(Exception){logger.LogError("Process activity reconciliation deferred; durable activity remains queued.");}
+            catch(Exception exception){logger.LogError(exception,"Process activity reconciliation deferred; durable activity remains queued.");}
         }while(await timer.WaitForNextTickAsync(stoppingToken));
     }
     private async Task<bool> DispatchAsync(CancellationToken ct)
     {
         await using var db=await contexts.CreateDbContextAsync(ct);await using var tx=await db.Database.BeginTransactionAsync(ct);
-        var rows=await db.ProcessDispatches.FromSqlInterpolated($"SELECT * FROM execution.process_dispatches WHERE (state IN ('Pending','Enqueued') AND updated_at<={DateTime.UtcNow.AddSeconds(-2)}) OR (state='Executing' AND updated_at<={DateTime.UtcNow.AddSeconds(-30)}) ORDER BY updated_at FOR UPDATE SKIP LOCKED LIMIT 1").ToListAsync(ct);
+        // The dispatcher is the only cross-tenant reader of this private queue. Once
+        // it claims a row, bind all subsequent ORM queries to that row's tenant.
+        var rows=await db.ProcessDispatches.FromSqlInterpolated($"SELECT * FROM execution.process_dispatches WHERE (state IN ('Pending','Enqueued') AND updated_at<={DateTime.UtcNow.AddSeconds(-2)}) OR (state='Executing' AND updated_at<={DateTime.UtcNow.AddSeconds(-30)}) ORDER BY updated_at FOR UPDATE SKIP LOCKED LIMIT 1")
+            .IgnoreQueryFilters().ToListAsync(ct);
         if(rows.Count==0)return false;var row=rows[0];
+        db.UseTenant(row.TenantId);
         if(row.TaskType=="integrations.invoke")
         {
             if(row.State=="Executing")
@@ -61,11 +65,16 @@ public sealed class ProcessDispatcher(IDbContextFactory<ExecutionDbContext> cont
                 request.Content=System.Net.Http.Json.JsonContent.Create(new{parameters=input.Parameters});
                 using var response=await clients.CreateClient("process-integrations").SendAsync(request,HttpCompletionOption.ResponseHeadersRead,ct);
                 if(response.IsSuccessStatusCode)outcome="Submitted";
+                else logger.LogWarning("Integration activity returned a non-success result for process {ProcessId}, node {NodeId}, tenant {TenantId}; response status {StatusCode}. The process will fail safely without replaying the side effect.",row.ProcessId,row.NodeId,row.TenantId,(int)response.StatusCode);
             }
-            catch(Exception ex)when(ex is HttpRequestException or OperationCanceledException){/* Persist uncertain external outcomes without replaying writes. */}
+            catch(Exception ex)when(ex is HttpRequestException or OperationCanceledException)
+            {
+                logger.LogWarning(ex,"Integration activity outcome is uncertain for process {ProcessId}, node {NodeId}, tenant {TenantId}; the side effect will not be replayed automatically.",row.ProcessId,row.NodeId,row.TenantId);
+            }
             using var deadline=new CancellationTokenSource(TimeSpan.FromSeconds(3));
             await engine.ResumeEmailAsync(row.TenantId,row.ProcessId,row.NodeId,outcome,deadline.Token);
             await using var completion=await contexts.CreateDbContextAsync(deadline.Token);
+            completion.UseTenant(row.TenantId);
             await completion.ProcessDispatches.Where(x=>x.Id==row.Id&&x.State=="Executing").ExecuteUpdateAsync(s=>s.SetProperty(x=>x.State,"Completed").SetProperty(x=>x.UpdatedAt,DateTime.UtcNow),deadline.Token);
             return true;
         }

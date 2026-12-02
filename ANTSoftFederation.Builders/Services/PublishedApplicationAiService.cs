@@ -47,6 +47,62 @@ public sealed class PublishedApplicationAiService(
         return new { specification = rendered.Specification, answer = rendered.Specification.Answer, widgets = rendered.Widgets, publishedVersion = version.VersionNumber };
     }
 
+    public async Task<IReadOnlyList<object>> GetMcpCatalog(Guid applicationId, ClaimsPrincipal user, CancellationToken token)
+    {
+        var (tenantId, _, version, snapshot) = await LoadPublished(applicationId, user, token);
+        var catalog = await GetAllowedCatalog(tenantId, applicationId, snapshot, user, token);
+        return catalog.Select(item => (object)new
+        {
+            item.Key,
+            item.Name,
+            fields = item.Fields.Select(field => new { field.Key, field.Label, type = field.Type.ToString(), field.Searchable }),
+            publishedVersion = version.VersionNumber
+        }).ToArray();
+    }
+
+    public async Task<object> QueryMcpData(Guid applicationId, string objectKey, IReadOnlyList<string> fieldKeys,
+        IReadOnlyList<PublishedUiFilter>? requestedFilters, int take, ClaimsPrincipal user, CancellationToken token)
+    {
+        if (string.IsNullOrWhiteSpace(objectKey) || objectKey.Length > 120)
+            throw new ArgumentException("A valid data object key is required.");
+        if (fieldKeys is null || fieldKeys.Count is < 1 or > 8 || fieldKeys.Any(key => string.IsNullOrWhiteSpace(key) || key.Length > 120) ||
+            fieldKeys.Distinct(StringComparer.OrdinalIgnoreCase).Count() != fieldKeys.Count)
+            throw new ArgumentException("Select between one and eight fields.");
+        if (requestedFilters?.Count > 8)
+            throw new ArgumentException("A query can contain at most eight filters.");
+
+        take = Math.Clamp(take, 1, 100);
+        var (tenantId, _, version, snapshot) = await LoadPublished(applicationId, user, token);
+        var catalog = await GetAllowedCatalog(tenantId, applicationId, snapshot, user, token);
+        var obj = catalog.SingleOrDefault(item => item.Key.Equals(objectKey, StringComparison.OrdinalIgnoreCase))
+            ?? throw new UnauthorizedAccessException("The requested data object is not available to this user.");
+        var fields = fieldKeys.Select(key => obj.Fields.SingleOrDefault(field => field.Key.Equals(key, StringComparison.OrdinalIgnoreCase))
+            ?? throw new UnauthorizedAccessException("The request includes a field this user cannot read.")).ToArray();
+
+        var filters = new List<DynamicFilter>();
+        foreach (var filter in requestedFilters ?? [])
+        {
+            if (filter is null || string.IsNullOrWhiteSpace(filter.Field) || filter.Field.Length > 120 ||
+                string.IsNullOrWhiteSpace(filter.Operator) || filter.Operator.Length > 20 || filter.Value?.Length > 500)
+                throw new ArgumentException("A query filter is incomplete.");
+            var field = obj.Fields.SingleOrDefault(candidate => candidate.Key.Equals(filter.Field, StringComparison.OrdinalIgnoreCase));
+            if (field is null || !field.Searchable || !new[] { "eq", "contains", "in", "gt", "gte", "lt", "lte" }
+                    .Contains(filter.Operator, StringComparer.OrdinalIgnoreCase))
+                throw new ArgumentException("A query filter uses a field or operator that is unavailable.");
+            filters.Add(new DynamicFilter(field.Key, filter.Operator, filter.Value));
+        }
+
+        var query = await queries.Query(new DynamicQueryRequest(tenantId, obj.Id, filters, null, false, 1, take), token, user);
+        var rows = query.Items.Select(record =>
+        {
+            using var document = JsonDocument.Parse(record.DataJson);
+            return (object)fields.ToDictionary(field => field.Key, field => ReadValue(document.RootElement, field.Key),
+                StringComparer.OrdinalIgnoreCase);
+        }).ToArray();
+        return new { applicationId, objectKey = obj.Key, fields = fields.Select(field => new { field.Key, field.Label }),
+            rows, returned = rows.Length, total = query.Total, publishedVersion = version.VersionNumber };
+    }
+
     public async Task<IReadOnlyList<object>> ListFavourites(Guid applicationId, ClaimsPrincipal user, CancellationToken token)
     {
         var (tenantId, _, _, _) = await LoadPublished(applicationId, user, token);

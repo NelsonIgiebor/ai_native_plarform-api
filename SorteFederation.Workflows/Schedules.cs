@@ -114,7 +114,7 @@ public sealed class ScheduleStore(IDbContextFactory<ExecutionDbContext> contexts
         var pending=await db.Schedules.FromSqlInterpolated($"SELECT * FROM execution.schedules WHERE revision<>applied_revision AND (retry_at IS NULL OR retry_at<={DateTime.UtcNow}) ORDER BY updated_at FOR UPDATE SKIP LOCKED LIMIT 1")
             .IgnoreQueryFilters().ToListAsync(ct);
         if(pending.Count==0)return false;
-        var row=pending[0];ct.ThrowIfCancellationRequested();var envelope=row.Envelope;
+        var row=pending[0];db.UseTenant(row.TenantId);ct.ThrowIfCancellationRequested();var envelope=row.Envelope;
         try
         {
             if(row.Enabled)
@@ -153,7 +153,7 @@ public sealed class ScheduleReconciler(ScheduleStore store,IRecurringJobManager 
         do{
             try{for(var i=0;i<100&&await store.ReconcileOneAsync(manager,stoppingToken);i++){}}
             catch(OperationCanceledException)when(stoppingToken.IsCancellationRequested){break;}
-            catch(Exception){logger.LogError("Schedule reconciliation failed; persisted schedules will be retried.");}
+            catch(Exception exception){logger.LogError(exception,"Schedule reconciliation failed; persisted schedules will be retried.");}
         }while(await timer.WaitForNextTickAsync(stoppingToken));
     }
 }

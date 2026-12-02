@@ -35,6 +35,7 @@ public sealed class TenantSubscriptionUsageEndpoints : IAppEndPoints
             var applicationsUsed = await db.Applications.IgnoreQueryFilters().CountAsync(x =>
                 x.TenantId == authorizedTenantId && x.Status == Data.Enums.DefinitionStatus.Published &&
                 x.RecordState == RecordState.Active, token);
+
             var draftApplicationsUsed = await db.Applications.IgnoreQueryFilters().CountAsync(x =>
                 x.TenantId == authorizedTenantId && x.Status == Data.Enums.DefinitionStatus.Draft &&
                 (x.RecordState == RecordState.Active || x.RecordState == RecordState.Passive), token);
