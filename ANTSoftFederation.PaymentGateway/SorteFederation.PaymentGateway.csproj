@@ -14,7 +14,7 @@
 		<PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="11.0.0" />
 		<PackageReference Include="Scalar.AspNetCore" Version="3.4.1" />
 
-		<PackageReference Include="Aspire.StackExchange.Redis" Version="17.1.0-preview.1.26580.7" />
+		<PackageReference Include="Aspire.StackExchange.Redis" Version="17.1.0-preview.1.26602.1" />
 		<PackageReference Include="Microsoft.AspNetCore.SpaServices.Extensions" Version="11.0.0" />
 
 		<PackageReference Include="Asp.Versioning.Http" Version="10.2.3" />
