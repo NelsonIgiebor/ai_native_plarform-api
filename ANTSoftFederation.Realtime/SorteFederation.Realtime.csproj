@@ -1,6 +1,6 @@
-<Project Sdk="Microsoft.NET.Sdk.Web">
+﻿<Project Sdk="Microsoft.NET.Sdk.Web">
 	<PropertyGroup>
-		<TargetFramework>net10.0</TargetFramework>
+		<TargetFramework>net11.0</TargetFramework>
 		<Nullable>enable</Nullable>
 		<ImplicitUsings>enable</ImplicitUsings>
 		<EnableHotReloadInRuntimeConfigDevFile>false</EnableHotReloadInRuntimeConfigDevFile>
@@ -11,12 +11,12 @@
 	</ItemGroup>
 
 	<ItemGroup>
-		<PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.15" />
+		<PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="11.0.0" />
 
 		<PackageReference Include="Figgle" Version="0.6.6" />
 		<PackageReference Include="Figgle.Fonts" Version="0.6.6" />
 	</ItemGroup>
-	
+
 	<ItemGroup>
 		<ProjectReference Include="..\ANTSoftFederation.Logger\SorteFederation.Logger.csproj" />
 		<ProjectReference Include="..\ANTSoftFederation.ServiceDefaults\SorteFederation.ServiceDefaults.csproj" />
@@ -24,6 +24,6 @@
 		<ProjectReference Include="..\SorteFederation.Messaging\SorteFederation.Messaging.csproj" />
 	</ItemGroup>
 	<ItemGroup>
-	  <Folder Include="logs\" />
+		<Folder Include="logs\" />
 	</ItemGroup>
 </Project>

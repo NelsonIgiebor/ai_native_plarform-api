@@ -64,13 +64,25 @@ public static class ApiGuardrails
         return services;
     }
 
-    private static string Partition(HttpContext http) => Guid.TryParse(http.User.FindFirstValue("tenant_id"), out var tenant)
+    private static bool TryTenantId(ClaimsPrincipal user, out Guid tenantId)
+    {
+        foreach (var claimType in new[] { "tenant_id", "tenantId", "company_id", "companyId" })
+        {
+            if (Guid.TryParse(user.FindFirstValue(claimType), out tenantId) && tenantId != Guid.Empty)
+                return true;
+        }
+
+        tenantId = Guid.Empty;
+        return false;
+    }
+
+    private static string Partition(HttpContext http) => TryTenantId(http.User, out var tenant)
         ? $"tenant:{tenant}" : http.User.Identity?.IsAuthenticated == true
             ? $"user:{http.User.FindFirstValue("sub")}" : $"ip:{http.Connection.RemoteIpAddress}";
 
     public static RouteHandlerBuilder RequireServicePermission(this RouteHandlerBuilder builder, string permission, bool tenantRequired = false) => builder
         .RequireAuthorization(policy => policy.RequireAssertion(context => context.User.Identity?.IsAuthenticated == true &&
-            ((context.User.IsSystemAdmin() && (!tenantRequired || Guid.TryParse(context.User.FindFirstValue("tenant_id"), out _))) || Guid.TryParse(context.User.FindFirstValue("tenant_id"), out _) && context.User.HasClaim("permissions", permission))))
+            ((context.User.IsSystemAdmin() && (!tenantRequired || TryTenantId(context.User, out _))) || TryTenantId(context.User, out _) && context.User.HasClaim("permissions", permission))))
         .WithMetadata(new DataScopeMetadata(tenantRequired ? "tenant" : "execution"));
 
     public static IApplicationBuilder UseSystemOwnerScope(this IApplicationBuilder app) => app.Use(async(context,next)=>

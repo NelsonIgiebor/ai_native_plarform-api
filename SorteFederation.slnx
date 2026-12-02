@@ -14,14 +14,17 @@
   <Project Path="ANTSoftFederation.Models/SorteFederation.Models.csproj" Id="aea1faf4-eb8c-4113-b97a-c2e261324c5d" />
   <Project Path="ANTSoftFederation.PaymentGateway/SorteFederation.PaymentGateway.csproj" Id="b822d6c1-ea40-44f5-ac37-06db7125b075" />
   <Project Path="ANTSoftFederation.Portal/SorteFederation.Portal.csproj" Id="735b7f54-69e9-465a-95f8-28e2814bbdf6" />
+  <Project Path="ANTSoftFederation.PortalWeb/SorteFederation.PortalWeb.csproj" />
   <Project Path="ANTSoftFederation.Realtime/SorteFederation.Realtime.csproj" />
   <Project Path="ANTSoftFederation.ServiceDefaults/SorteFederation.ServiceDefaults.csproj" />
   <Project Path="ANTSoftFederation.Shared/SorteFederation.Shared.csproj" />
   <Project Path="ANTSoftFederation.WebSite/SorteFederation.WebSite.csproj" />
   <Project Path="SorteFederation.ApiDefaults/SorteFederation.ApiDefaults.csproj" Id="fcc03ce9-381c-491b-8177-ad56969b67a4" />
+  <Project Path="SorteFederation.Connectors.Json/SorteFederation.Connectors.Json.csproj" Id="b0518568-46ee-4a64-914f-23b1273a32fb" />
   <Project Path="SorteFederation.Designer.Contracts/SorteFederation.Designer.Contracts.csproj" Id="60862eb6-2c14-4c82-878e-9933c328e980" />
   <Project Path="SorteFederation.Execution.Contracts/SorteFederation.Execution.Contracts.csproj" Id="26aeaaf8-943e-4cb0-bed4-0be1b5d6d7e6" />
   <Project Path="SorteFederation.Identity.Api/SorteFederation.Identity.Api.csproj" />
+  <Project Path="SorteFederation.IntegrationsApi/SorteFederation.IntegrationsApi.csproj" />
   <Project Path="SorteFederation.Messaging/SorteFederation.Messaging.csproj" Id="4f1086e0-f15f-4c3a-ad11-b894e7a30dd5" />
   <Project Path="SorteFederation.Notifications/SorteFederation.Notifications.csproj" Id="cb335ae3-0a3e-40d5-8e99-53a2276d9edc" />
   <Project Path="SorteFederation.Rules/SorteFederation.Rules.csproj" Id="1109f68b-68df-4de7-aa30-fa0e7e716c23" />

@@ -288,6 +288,26 @@ public static class ApplicationServiceRegistrations
                                  .WithReference(realtimeService)
                               ;
 
+
+        var integrationsApi = builder.AddDotnetProject("sorte-integrations-service", "../SorteFederation.IntegrationsApi/SorteFederation.IntegrationsApi.csproj")
+                               .WithHttpHealthCheck("/health", endpointName: "http")
+                               .WithEndpoint("http", delegate (EndpointAnnotation endpoint)
+                               {
+                                   endpoint.IsProxied = false;
+                               })
+                               .WithEnvironment("Auth__Jwt__Issuer", "sorte.portal")
+                               .WithEnvironment("Auth__Jwt__Audience", "sorte")
+                               .WithEnvironment("Auth__Jwt__Key", jwtSigningKey)
+                               .WithExternalHttpEndpoints()
+                               .WithUrlForEndpoint("http", (e) =>
+                               {
+                                   return new() { Url = "/scalar", DisplayText = "Sorte Integrations API Docs." };
+                               })
+                               .WithReference(cache)
+                               .WithOtlpExporter()
+                              ;
+
+
         if (figmaExternalService is not null)
         {
             designStudioService.WithReference(figmaExternalService);
@@ -312,7 +332,8 @@ public static class ApplicationServiceRegistrations
                              .WithReference(platformBlobService).WaitFor(platformBlobService)
                              .WithReference(designStudioService).WaitFor(designStudioService)
                              .WithReference(paymentService).WaitFor(paymentService)
-                              .WithReference(realtimeService).WaitFor(realtimeService)
+                             .WithReference(realtimeService).WaitFor(realtimeService)
+                             .WithReference(integrationsApi).WaitFor(integrationsApi)
                              .WithOtlpExporter()
                               ;
 
@@ -327,7 +348,7 @@ public static class ApplicationServiceRegistrations
           ;
 
         var designStudioUi = builder.AddExecutable("sorte-design-studio-ui", npmCommand, "../../Clients/ANTSoftDesignStudio", "run", "start:aspire")
-              // .WithReference(gateway).WaitFor(gateway)
+               // .WithReference(gateway).WaitFor(gateway)
                .WithReference(designStudioService).WaitFor(designStudioService)
                .WithHttpEndpoint(port: 4203, targetPort: 4203, isProxied: false)
                .WithExternalHttpEndpoints()
@@ -335,7 +356,7 @@ public static class ApplicationServiceRegistrations
                ;
 
         var portalUi = builder.AddExecutable("sorte-portal-ui", npmCommand, "../../Clients/SortePlatformPortal", "run", "start:aspire")
-            //  .WithReference(gateway).WaitFor(gateway)
+              //  .WithReference(gateway).WaitFor(gateway)
               .WithReference(portalService).WaitFor(portalService)
               .WithHttpEndpoint(port: 4204, targetPort: 4204, isProxied: false)
               .WithExternalHttpEndpoints()
@@ -352,6 +373,7 @@ public static class ApplicationServiceRegistrations
                 "sorte-portal-builder",
                 "sorte-blob-builder",
                 "sorte-designer-studio-service",
+                "sorte-integrations-service",
                 "sorte-gateway"
             };
 

@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+	<PropertyGroup>
+		<TargetFramework>net11.0</TargetFramework>
+		<Nullable>enable</Nullable>
+		<ImplicitUsings>enable</ImplicitUsings>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="11.0.0" />
+		<PackageReference Include="Scalar.AspNetCore" Version="3.4.1" />
+
+		<PackageReference Include="Npgsql" Version="11.0.0" />
+		<PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="11.0.0" />
+		<PackageReference Include="MySql.EntityFrameworkCore" Version="10.0.12" />
+
+		<PackageReference Include="Figgle" Version="0.6.6" />
+		<PackageReference Include="Figgle.Fonts" Version="0.6.6" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="..\ANTSoftFederation.ServiceDefaults\SorteFederation.ServiceDefaults.csproj" />
+		<ProjectReference Include="..\SorteFederation.ApiDefaults\SorteFederation.ApiDefaults.csproj" />
+		<ProjectReference Include="..\SorteFederation.Connectors.Json\SorteFederation.Connectors.Json.csproj" />
+		<ProjectReference Include="..\SorteFederation.Execution.Contracts\SorteFederation.Execution.Contracts.csproj" />
+	</ItemGroup>
+
+</Project>
