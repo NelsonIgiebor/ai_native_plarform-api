@@ -1,9 +1,4 @@
-using SorteFederation.Builders.Contracts;
-using SorteFederation.Builders.Data;
-using SorteFederation.Builders.Data.Domain;
-using Microsoft.EntityFrameworkCore;
-using System.Text.Json;
-using System.Security.Claims;
+ 
 using System.Globalization;
 
 namespace SorteFederation.Builders.Services;
@@ -21,7 +16,9 @@ public sealed class DynamicQueryService(TenantRuntimeContextFactory factory, Bui
         await using var db = await factory.CreateAsync(request.TenantId, token);
         
         var query = db.Records.AsNoTracking().Where(x => x.TenantId == request.TenantId && x.ObjectId == request.ObjectId);
+
         var allowedIds = await authorization.RecordGrantIds(request.TenantId, request.ObjectId, "read", user, token);
+
         if (allowedIds is not null) query = query.Where(record => allowedIds.Contains(record.Id));
 
         // Widget counts and previews must not materialize the whole object's data.

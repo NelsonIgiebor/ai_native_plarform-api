@@ -143,8 +143,11 @@ app.Use(async (context, next) =>
                 var screenKeys = screens.Select(screen => screen.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
                 var startScreenKey = menus
                     .Where(menu => menu.Route == $"/builder/applications/{publishedApp.Id}/screens/{menu.Key}" && screenKeys.Contains(menu.Key))
+                    .OrderByDescending(menu => menu.Key.ToLower() == "dashboard")
+                    .ThenBy(menu => menu.SortOrder).ThenBy(menu => menu.Key)
                     .Select(menu => menu.Key).FirstOrDefault()
-                    ?? screens.OrderBy(screen => screen.CreatedAt).Select(screen => screen.Key).FirstOrDefault();
+                    ?? screens.OrderBy(screen => screen.Key.ToLower() == "dashboard" ? 0 : 1)
+                        .ThenBy(screen => screen.CreatedAt).Select(screen => screen.Key).FirstOrDefault();
                 if (!string.IsNullOrWhiteSpace(startScreenKey))
                     publishedApplication = new { tenantId = publishedApp.TenantId, applicationId = publishedApp.Id, startScreenKey };
             }

@@ -938,8 +938,10 @@ public sealed class BuilderMetadataService(BuilderDbContext db, TenantRuntimeCon
         await db.SaveChangesAsync(token);
         var startScreenKey = menus.Where(menu => menu.Visible && menu.Route == $"/builder/applications/{app.Id}/screens/{menu.Key}" &&
                 screens.Any(screen => screen.Key == menu.Key))
-            .OrderBy(menu => menu.SortOrder).ThenBy(menu => menu.Key).Select(menu => menu.Key).FirstOrDefault()
-            ?? screens.OrderBy(screen => screen.CreatedAt).Select(screen => screen.Key).FirstOrDefault();
+            .OrderByDescending(menu => menu.Key.ToLower() == "dashboard")
+            .ThenBy(menu => menu.SortOrder).ThenBy(menu => menu.Key).Select(menu => menu.Key).FirstOrDefault()
+            ?? screens.OrderBy(screen => screen.Key.ToLower() == "dashboard" ? 0 : 1)
+                .ThenBy(screen => screen.CreatedAt).Select(screen => screen.Key).FirstOrDefault();
         return new { app.Id, app.PublishedVersion, app.Status, Subdomain = subdomain, StartScreenKey = startScreenKey };
     }
 

@@ -2116,6 +2116,13 @@ namespace SorteFederation.Builders.Migrations.BuilderDb
                     b.Property<DateTimeOffset?>("LastRunAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<bool?>("LastRunSucceeded")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("LastRunError")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
                     b.Property<DateTimeOffset?>("NextRunAt")
                         .HasColumnType("timestamp with time zone");
 

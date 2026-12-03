@@ -14,5 +14,7 @@ public sealed class BuilderScheduledJob : BuilderEntity
     public string ActionJson { get; set; } = "{}";
     public bool Enabled { get; set; } = true;
     public DateTimeOffset? LastRunAt { get; set; }
+    public bool? LastRunSucceeded { get; set; }
+    public string? LastRunError { get; set; }
     public DateTimeOffset? NextRunAt { get; set; }
 }

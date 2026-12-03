@@ -26,7 +26,7 @@ public sealed class ScheduledJobsEndpoints : IAppEndPoints
                 .OrderByDescending(x => x.UpdatedAt)
                 .Select(x => new { x.Id, x.TenantId, x.ApplicationId, x.Key, x.Schedule, x.ScheduleType,
                     x.RunAt, x.TimeZoneId, x.ActionType, x.ActionJson, x.Enabled, x.LastRunAt,
-                    x.NextRunAt, x.CreatedAt, x.UpdatedAt })
+                    x.LastRunSucceeded, x.LastRunError, x.NextRunAt, x.CreatedAt, x.UpdatedAt })
                 .ToListAsync(token);
             return Results.Ok(jobs);
         });
@@ -159,7 +159,8 @@ public sealed class ScheduledJobsEndpoints : IAppEndPoints
             }
             return Results.Created($"/api/v1/applications/{applicationId}/scheduled-jobs/{job.Id}",
                 new { job.Id, job.TenantId, job.ApplicationId, job.Key, job.Schedule, job.ScheduleType,
-                    job.RunAt, job.TimeZoneId, job.ActionType, job.ActionJson, job.Enabled, job.NextRunAt });
+                    job.RunAt, job.TimeZoneId, job.ActionType, job.ActionJson, job.Enabled, job.LastRunAt,
+                    job.LastRunSucceeded, job.LastRunError, job.NextRunAt });
         });
 
         group.MapPatch("/{jobId:guid}/enabled", async (Guid applicationId, Guid jobId,

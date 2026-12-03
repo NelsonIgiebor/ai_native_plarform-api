@@ -348,6 +348,7 @@ public static class ApplicationServiceExtensions
         builder.Services.AddScoped<ScheduledJobRegistrationService>();
         builder.Services.AddTransient<ScheduledJobExecutor>();
         builder.Services.AddHostedService<ScheduledJobRegistrationReconciler>();
+        builder.Services.Configure<ScheduledJobRetryOptions>(builder.Configuration.GetSection("ScheduledJobs:Retry"));
 
         builder.Services.AddScoped<IScheduledJobActionHandler, PlatformScheduledActionHandler>();
         builder.Services.AddScoped<IScheduledJobActionHandler, ScheduledNotificationActionHandler>();

@@ -31,7 +31,8 @@ public interface IScheduledJobActionDispatcher
 
 public sealed class ScheduledJobActionDispatcher(
     IServiceScopeFactory scopes,
-    ILogger<ScheduledJobActionDispatcher> logger) : IScheduledJobActionDispatcher
+    ILogger<ScheduledJobActionDispatcher> logger,
+    IOptions<ScheduledJobRetryOptions> retryOptions) : IScheduledJobActionDispatcher
 {
     public async Task DispatchAsync(BuilderScheduledJobMessage job, CancellationToken cancellationToken = default)
     {
@@ -61,7 +62,7 @@ public sealed class ScheduledJobActionDispatcher(
         {
             logger.LogError(exception,
                 "Skipping scheduled occurrence for job {JobId}: its stored action payload is invalid JSON.", persistedJob.Id);
-            await MarkRunCompletedAsync(db, persistedJob, triggeredAt, cancellationToken);
+            await MarkRunCompletedAsync(db, persistedJob, triggeredAt, false, "The stored action payload is invalid JSON.", cancellationToken);
             return;
         }
 
@@ -69,7 +70,7 @@ public sealed class ScheduledJobActionDispatcher(
         if (parsedAction.RootElement.ValueKind != JsonValueKind.Object)
         {
             logger.LogError("Skipping scheduled occurrence for job {JobId}: its stored action payload is not a JSON object.", persistedJob.Id);
-            await MarkRunCompletedAsync(db, persistedJob, triggeredAt, cancellationToken);
+            await MarkRunCompletedAsync(db, persistedJob, triggeredAt, false, "The stored action payload must be a JSON object.", cancellationToken);
             return;
         }
 
@@ -84,35 +85,52 @@ public sealed class ScheduledJobActionDispatcher(
         {
             logger.LogWarning("Skipping scheduled action {ActionType} for job {JobId}: found {HandlerCount} matching handlers.",
                 persistedJob.ActionType, job.JobId, matches.Length);
-            await MarkRunCompletedAsync(db, persistedJob, context.TriggeredAtUtc, cancellationToken);
+            await MarkRunCompletedAsync(db, persistedJob, context.TriggeredAtUtc, false,
+                $"No unique handler is registered for action type '{persistedJob.ActionType}'.", cancellationToken);
             return;
         }
 
         logger.LogInformation("Executing scheduled action {ActionType} for job {JobId} in tenant {TenantId}.",
             persistedJob.ActionType, job.JobId, job.TenantId);
-        try
+        var (retryCount, retryIntervals) = retryOptions.Value.GetValidatedPolicy();
+        string? failure = null;
+        for (var attempt = 0; ; attempt++)
         {
-            await matches[0].ExecuteAsync(context, cancellationToken);
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            throw;
-        }
-        catch (Exception exception)
-        {
-            logger.LogError(exception,
-                "Scheduled action {ActionType} failed for job {JobId}; skipping this occurrence and continuing with the next schedule.",
-                persistedJob.ActionType, job.JobId);
+            try
+            {
+                await matches[0].ExecuteAsync(context, cancellationToken);
+                break;
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+            catch (Exception exception) when (attempt < retryCount)
+            {
+                var delaySeconds = retryIntervals[Math.Min(attempt, retryIntervals.Length - 1)];
+                logger.LogWarning(exception,
+                    "Scheduled action {ActionType} failed for job {JobId} on attempt {Attempt}; retrying after {DelaySeconds} seconds.",
+                    persistedJob.ActionType, persistedJob.Id, attempt + 1, delaySeconds);
+                await Task.Delay(TimeSpan.FromSeconds(delaySeconds), cancellationToken);
+            }
+            catch (Exception exception)
+            {
+                failure = $"Action failed after {attempt + 1} attempts. See server logs for scheduled job {persistedJob.Id}.";
+                logger.LogError(exception,
+                    "Scheduled action {ActionType} exhausted its retry policy for job {JobId}; this occurrence is being closed and the schedule will continue.",
+                    persistedJob.ActionType, persistedJob.Id);
+                break;
+            }
         }
 
-        await MarkRunCompletedAsync(db, persistedJob, context.TriggeredAtUtc, cancellationToken);
-        logger.LogInformation("Scheduled action occurrence {ActionType} finished for job {JobId}.", persistedJob.ActionType, job.JobId);
+        await MarkRunCompletedAsync(db, persistedJob, context.TriggeredAtUtc, failure is null, failure, cancellationToken);
+        if (failure is null)
+            logger.LogInformation("Scheduled action occurrence {ActionType} finished for job {JobId}.", persistedJob.ActionType, job.JobId);
     }
 
     private async Task MarkRunCompletedAsync(BuilderDbContext db, SorteFederation.Builders.Data.Domain.BuilderScheduledJob persistedJob,
-        DateTimeOffset completedAt, CancellationToken cancellationToken)
+        DateTimeOffset completedAt, bool succeeded, string? error, CancellationToken cancellationToken)
     {
         persistedJob.LastRunAt = completedAt;
+        persistedJob.LastRunSucceeded = succeeded;
+        persistedJob.LastRunError = error;
         if (string.Equals(persistedJob.ScheduleType, "once", StringComparison.OrdinalIgnoreCase))
         {
             persistedJob.Enabled = false;

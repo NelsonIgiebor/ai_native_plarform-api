@@ -347,6 +347,7 @@ public sealed class BuilderDbContext(DbContextOptions<BuilderDbContext> options,
         modelBuilder.Entity<BuilderScheduledJob>().Property(x => x.SchedulerJobId).HasMaxLength(200);
         modelBuilder.Entity<BuilderScheduledJob>().Property(x => x.TimeZoneId).HasDefaultValue("Europe/Istanbul");
         modelBuilder.Entity<BuilderScheduledJob>().Property(x => x.ScheduleType).HasDefaultValue("recurring");
+        modelBuilder.Entity<BuilderScheduledJob>().Property(x => x.LastRunError).HasMaxLength(1000);
         modelBuilder.Entity<BuilderKnowledgeDocument>().Property(x => x.MetadataJson).HasColumnType("jsonb");
         modelBuilder.Entity<BuilderKnowledgeDocument>().HasIndex(x => new { x.TenantId, x.Key }).IsUnique();
         modelBuilder.Entity<BuilderRule>().HasIndex(x => new { x.TenantId, x.ApplicationId, x.Key }).IsUnique();

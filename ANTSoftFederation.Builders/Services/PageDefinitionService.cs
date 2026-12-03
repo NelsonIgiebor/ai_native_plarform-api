@@ -105,7 +105,7 @@ public sealed class PageDefinitionService(BuilderDbContext db)
                 throw new ArgumentException("Navigation logos must use HTTPS or a local asset path.");
             if (!supportsChildren && node.Children?.Count > 0) throw new ArgumentException("Only containers can contain children.");
             PageComponentCapabilities.ValidateProperties(node);
-            if (node.CrudActions is not null && node.Type != "crud") throw new ArgumentException("CRUD actions require a CRUD component.");
+            if (node.CrudActions is not null && node.Type is not ("crud" or "data-grid")) throw new ArgumentException("CRUD actions require a CRUD-capable component.");
             if (node.ResponsiveColumns is not null && (node.Type != "container" || node.ResponsiveColumns.Any(pair =>
                 pair.Key is not ("desktop" or "tablet" or "mobile") || pair.Value is null || pair.Value.Count is < 1 or > 12 ||
                 pair.Value.Any(value => !double.IsFinite(value) || value <= 0 || value > 24))))

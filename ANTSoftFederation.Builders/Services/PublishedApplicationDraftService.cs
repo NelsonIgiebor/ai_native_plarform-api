@@ -131,8 +131,9 @@ public sealed class PublishedApplicationDraftService(BuilderDbContext db, Builde
         var startScreenKey = await db.ApplicationMenuItems.AsNoTracking()
             .Where(menu => menu.TenantId == tenantId && menu.ApplicationId == source.Id && menu.Visible &&
                 menu.Route == "/builder/applications/" + source.Id + "/screens/" + menu.Key && promotedScreens.Contains(menu.Key))
-            .OrderBy(menu => menu.SortOrder).ThenBy(menu => menu.Key).Select(menu => menu.Key).FirstOrDefaultAsync(token)
-            ?? promotedScreens.FirstOrDefault();
+            .OrderByDescending(menu => menu.Key.ToLower() == "dashboard")
+            .ThenBy(menu => menu.SortOrder).ThenBy(menu => menu.Key).Select(menu => menu.Key).FirstOrDefaultAsync(token)
+            ?? promotedScreens.OrderBy(key => key.ToLower() == "dashboard" ? 0 : 1).FirstOrDefault();
 
         draft.Status = DefinitionStatus.Archived;
         draft.RecordState = RecordState.Deleted;
