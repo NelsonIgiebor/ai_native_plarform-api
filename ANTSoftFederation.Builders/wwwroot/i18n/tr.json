@@ -1,7 +1,7 @@
 {
   "authPage": {
     "loginEyebrow": "Bir sonraki büyük fikriniz burada başlıyor",
-    "welcomeTitle": "SorteBuilder'a hoş geldiniz",
+    "welcomeTitle": "Zetpx Builder'a hoş geldiniz",
     "welcomeCopy": "Fikirleriniz. Çalışma alanınız. Sınırsız olasılıklar.",
     "accountType": "Hesap türünü seçin",
     "individual": "Bireysel",
@@ -746,9 +746,9 @@
   "language": "Dil",
   "menu": "Menü",
   "auth": {
-    "eyebrow": "Sorte Builder",
+    "eyebrow": "Zetpx Builder",
     "heroTitle": "Geleceğin İşini Bugünden Başlatıyoruz.",
-    "heroText": "Sorte Bilişim olarak, 20 yılı aşkın deneyimimiz ve 42 kişilik uzman ekibimizle LOGO Yazılım’ın Kurumsal ve Çözüm Ortağıyız. Lisans, proje, entegrasyon, eğitim ve destek hizmetleriyle 300’den fazla müşterimize eş zamanlı destek sağlıyoruz. ERP, veritabanı, donanım, ağ yönetimi ve özel yazılım çözümleri sunarak işletmelerin dijital dönüşümünü hızlandırıyor, sürdürülebilir ve verimli iş süreçleri oluşturmasına katkı sağlıyoruz.",
+    "heroText": "Zetpx Bilişim olarak, 20 yılı aşkın deneyimimiz ve 42 kişilik uzman ekibimizle LOGO Yazılım’ın Kurumsal ve Çözüm Ortağıyız. Lisans, proje, entegrasyon, eğitim ve destek hizmetleriyle 300’den fazla müşterimize eş zamanlı destek sağlıyoruz. ERP, veritabanı, donanım, ağ yönetimi ve özel yazılım çözümleri sunarak işletmelerin dijital dönüşümünü hızlandırıyor, sürdürülebilir ve verimli iş süreçleri oluşturmasına katkı sağlıyoruz.",
     "heroSlideTwoTitle": "Her süreci daha iyi çalışır hâle getirin.",
     "heroSlideTwoText": "Ekiplerinizi, verilerinizi ve günlük operasyonlarınızı bir araya getirin. Kurumunuzun ihtiyaç duyduğu araçları oluşturun, büyüdükçe uyarlayın ve herkesin işini daha net biçimde yönetmesini sağlayın.",
     "heroImageAlt": "Dijital bir iş uygulaması üzerinde birlikte çalışan insanlar",
@@ -866,7 +866,7 @@
     }
   },
   "landing": {
-    "brand": "Sorte Builder",
+    "brand": "Zetpx Builder",
     "brandTagline": "Yazılım danışmanınız",
     "brandProduct": "BUILDER",
     "navPlatform": "Platform",
@@ -876,15 +876,15 @@
     "getStarted": "Uygulama oluşturmaya başlayın",
     "explorePlatform": "Platformu keşfedin",
     "heroEyebrow": "Fikirleriniz kullanıma hazır olsun",
-    "heroTitle": "İşletmenizin ihtiyaç duyduğu",
-    "heroTitleAccent": "uygulamaları oluşturun.",
+    "heroTitle": "ERP sistemleri işletmelerin ne yaptığını kaydeder, ",
+    "heroTitleAccent": " ZETPX ise işletmelerin nasıl çalıştığını anlar.",
     "heroText": "Günlük iş süreçlerinizi amaca uygun iş uygulamalarına dönüştürün. Sayfaları tasarlayın, verileri düzenleyin, onayları otomatikleştirin ve tek bir görsel çalışma alanından yayınlayın.",
     "heroBenefitsLabel": "Builder avantajları",
     "heroBenefitOne": "Görsel uygulama tasarımı",
     "heroBenefitTwo": "Birbirine bağlı iş akışları",
     "heroBenefitThree": "Esnek yayınlama",
-    "previewLabel": "Sorte Builder ile oluşturulmuş bir iş uygulamasının örnek görünümü",
-    "previewWorkspace": "Sorte Builder · Çalışma alanı",
+    "previewLabel": "Zetpx Builder ile oluşturulmuş bir iş uygulamasının örnek görünümü",
+    "previewWorkspace": "Zetpx Builder · Çalışma alanı",
     "previewStatus": "Yayınlamaya hazır",
     "previewKicker": "Uygulama özeti",
     "previewTitle": "Satın alma talepleri",
@@ -925,7 +925,7 @@
       "dataText": "Kayıtları ve ilişkileri modelleyin; bu bilgileri formlarda, listelerde ve raporlarda kullanın.",
       "releaseLabel": "Yayınlama",
       "releaseTitle": "Ekibinizin çalışma biçimine göre yayınlayın",
-      "releaseText": "Uygulamaları Sorte çalışma alanınızda kullanıma açın veya kendi ortamınızda barındırmak üzere kaynak proje hazırlayın."
+      "releaseText": "Uygulamaları Zetpx çalışma alanınızda kullanıma açın veya kendi ortamınızda barındırmak üzere kaynak proje hazırlayın."
     },
     "learnMore": "Builder'ı keşfedin",
     "stepsEyebrow": "Yayına giden basit yol",
@@ -2529,6 +2529,18 @@
     "connectHelp": "Çıkış noktasından giriş noktasına sürükleyerek adımları bağlayın.",
     "chooseTemplate": "Bir süreç şablonu seçin",
     "templateDialogHelp": "Düzenlenebilir süreç grafiğini tasarımcıya yükleyin. Her adımı ve bağlantıyı özelleştirebilirsiniz.",
+    "designOnlyTitle": "Yalnızca tasarım amaçlı telefon akışı",
+    "designOnlyHelp": "Bu IVR grafiği görsel bir taslaktır. Simüle edilemez, yayımlanamaz ve canlı çağrıları yönlendiremez.",
+    "telephony": {
+      "did": "Gelen DID numarası",
+      "flowVersion": "Tasarım sürümü",
+      "lookupBy": "CRM kaydını bulma alanı",
+      "timeoutMs": "Arama zaman aşımı (ms)",
+      "saveAs": "Arama sonucunu kaydet",
+      "queueId": "Hedef kuyruk",
+      "nodeData": "Düğüm tasarım verileri (JSON)",
+      "designOnlyHelp": "Yalnızca tasarım bilgisi. Telefon veya CRM işlemi bağlı değil."
+    },
     "close": "Kapat",
     "start": "BAŞLANGIÇ",
     "useTemplate": "Şablonu kullan",
@@ -2562,7 +2574,8 @@
     "categories": {
       "hr": "İK",
       "finance": "Finans",
-      "procurement": "Satın Alma"
+      "procurement": "Satın Alma",
+      "telephony": "Telefon"
     },
     "errors": {
       "tenant": "Kiracı bilgisi belirlenemedi. Yeniden oturum açıp tekrar deneyin.",
@@ -2577,6 +2590,8 @@
       "delegationSave": "Onay vekâleti kaydedilemedi.",
       "actionRetry": "Başarısız işlem yeniden deneme için sıraya alınamadı.",
       "triggerRetry": "Başarısız kayıt tetikleme olayı yeniden deneme için sıraya alınamadı.",
+      "designOnlyPublish": "Yalnızca tasarım amaçlı telefon akışı yayımlanamaz veya çalıştırılamaz.",
+      "designOnlySimulation": "Yalnızca tasarım amaçlı telefon akışı simüle edilemez.",
       "requiredNameKey": "Bir süreç adı ve benzersiz anahtar girin.",
       "triggerAndEnd": "Bir süreçte en az bir Tetikleyici ve bir Bitiş adımı bulunmalıdır.",
       "connectSteps": "Kaydetmeden önce süreç adımlarını bağlayın.",
@@ -2629,6 +2644,7 @@
     "validation": {
       "addTrigger": "Bir Tetikleyici adımı ekleyin.",
       "triggerCount": "Bir süreçte tam olarak bir Tetikleyici adımı olmalıdır.",
+      "designOnlyReady": "Tasarım grafiğinin bağlantıları yapısal olarak geçerli. Çalıştırılamayan taslak olarak kaydedilir.",
       "addEnd": "Bir Bitiş adımı ekleyin.",
       "connect": "Adımları bir süreç oluşturacak şekilde bağlayın.",
       "duplicateGraphIds": "Adım ve bağlantı kimlikleri benzersiz olmalı; her adım çifti arasında yalnızca bir bağlantı bulunmalıdır.",
@@ -2746,6 +2762,41 @@
           "cfo": "Mali işler direktörü onayı",
           "paid": "Ödeme için onaylandı",
           "regular": "Onaylandı"
+        }
+      },
+      "telephony-ivr": {
+        "name": "Çağrı Merkezi - Uçtan Uca Çağrı Akışı",
+        "description": "Gelen çağrı, onay, yönlendirme, izleme ve çağrı sonrası kalite adımlarını tasarlayın. Bu şablon çalıştırılamaz.",
+        "steps": {
+          "n01": "Gelen Çağrı",
+          "n02": "callId ile CRM'yi sorgula",
+          "n03": "Müşteri bulundu mu?",
+          "n04": "Müşteri profilini yükle",
+          "n05": "Bilinmeyen arayan profili oluştur",
+          "n06": "Arayana kayıt bilgilendirmesi yap",
+          "n07": "Kayıt onayı",
+          "n08": "Çağrıyı kapat",
+          "n09": "Reddetme bilgisini CRM'ye kaydet",
+          "n10": "Son (Reddedildi)",
+          "n11": "Çağrıyı yönlendir",
+          "n12": "Temsilci uygun mu?",
+          "n13": "Kuyruk / Bekletme",
+          "n14": "Temsilciye bağlan",
+          "n15": "Çağrıyı kaydet",
+          "n16": "Canlı görüşme",
+          "n17": "Gerçek zamanlı analiz",
+          "n18": "İhlal tespit edildi mi?",
+          "n19": "Süpervizörü uyar ve çağrıyı işaretle",
+          "n20": "Çağrı sona erdi",
+          "n21": "Kaydı durdur ve sakla",
+          "n22": "Çağrıyı yazıya dök",
+          "n23": "Çağrı içeriğini analiz et",
+          "n24": "Temsilci performansını puanla",
+          "n25": "Puan eşiği geçti mi?",
+          "n26": "Kalite incelemesi ve koçluk",
+          "n27": "CRM'yi güncelle",
+          "n28": "Memnuniyet anketi gönder",
+          "n29": "Çağrı akışını bitir"
         }
       }
     }

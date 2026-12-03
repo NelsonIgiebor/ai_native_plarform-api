@@ -26,7 +26,7 @@
 		<PackageReference Include="Aspire.Hosting.JavaScript" Version="17.1.0-preview.1.26602.1" />
 		<PackageReference Include="Aspire.Npgsql.EntityFrameworkCore.PostgreSQL" Version="17.1.0-preview.1.26602.1" />
 
-		<PackageReference Include="Scalar.Aspire" Version="1.4.1" />
+		<PackageReference Include="Scalar.Aspire" Version="1.4.2" />
 		<PackageReference Include="VaultSharp" Version="1.17.5.1" />
 		<PackageReference Include="VaultSharp.Extensions.Configuration" Version="1.1.6" />
 		<PackageReference Include="Pgvector" Version="0.3.2" />

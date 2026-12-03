@@ -1329,6 +1329,8 @@ public sealed class BuilderMetadataService(BuilderDbContext db, TenantRuntimeCon
             throw new ArgumentException("Workflow definition must be a JSON object.");
         if (root.TryGetProperty("purchaseApproval", out _) && !PurchaseApprovalDefinition.TryParse(definitionJson, out _))
             throw new ArgumentException("Purchase approval workflow configuration is invalid. Check its request fields and approval tasks.");
+        if (requireExecutable && root.TryGetProperty("designOnly", out var designOnly) && designOnly.ValueKind == JsonValueKind.True)
+            throw new ArgumentException("Design-only workflow templates cannot be published or executed.");
         if (WorkflowGraphInterpreter.HasGraph(definitionJson))
         {
             if (requireExecutable) _ = WorkflowGraphInterpreter.Parse(definitionJson);
