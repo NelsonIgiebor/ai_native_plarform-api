@@ -1,10 +1,5 @@
-using System.Text;
-using System.Text.Json;
-using Cronos;
-using SorteFederation.Builders.Contracts;
-using SorteFederation.Builders.Data;
-using SorteFederation.Builders.Data.Domain;
-using SorteFederation.Builders.Services;
+
+using Cronos; 
 
 namespace SorteFederation.Builders.Endpoints;
 

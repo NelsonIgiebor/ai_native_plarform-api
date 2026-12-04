@@ -44,22 +44,14 @@
 	</ItemGroup>
 
 	<ItemGroup>
-		<ProjectReference Include="..\ANTSoftFederation.BlobApi\SorteFederation.BlobApi.csproj" />
-		<ProjectReference Include="..\ANTSoftFederation.Builders\SorteFederation.Builders.csproj" />
-		<ProjectReference Include="..\ANTSoftFederation.DesignerStudio\SorteFederation.DesignerStudio.csproj" />
-		<ProjectReference Include="..\ANTSoftFederation.LoadBalancing\SorteFederation.LoadBalancing.csproj" />
-		<ProjectReference Include="..\ANTSoftFederation.Logger\SorteFederation.Logger.csproj" />
-
-		<ProjectReference Include="..\ANTSoftFederation.PaymentGateway\SorteFederation.PaymentGateway.csproj" />
-
-		<ProjectReference Include="..\ANTSoftFederation.Portal\SorteFederation.Portal.csproj" />
-		<ProjectReference Include="..\ANTSoftFederation.Realtime\SorteFederation.Realtime.csproj" />
-		<ProjectReference Include="..\SorteFederation.IntegrationsApi\SorteFederation.IntegrationsApi.csproj" />
-
-	</ItemGroup>
-
-	<ItemGroup>
+	  <None Update="api-services.json">
+	    <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+	    <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+	  </None>
 	  <None Update="gotify_data\gotify.db">
+	    <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+	  </None>
+	  <None Update="nginx_proxy_manager_data\database.sqlite">
 	    <CopyToOutputDirectory>Always</CopyToOutputDirectory>
 	  </None>
 	</ItemGroup>

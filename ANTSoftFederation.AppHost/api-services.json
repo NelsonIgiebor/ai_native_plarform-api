@@ -1,0 +1,172 @@
+{
+  "services": [
+    {
+      "name": "sorte-realtime-service",
+      "project": "../ANTSoftFederation.Realtime/SorteFederation.Realtime.csproj",
+      "externalEndpoints": false,
+      "environment": {
+        "Auth__Jwt__Issuer": "sorte.portal",
+        "Auth__Jwt__Audience": "sorte",
+        "Auth__Jwt__Key": "$ref:jwt-signing-key",
+        "RABBITMQ_DEFAULT_USER": "$ref:rabbitmq-user",
+        "RABBITMQ_DEFAULT_PASSWORD": "$ref:rabbitmq-password"
+      },
+      "references": [ "messaging" ],
+      "waitFor": [ "messaging" ],
+      "watchtower": true
+    },
+    {
+      "name": "sorte-payment-service",
+      "project": "../ANTSoftFederation.PaymentGateway/SorteFederation.PaymentGateway.csproj",
+      "externalEndpoints": false,
+      "environment": {
+        "Auth__Jwt__Issuer": "sorte.portal",
+        "Auth__Jwt__Audience": "sorte",
+        "Auth__Jwt__Key": "$ref:jwt-signing-key",
+        "RABBITMQ_DEFAULT_USER": "$ref:rabbitmq-user",
+        "RABBITMQ_DEFAULT_PASSWORD": "$ref:rabbitmq-password"
+      },
+      "references": [ "messaging" ],
+      "waitFor": [ "messaging" ],
+      "urls": [ { "endpoint": "http", "url": "/scalar", "displayText": "Payment gateway API Docs." } ],
+      "watchtower": true
+    },
+    {
+      "name": "sorte-portal-service",
+      "project": "../ANTSoftFederation.Portal/SorteFederation.Portal.csproj",
+      "environment": {
+        "ASPNETCORE_ENVIRONMENT": "$ref:environment-name",
+        "Auth__Jwt__Issuer": "sorte.portal",
+        "Auth__Jwt__Audience": "sorte",
+        "Auth__Jwt__Key": "$ref:jwt-signing-key",
+        "Encryption__Key": "$ref:portal-encryption-key",
+        "POSTGRES_HOST": "$ref:postgres-host",
+        "POSTGRES_PORT": "$ref:postgres-port",
+        "POSTGRES_USER": "$ref:postgres-user",
+        "POSTGRES_PASSWORD": "$ref:postgres-password",
+        "POSTGRES_DATABASE": "$ref:portal-database",
+        "RABBITMQ_DEFAULT_USER": "$ref:rabbitmq-user",
+        "RABBITMQ_DEFAULT_PASSWORD": "$ref:rabbitmq-password",
+        "JwtSettings__Issuer": "sorte.portal",
+        "JwtSettings__Audience": "sorte",
+        "JwtSettings__SecretKey": "$ref:jwt-signing-key"
+      },
+      "connectionStrings": [ "portalDb" ],
+      "references": [ "cache", "messaging", "sorte-realtime-service" ],
+      "waitFor": [ "postgres", "cache" ],
+      "urls": [ { "endpoint": "http", "url": "/scalar", "displayText": "Sorte Portal API Docs." } ],
+      "watchtower": true
+    },
+    {
+      "name": "sorte-portal-builder",
+      "project": "../ANTSoftFederation.Builders/SorteFederation.Builders.csproj",
+      "environment": {
+        "ASPNETCORE_ENVIRONMENT": "$ref:environment-name",
+        "Auth__Jwt__Issuer": "sorte.portal",
+        "Auth__Jwt__Audience": "sorte",
+        "Auth__Jwt__Key": "$ref:jwt-signing-key",
+        "Encryption__Key": "$ref:builder-encryption-key",
+        "POSTGRES_HOST": "$ref:postgres-host",
+        "POSTGRES_PORT": "$ref:postgres-port",
+        "POSTGRES_USER": "$ref:postgres-user",
+        "POSTGRES_PASSWORD": "$ref:postgres-password",
+        "POSTGRES_DATABASE": "$ref:builder-database",
+        "RABBITMQ_DEFAULT_USER": "$ref:rabbitmq-user",
+        "RABBITMQ_DEFAULT_PASSWORD": "$ref:rabbitmq-password",
+        "JwtSettings__Issuer": "sorte.portal",
+        "JwtSettings__Audience": "sorte",
+        "JwtSettings__SecretKey": "$ref:jwt-signing-key"
+      },
+      "connectionStrings": [ "platformBuilderDb" ],
+      "references": [ "ollama-chat", "ollama-embeddings", "cache", "messaging", "sorte-realtime-service" ],
+      "waitFor": [ "postgres", "ollama-chat", "cache" ],
+      "urls": [
+        { "endpoint": "http", "url": "/hangfire", "displayText": "Sorte Hangfire Dashboard." },
+        { "endpoint": "http", "url": "/scalar", "displayText": "Sorte Builder API Docs." }
+      ],
+      "watchtower": true
+    },
+    {
+      "name": "sorte-blob-builder",
+      "project": "../ANTSoftFederation.BlobApi/SorteFederation.BlobApi.csproj",
+      "environment": {
+        "ASPNETCORE_ENVIRONMENT": "$ref:environment-name",
+        "Auth__Jwt__Issuer": "sorte.portal",
+        "Auth__Jwt__Audience": "sorte",
+        "Auth__Jwt__Key": "$ref:jwt-signing-key",
+        "POSTGRES_HOST": "$ref:postgres-host",
+        "POSTGRES_PORT": "$ref:postgres-port",
+        "POSTGRES_USER": "$ref:postgres-user",
+        "POSTGRES_PASSWORD": "$ref:postgres-password",
+        "POSTGRES_DATABASE": "$ref:blob-database",
+        "RABBITMQ_DEFAULT_USER": "$ref:rabbitmq-user",
+        "RABBITMQ_DEFAULT_PASSWORD": "$ref:rabbitmq-password",
+        "JwtSettings__Issuer": "sorte.portal",
+        "JwtSettings__Audience": "sorte",
+        "JwtSettings__SecretKey": "$ref:jwt-signing-key"
+      },
+      "connectionStrings": [ "blobDb" ],
+      "references": [ "cache", "messaging" ],
+      "waitFor": [ "blobDb", "cache", "messaging" ],
+      "urls": [ { "endpoint": "http", "url": "/scalar", "displayText": "Sorte Blob API Docs." } ],
+      "watchtower": true
+    },
+    {
+      "name": "sorte-designer-studio-service",
+      "project": "../ANTSoftFederation.DesignerStudio/SorteFederation.DesignerStudio.csproj",
+      "environment": {
+        "Auth__Jwt__Issuer": "sorte.portal",
+        "Auth__Jwt__Audience": "sorte",
+        "Auth__Jwt__Key": "$ref:jwt-signing-key"
+      },
+      "references": [ "messaging", "sorte-realtime-service" ],
+      "waitFor": [ "messaging", "sorte-realtime-service" ],
+      "urls": [ { "endpoint": "http", "url": "/scalar", "displayText": "Designer Studio API Docs." } ],
+      "volumes": [ { "name": "designer_studio_template_db", "target": "/Contents/Data", "environmentName": "DESIGNER_TEMPLATE_PACKAGES_PATH" } ],
+      "watchtower": true
+    },
+    {
+      "name": "sorte-integrations-logo",
+      "project": "../SorteFederation.Integrations.Logo/SorteFederation.Integrations.Logo.csproj",
+      "environment": {
+        "Auth__Jwt__Issuer": "sorte.portal",
+        "Auth__Jwt__Audience": "sorte",
+        "Auth__Jwt__Key": "$ref:jwt-signing-key"
+      },
+      "references": [ "cache" ],
+      "urls": [ { "endpoint": "http", "url": "/scalar", "displayText": "Sorte Integrations Logo API Docs." } ]
+    },
+    {
+      "name": "sorte-integrations-service",
+      "project": "../SorteFederation.IntegrationsApi/SorteFederation.IntegrationsApi.csproj",
+      "environment": {
+        "Auth__Jwt__Issuer": "sorte.portal",
+        "Auth__Jwt__Audience": "sorte",
+        "Auth__Jwt__Key": "$ref:jwt-signing-key"
+      },
+      "references": [ "cache" ],
+      "urls": [ { "endpoint": "http", "url": "/scalar", "displayText": "Sorte Integrations API Docs." } ],
+      "watchtower": true
+    },
+    {
+      "name": "sorte-gateway",
+      "project": "../ANTSoftFederation.LoadBalancing/SorteFederation.LoadBalancing.csproj",
+      "environment": {
+        "JwtSettings__Issuer": "sorte.portal",
+        "JwtSettings__Audience": "sorte",
+        "JwtSettings__SecretKey": "$ref:jwt-signing-key",
+        "GATEWAY_HOST_PORT": "$ref:gateway-host-port"
+      },
+      "references": [
+        "sorte-portal-service", "sorte-portal-builder", "sorte-blob-builder", "sorte-designer-studio-service",
+        "sorte-payment-service", "sorte-realtime-service", "sorte-integrations-service"
+      ],
+      "waitFor": [
+        "sorte-portal-service", "sorte-portal-builder", "sorte-blob-builder", "sorte-designer-studio-service",
+        "sorte-payment-service", "sorte-realtime-service", "sorte-integrations-service"
+      ],
+      "urls": [ { "endpoint": "http", "url": "/", "displayText": "Gateway-Service" } ],
+      "watchtower": true
+    }
+  ]
+}
