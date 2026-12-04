@@ -334,6 +334,15 @@ public static class ApplicationServiceRegistrations
                              .WithEnvironment("JwtSettings__Audience", "sorte")
                              .WithEnvironment("JwtSettings__SecretKey", jwtSigningKey)
                              .WithEnvironment("GATEWAY_HOST_PORT", gatewayPort.ToString())
+                             // appsettings.json points the YARP clusters at bare service names (http://sorte-portal-service/).
+                             // Service discovery doesn't rewrite those inside containers, so the gateway would connect on
+                             // port 80 and return 502. Pass each service's real address explicitly (as compose.yaml does).
+                             .WithEnvironment("ReverseProxy__Clusters__portalservice__Destinations__portalservice__Address", portalService.GetEndpoint("http"))
+                             .WithEnvironment("ReverseProxy__Clusters__builderservice__Destinations__builderservice__Address", platformBuilderService.GetEndpoint("http"))
+                             .WithEnvironment("ReverseProxy__Clusters__blobservice__Destinations__blobservice__Address", platformBlobService.GetEndpoint("http"))
+                             .WithEnvironment("ReverseProxy__Clusters__paymentservice__Destinations__paymentservice__Address", paymentService.GetEndpoint("http"))
+                             .WithEnvironment("ReverseProxy__Clusters__designerstudioservice__Destinations__designerstudioservice__Address", designStudioService.GetEndpoint("http"))
+                             .WithEnvironment("ReverseProxy__Clusters__realtimeservice__Destinations__realtimeservice__Address", realtimeService.GetEndpoint("http"))
                              .WithUrlForEndpoint("http", url => url.DisplayText = "Gateway-Service")
                              .WithReference(portalService).WaitFor(portalService)
                              .WithReference(platformBuilderService).WaitFor(platformBuilderService)

@@ -266,8 +266,20 @@ The dashboard's host port: `docker compose --env-file .env.dev port env-dashboar
 
 ### When the DNS record exists
 
-1. Delete the `tls internal` line from `/etc/caddy/Caddyfile`, then run `sudo systemctl reload caddy`. Caddy gets a Let's Encrypt certificate automatically. Port 80 must stay open for that.
-2. Remove the line from your hosts file.
+1. Remove the hosts-file line on your PC, then check public DNS:
+   ```powershell
+   nslookup dev.example.com 1.1.1.1                 # must answer <server-ip>
+   nslookup -type=AAAA dev.example.com 1.1.1.1      # no address, or the server's own IPv6
+   nslookup -type=CAA example.com 1.1.1.1           # if CAA records exist, one must allow letsencrypt.org
+   ```
+2. On the server, switch to a real certificate and add a contact email for renewal warnings:
+   ```bash
+   sudo sed -i '/tls internal/d' /etc/caddy/Caddyfile
+   sudo sed -i '1i {\n\temail you@example.com\n}\n' /etc/caddy/Caddyfile
+   sudo caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile && sudo systemctl reload caddy
+   sudo journalctl -u caddy -f                      # wait for "certificate obtained successfully"
+   ```
+   Ports 80 and 443 must stay open. Renewal is automatic. If it fails, fix the cause shown in the log and reload once; don't reload in a loop (Let's Encrypt rate-limits failed attempts).
 
 ## Verify Watchtower
 

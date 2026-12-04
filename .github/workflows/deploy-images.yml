@@ -29,7 +29,7 @@ on:
     branches: [deploy]
     paths-ignore:                                  # these don't change any image
       - '**/*.md'
-      - 'ANTSoftFederation.AppHost/aspire-output/**'
+      - 'ANTSoftFederation.AppHost/**'             # the AppHost isn't in any image; it only generates the compose file
 
 concurrency:
   group: cd-deploy
