@@ -115,7 +115,7 @@ public static class ApplicationServiceRegistrations
              .WithLifetime(ContainerLifetime.Persistent).WithDataVolume()
              .WithOtlpExporter();
 
-        var ollamaChatModel = chatModel.AddModel("ollama-chat", "qwen3:8b");
+        var ollamaChatModel = chatModel.AddModel("ollama-chat", "qwen3:8b"); // "qwen3:8b" "Qwen4-35B-A3B");
         var embeddingModel = chatModel.AddModel("ollama-embeddings", "qwen3-embedding:0.6b");
 
         var postgres = builder.AddPostgres("postgres", postgresUsr, postgresPwd)
