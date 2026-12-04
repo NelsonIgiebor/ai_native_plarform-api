@@ -38,8 +38,7 @@ images=(
   "SORTE_PAYMENT_SERVICE_IMAGE|ANTSoftFederation.PaymentGateway/SorteFederation.PaymentGateway.csproj|SorteFederation.PaymentGateway.dll"
   "SORTE_PORTAL_BUILDER_IMAGE|ANTSoftFederation.Builders/SorteFederation.Builders.csproj|SorteFederation.Builders.dll"
   "SORTE_PORTAL_SERVICE_IMAGE|ANTSoftFederation.Portal/SorteFederation.Portal.csproj|SorteFederation.Portal.dll"
-  "SORTE_REALTIME_SERVICE_IMAGE|ANTSoftFederation.Realtime/SorteFederation.Realtime.csproj|SorteFederation.Realtime.dll"
-  "SORTE_WEB_SITE_IMAGE|ANTSoftFederation.WebSite/SorteFederation.WebSite.csproj|SorteFederation.WebSite.dll"
+  "SORTE_REALTIME_SERVICE_IMAGE|ANTSoftFederation.Realtime/SorteFederation.Realtime.csproj|SorteFederation.Realtime.dll" 
 )
 
 REPO_ROOT="$(cd -- "$APPHOST_DIR/.." && pwd)"
