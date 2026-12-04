@@ -5,8 +5,20 @@ using System.Text.Json;
 
 namespace SorteFederation.Builders.Services;
 
-public sealed class FormRuntimeService(BuilderDbContext metadata)
+public sealed class FormRuntimeService
 {
+    private readonly BuilderDbContext metadata;
+    private readonly TenantRuntimeContextFactory? runtimeFactory;
+
+    public FormRuntimeService(BuilderDbContext metadata, TenantRuntimeContextFactory runtimeFactory)
+    {
+        this.metadata = metadata;
+        this.runtimeFactory = runtimeFactory;
+    }
+
+    // Metadata-only consumers use field access checks and do not prepare runtime records.
+    public FormRuntimeService(BuilderDbContext metadata) => this.metadata = metadata;
+
     public async Task<bool> CanReadFieldAsync(Guid tenantId, Guid objectId, string fieldKey,
         System.Security.Claims.ClaimsPrincipal? user, CancellationToken token)
     {
@@ -55,9 +67,13 @@ public sealed class FormRuntimeService(BuilderDbContext metadata)
                     : await metadata.Objects.AsNoTracking().Where(x => x.Id == configuredTargetObjectId &&
                             x.TenantId == tenantId && x.ApplicationId == applicationId)
                         .Select(x => (Guid?)x.Id).SingleOrDefaultAsync(token);
-                if (value.ValueKind != JsonValueKind.String || !Guid.TryParse(value.GetString(), out var recordId) ||
-                    targetObjectId is null ||
-                    !await metadata.Records.AsNoTracking().AnyAsync(x => x.Id == recordId && x.TenantId == tenantId && x.ObjectId == targetObjectId.Value, token))
+                if (value.ValueKind != JsonValueKind.String || !Guid.TryParse(value.GetString(), out var recordId) || targetObjectId is null)
+                    throw new ArgumentException($"Field '{field.Key}' must reference a record in its configured lookup table.");
+                var runtimeFactory = this.runtimeFactory ??
+                    throw new InvalidOperationException("Runtime record validation requires a tenant runtime context factory.");
+                await using var runtime = await runtimeFactory.CreateAsync(tenantId, token);
+                if (!await runtime.Records.AsNoTracking().AnyAsync(x =>
+                        x.Id == recordId && x.TenantId == tenantId && x.ObjectId == targetObjectId.Value, token))
                     throw new ArgumentException($"Field '{field.Key}' must reference a record in its configured lookup table.");
             }
             if (field.Type == BuilderFieldType.Decimal && config.RootElement.TryGetProperty("formula", out var formula))

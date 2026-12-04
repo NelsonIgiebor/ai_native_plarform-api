@@ -1,9 +1,12 @@
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
 
 namespace SorteFederation.Builders.Migrations.BuilderDb;
 
+[DbContext(typeof(BuilderDbContext))]
+[Migration("20261203090000_AddScheduledJobRunOutcome")]
 public partial class AddScheduledJobRunOutcome : Migration
 {
     protected override void Up(MigrationBuilder migrationBuilder)

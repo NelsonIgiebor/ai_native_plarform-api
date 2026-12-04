@@ -19,10 +19,10 @@ public static class ApplicationServiceRegistrations
 
         static int GetPort(IConfiguration configuration, string key, int fallback) => int.TryParse(configuration[key], out var port) && port is > 0 and <= 65535 ? port : fallback;
 
-        var mailpit = builder.AddMailPit(name: "mailpit", httpPort: 8025, smtpPort: 1025)
+        /*var mailpit = builder.AddMailPit(name: "mailpit", httpPort: 8025, smtpPort: 1025)
                              .WithDataVolume("mailpit-data")
                              .ExcludeFromManifest()
-                             ;
+                             ;*/
 
         var dockerComposeEnvironment = builder.AddDockerComposeEnvironment("env");
 
@@ -66,6 +66,18 @@ public static class ApplicationServiceRegistrations
             .WithDataVolume("sorte-rabbitmq_vol")
             .WithLifetime(ContainerLifetime.Persistent);
 
+       /* builder.AddContainer("caddy-proxy", "caddy:2-alpine")
+                            .WithContainerName("caddy-proxy")
+                            .WithVolume(name: "caddy-data", target: "/data")
+                            .WithVolume(name: "caddy-config", target: "/config")
+                            .WithEndpoint(port: GetPort(builder.Configuration, "CaddyProxy:HttpPort", 8080), targetPort: 80, scheme: "http", name: "http", isProxied: false, isExternal: true)
+                            .WithEndpoint(port: GetPort(builder.Configuration, "CaddyProxy:AdminPort", 8181), targetPort: 81, scheme: "http", name: "admin", isProxied: false, isExternal: true)
+                            .WithEndpoint(port: GetPort(builder.Configuration, "CaddyProxy:HttpsPort", 8443), targetPort: 443, scheme: "https", name: "https", isProxied: false, isExternal: true)
+                            .WithExternalHttpEndpoints()
+                            .WithEnvironment("TZ", "Europe/Istanbul")
+                            .WithEnvironment("DISABLE_IPV6", "true")
+                            .WithLifetime(ContainerLifetime.Persistent);*/
+
         builder.AddContainer("nginx-proxy-manager", "jc21/nginx-proxy-manager:latest")
                             .WithContainerName("nginx-proxy-manager")
                             .WithVolume(name: "nginx-proxy-manager-data", target: "/data")
@@ -77,6 +89,7 @@ public static class ApplicationServiceRegistrations
                             .WithEnvironment("TZ", "Europe/Istanbul")
                             .WithEnvironment("DISABLE_IPV6", "true")
                             .WithLifetime(ContainerLifetime.Persistent);
+
 
         var gotify = builder.AddContainer("gotify", "gotify/server")
                             // .WithBindMount(source: "gotify_data", target: "/app/data")

@@ -174,6 +174,7 @@ app.UseCors("SortePolicy");
 
 app.UseAuthentication();
 app.UseAuthorization();
+
 app.Use(async (context, next) =>
 {
     if (context.User.Identity?.IsAuthenticated == true &&
@@ -228,8 +229,6 @@ await using (var scope = app.Services.CreateAsyncScope())
     //    await DevelopmentSeed.SeedAsync(metadataDb);
 }
 
-// app.UseTickerQ();
-
 app.MapScalarApiReference(o =>
 {
     o.DarkMode = true;
@@ -270,10 +269,13 @@ var buildersApi = app.MapGroup("/api/v1")
 
 app.MapEndpoints(buildersApi);
 SorteFederation.Builders.Endpoints.Connectors.IntegrationWebhookEndpoints.Map(app);
+
 PublishedApplicationAiEndpoints.Map(app.MapGroup("/api/v1").WithTags("Published application AI").RequireRateLimiting("builders-api"));
+
 app.MapMcp("/api/v1/published-runtime/mcp")
     .RequireAuthorization(PublishedApplicationAiEndpoints.RuntimeUserPolicy)
     .RequireRateLimiting("builders-api");
+
 BuilderApplicationUserEndpoints.MapEndpoint(app.MapGroup("/api/v1").WithTags("Builders"));
 BuilderWorkspaceEndpoints.Map(app.MapGroup("/api/v1").WithTags("Builders"));
 TenantAccessEndpoints.Map(app.MapGroup("/api/v1").WithTags("Builders"));
@@ -290,9 +292,6 @@ AppContext.SetSwitch("Npgsql.EnableLegacyTimestampBehavior", true);
 
 if (File.Exists(Path.Combine(spaRoot, "index.html")))
 {
-    // Static assets are served by the earlier UseStaticFiles middleware.
-    // Use a fallback endpoint for Angular routes instead of SpaDefaultPageMiddleware,
-    // which can fail when the packaged SPA file provider differs from the web root.
     app.MapFallbackToFile("index.html");
 }
 else
