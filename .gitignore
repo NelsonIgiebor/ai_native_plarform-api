@@ -403,3 +403,5 @@ AGENTS.md
 # Local databases, runtime state, and service data.
 ANTSoftFederation.DesignerStudio/Contents/Data/sorteDesignStudio.db-shm
 ANTSoftFederation.DesignerStudio/Contents/Data/sorteDesignStudio.db-wal
+
+ANTSoftFederation.AppHost/aspire-output/server/

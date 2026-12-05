@@ -51,4 +51,10 @@
 	  <Folder Include="DataDbContext\Entities\" />
 	</ItemGroup>
 
+	<!-- Dockerfile.project uses `dotnet build`, which does not copy wwwroot for web projects.
+	     Copy it to the build output so the UI ends up in the image (same as Builders). -->
+	<ItemGroup>
+		<Content Update="wwwroot\**\*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+	</ItemGroup>
+
 </Project>
