@@ -91,7 +91,7 @@ public static class ApplicationServiceRegistrations
                             .WithLifetime(ContainerLifetime.Persistent);
 
         var seq = builder.AddSeq("seq")
-                         .WithDataVolume("seq-data")
+                      //   .WithDataVolume("seq-data")
                          .WithExternalHttpEndpoints()
                          .WithEnvironment("ACCEPT_EULA", "Y")
                          .WithLifetime(ContainerLifetime.Persistent)
