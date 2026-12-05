@@ -15,9 +15,9 @@
 		<PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="11.0.0" />
 		<PackageReference Include="Microsoft.Extensions.AI" Version="11.0.1" />
 		<PackageReference Include="NAudio" Version="3.3.0" />
-		<PackageReference Include="Scalar.AspNetCore" Version="3.4.2" />
+		<PackageReference Include="Scalar.AspNetCore" Version="3.4.3" />
 
-		<PackageReference Include="Aspire.Hosting.AppHost" Version="17.0.0" />
+		<PackageReference Include="Aspire.Hosting.AppHost" Version="17.0.1" />
 		<PackageReference Include="Aspire.Hosting.PostgreSQL" Version="17.1.0-preview.1.26603.3" />
 		<PackageReference Include="Aspire.Hosting.RabbitMQ" Version="17.1.0-preview.1.26603.3" />
 		
@@ -60,7 +60,7 @@
 		<PackageReference Include="Asp.Versioning.Mvc.ApiExplorer" Version="10.2.1" />
 		<PackageReference Include="PdfPig" Version="0.1.16" />
 
-		<PackageReference Include="ModelContextProtocol" Version="2.4.0" />
+		<PackageReference Include="ModelContextProtocol" Version="2.4.1" />
 
 		<PackageReference Include="MailKit" Version="5.0.0" />
 		<PackageReference Include="MimeKit" Version="5.0.0" />
