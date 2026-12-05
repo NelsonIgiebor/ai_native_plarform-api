@@ -342,6 +342,7 @@ public sealed class BuilderDbContext(DbContextOptions<BuilderDbContext> options,
         modelBuilder.Entity<BuilderReport>().HasIndex(x => new { x.TenantId, x.ApplicationId, x.Key }).IsUnique();
         modelBuilder.Entity<BuilderFeatureFlag>().HasIndex(x => new { x.TenantId, x.ApplicationId, x.Key }).IsUnique();
         modelBuilder.Entity<BuilderScheduledJob>().HasIndex(x => new { x.TenantId, x.ApplicationId, x.Key }).IsUnique();
+        modelBuilder.Entity<BuilderScheduledJob>().HasIndex(x => new { x.Enabled, x.ScheduleType, x.RunAt });
         modelBuilder.Entity<BuilderFeatureFlag>().Property(x => x.RulesJson).HasColumnType("jsonb");
         modelBuilder.Entity<BuilderScheduledJob>().Property(x => x.ActionJson).HasColumnType("jsonb");
         modelBuilder.Entity<BuilderScheduledJob>().Property(x => x.SchedulerJobId).HasMaxLength(200);

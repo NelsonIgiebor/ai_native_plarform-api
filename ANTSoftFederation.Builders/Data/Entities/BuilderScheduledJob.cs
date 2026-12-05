@@ -17,4 +17,6 @@ public sealed class BuilderScheduledJob : BuilderEntity
     public bool? LastRunSucceeded { get; set; }
     public string? LastRunError { get; set; }
     public DateTimeOffset? NextRunAt { get; set; }
+    public Guid? ExecutionLeaseId { get; set; }
+    public DateTimeOffset? ExecutionLeaseAt { get; set; }
 }

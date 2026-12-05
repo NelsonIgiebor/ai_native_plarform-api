@@ -38,10 +38,7 @@ if (!File.Exists(Path.Combine(spaRoot, "index.html")))
 
 builder.WebHost.UseWebRoot(spaRoot);
 
-var hangfireConnection = builder.Configuration.GetConnectionString("UppaPlatformBuilderDb2027")
-    ?? builder.Configuration.GetConnectionString("builders-db")
-    ?? builder.Configuration.GetConnectionString("UppaPortalDb")
-    ?? throw new InvalidOperationException("Aspire PostgreSQL connection for Builder scheduled jobs is required.");
+var hangfireConnection = BuilderDatabaseConnectionString.Resolve(builder.Configuration);
 builder.Services.AddHangfire(configuration => configuration
     .SetDataCompatibilityLevel(CompatibilityLevel.Version_180)
     .UseSimpleAssemblyNameTypeSerializer()

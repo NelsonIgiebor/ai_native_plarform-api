@@ -7,6 +7,7 @@ public static class ApplicationServiceExtensions
 {
     public static IHostApplicationBuilder AddApplicationServices(this IHostApplicationBuilder builder)
     {
+        var builderDatabaseConnection = BuilderDatabaseConnectionString.Resolve(builder.Configuration);
         var encryptionKey = builder.Configuration["Encryption:Key"];
         if (string.IsNullOrWhiteSpace(encryptionKey) || Encoding.UTF8.GetByteCount(encryptionKey) is not (16 or 24 or 32))
             throw new InvalidOperationException("Encryption:Key must be configured as a 16, 24, or 32-byte AES key.");
@@ -102,15 +103,11 @@ public static class ApplicationServiceExtensions
         builder.Services.AddHttpClient("blob-documents", client => client.Timeout = TimeSpan.FromMinutes(2));
 
         builder.Services.AddDbContext<BuilderDbContext>(options =>
-            options.UseNpgsql(builder.Configuration.GetConnectionString("UppaPlatformBuilderDb2027")
-                ?? builder.Configuration.GetConnectionString("builders-db")
-                ?? builder.Configuration.GetConnectionString("ANTPortalDb") ?? throw new InvalidOperationException("Aspire PostgreSQL connection 'ANTPortalDb' is required."),
+            options.UseNpgsql(builderDatabaseConnection,
                 npgsql => npgsql.UseQuerySplittingBehavior(QuerySplittingBehavior.SplitQuery)));
 
         builder.Services.AddDbContext<TenantRuntimeDbContext>(options =>
-            options.UseNpgsql(builder.Configuration.GetConnectionString("UppaPlatformBuilderDb2027")
-                ?? builder.Configuration.GetConnectionString("builders-db")
-                ?? builder.Configuration.GetConnectionString("UppaPortalDb") ?? throw new InvalidOperationException("Aspire PostgreSQL connection 'ANTPortalDb' is required."),
+            options.UseNpgsql(builderDatabaseConnection,
                 npgsql => npgsql.UseVector()
                     .MigrationsAssembly(typeof(TenantRuntimeDbContext).Assembly.FullName)
                     .MigrationsHistoryTable("__EFMigrationsHistory", "builders_runtime")
@@ -348,6 +345,7 @@ public static class ApplicationServiceExtensions
         builder.Services.AddScoped<ScheduledJobRegistrationService>();
         builder.Services.AddTransient<ScheduledJobExecutor>();
         builder.Services.AddHostedService<ScheduledJobRegistrationReconciler>();
+        builder.Services.AddHostedService<ScheduledJobExecutionWorker>();
         builder.Services.Configure<ScheduledJobRetryOptions>(builder.Configuration.GetSection("ScheduledJobs:Retry"));
 
         builder.Services.AddScoped<IScheduledJobActionHandler, PlatformScheduledActionHandler>();
@@ -399,14 +397,7 @@ public static class ApplicationServiceExtensions
     public static IServiceCollection AddDatabase<T>(this IServiceCollection services, IConfiguration configuration)
          where T : DbContext
     {
-        var connectionStr = configuration.GetConnectionString("UppaPlatformBuilderDb2027")
-            ?? configuration.GetConnectionString("builders-db") 
-            ?? configuration.GetConnectionString("DefaultConnection");
-
-        if (string.IsNullOrWhiteSpace(connectionStr))
-        {
-            throw new InvalidOperationException("Database connection string is missing. Configure an Aspire PostgreSQL connection (UppaPlatformBuilderDb2027, builders-db, or UppaPortalDb).");
-        }
+        var connectionStr = BuilderDatabaseConnectionString.Resolve(configuration);
 
         services.AddDbContext<T>(options =>
         {

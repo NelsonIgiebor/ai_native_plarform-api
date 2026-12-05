@@ -24,13 +24,16 @@ public sealed class ScheduledJobRegistrationService(
 
         if (string.Equals(job.ScheduleType, "once", StringComparison.OrdinalIgnoreCase))
         {
-            if (job.SchedulerJobId is not null) return;
             if (job.RunAt is null)
                 throw new InvalidOperationException("A one-time schedule must have a run time.");
-            var runAt = job.RunAt.Value;
-            var dueAt = runAt <= DateTimeOffset.UtcNow ? DateTimeOffset.UtcNow : runAt;
-            job.SchedulerJobId = backgroundJobs.Schedule<ScheduledJobExecutor>(
-                executor => executor.ExecuteAsync(job.Id), dueAt);
+            if (job.LastRunAt is not null)
+                throw new InvalidOperationException("A completed one-time schedule cannot be enabled again. Create a new schedule.");
+
+            // Clean up a legacy Hangfire registration when an existing one-time job is
+            // touched after the database-backed scheduler is deployed.
+            if (job.SchedulerJobId is { Length: > 0 } legacyId)
+                backgroundJobs.Delete(legacyId);
+            job.SchedulerJobId = null;
             job.NextRunAt = job.RunAt;
         }
         else
@@ -67,6 +70,8 @@ public sealed class ScheduledJobRegistrationService(
         }
         job.SchedulerJobId = null;
         job.NextRunAt = null;
+        job.ExecutionLeaseId = null;
+        job.ExecutionLeaseAt = null;
         job.UpdatedAt = DateTimeOffset.UtcNow;
         job.Version++;
         await db.SaveChangesAsync(token);
@@ -82,10 +87,31 @@ public sealed class ScheduledJobRegistrationService(
             return;
         }
 
-        // One-time jobs are not recreated by reconciliation: scheduling and storing
-        // their Hangfire ID are separate writes, so two replicas or a partial failure
-        // could otherwise enqueue duplicate external effects.
-        if (string.Equals(job.ScheduleType, "once", StringComparison.OrdinalIgnoreCase)) return;
+        // One-time jobs are claimed directly from the database. Clear any registration
+        // left by an older version and restore their visible due time idempotently.
+        if (string.Equals(job.ScheduleType, "once", StringComparison.OrdinalIgnoreCase))
+        {
+            var changed = false;
+            if (job.SchedulerJobId is { Length: > 0 } legacyId)
+            {
+                backgroundJobs.Delete(legacyId);
+                job.SchedulerJobId = null;
+                changed = true;
+            }
+            var nextRunAt = job.LastRunAt is null ? job.RunAt : null;
+            if (job.NextRunAt != nextRunAt)
+            {
+                job.NextRunAt = nextRunAt;
+                changed = true;
+            }
+            if (changed)
+            {
+                job.UpdatedAt = DateTimeOffset.UtcNow;
+                job.Version++;
+                await db.SaveChangesAsync(token);
+            }
+            return;
+        }
 
         var cron = ToHangfireCron(job.Schedule);
         if (!ScheduledJobTimeZones.TryGet(job.TimeZoneId, out var timeZone))
@@ -158,6 +184,12 @@ public sealed class ScheduledJobExecutor(
         var db = scope.ServiceProvider.GetRequiredService<BuilderDbContext>();
         var job = await db.ScheduledJobs.AsNoTracking().SingleOrDefaultAsync(x => x.Id == jobId);
         if (job is null || !job.Enabled) return;
+        if (string.Equals(job.ScheduleType, "once", StringComparison.OrdinalIgnoreCase))
+        {
+            // Legacy Hangfire one-time jobs may still be queued when the database
+            // scheduler is introduced. The database worker owns these occurrences.
+            return;
+        }
         await dispatcher.DispatchAsync(new BuilderScheduledJobMessage(job.Id, job.TenantId,
             job.ApplicationId, job.Key, job.Schedule, job.ActionType, job.ActionJson, job.Enabled));
     }

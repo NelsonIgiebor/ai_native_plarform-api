@@ -969,6 +969,12 @@ namespace SorteFederation.Builders.Migrations.BuilderDb
                     b.Property<bool>("Enabled")
                         .HasColumnType("boolean");
 
+                    b.Property<DateTimeOffset?>("ExecutionLeaseAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("ExecutionLeaseId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("Key")
                         .IsRequired()
                         .HasColumnType("text");
@@ -1000,6 +1006,8 @@ namespace SorteFederation.Builders.Migrations.BuilderDb
 
                     b.HasIndex("TenantId", "ApplicationId", "Key")
                         .IsUnique();
+
+                    b.HasIndex("Enabled", "ScheduleType", "RunAt");
 
                     b.ToTable("Connectors", "builders");
                 });

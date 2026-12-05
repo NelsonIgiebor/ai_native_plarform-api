@@ -8,4 +8,5 @@ public sealed record BuilderScheduledJobMessage(
     string Schedule,
     string ActionType,
     string ActionJson,
-    bool Enabled);
+    bool Enabled,
+    Guid? ExecutionLeaseId = null);
