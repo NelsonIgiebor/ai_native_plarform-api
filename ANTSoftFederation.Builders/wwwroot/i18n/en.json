@@ -1,7 +1,7 @@
 {
   "authPage": {
     "loginEyebrow": "Your next big idea starts here",
-    "welcomeTitle": "Welcome to Zetpx Builder",
+    "welcomeTitle": "Welcome to UppaPlatform Builder",
     "welcomeCopy": "Your ideas. Your workspace. Endless possibilities.",
     "accountType": "Choose account type",
     "individual": "Individual",
@@ -746,7 +746,7 @@
   "language": "Language",
   "menu": "Menu",
   "auth": {
-    "eyebrow": "Zetpx Builder",
+    "eyebrow": "UppaPlatform Builder",
     "heroTitle": "Build the future of work, today.",
     "heroText": "With more than 20 years of experience and a team of 42 specialists, Antsoft helps organizations modernize the way they work. From ERP and integrations to training and support, we help teams turn complex processes into practical digital solutions.",
     "heroSlideTwoTitle": "Make every process work better.",
@@ -857,7 +857,7 @@
     "createAccount": "Create an account"
   },
   "landing": {
-    "brand": "Zetpx builder",
+    "brand": "UppaPlatform builder",
     "brandTagline": "Your software consultant",
     "brandProduct": "BUILDER",
     "navPlatform": "Platform",
@@ -868,14 +868,14 @@
     "explorePlatform": "Explore the platform",
     "heroEyebrow": "Your ideas, ready for work",
     "heroTitle": "ERP systems record what businesses do. ",
-    "heroTitleAccent": "ZETPX, on the other hand, understands how businesses operate.",
+    "heroTitleAccent": "UppaPlatform, on the other hand, understands how businesses operate.",
     "heroText": "Turn everyday processes into purpose-built business apps. Design pages, organize data, automate approvals, and publish from one visual workspace.",
     "heroBenefitsLabel": "Builder benefits",
     "heroBenefitOne": "Visual app design",
     "heroBenefitTwo": "Connected workflows",
     "heroBenefitThree": "Flexible publishing",
-    "previewLabel": "Illustration of a business app created with Zetpx Builder",
-    "previewWorkspace": "Zetpx Builder · Workspace",
+    "previewLabel": "Illustration of a business app created with UppaPlatform Builder",
+    "previewWorkspace": "UppaPlatform Builder · Workspace",
     "previewStatus": "Ready to publish",
     "previewKicker": "Application overview",
     "previewTitle": "Purchase requests",
@@ -916,7 +916,7 @@
       "dataText": "Model records and relationships, then use that information across forms, lists, and reports.",
       "releaseLabel": "Deliver",
       "releaseTitle": "Publish for the way your team works",
-      "releaseText": "Make applications available from your Zetpx workspace or prepare source projects for hosting in your own environment.",
+      "releaseText": "Make applications available from your UppaPlatform workspace or prepare source projects for hosting in your own environment.",
       "processTitle": "ERP — Tiger 3 and J-Platform",
       "processText": "Manage enterprise resource planning, finance, accounting, distribution, and operations from a central system.",
       "customerTitle": "CRM — customer relationship management",

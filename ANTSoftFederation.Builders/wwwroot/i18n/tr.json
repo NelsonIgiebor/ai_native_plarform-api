@@ -1,7 +1,7 @@
 {
   "authPage": {
     "loginEyebrow": "Bir sonraki büyük fikriniz burada başlıyor",
-    "welcomeTitle": "Zetpx Builder'a hoş geldiniz",
+    "welcomeTitle": "UppaPlatform Builder'a hoş geldiniz",
     "welcomeCopy": "Fikirleriniz. Çalışma alanınız. Sınırsız olasılıklar.",
     "accountType": "Hesap türünü seçin",
     "individual": "Bireysel",
@@ -746,9 +746,9 @@
   "language": "Dil",
   "menu": "Menü",
   "auth": {
-    "eyebrow": "Zetpx Builder",
+    "eyebrow": "UppaPlatform Builder",
     "heroTitle": "Geleceğin İşini Bugünden Başlatıyoruz.",
-    "heroText": "Zetpx Bilişim olarak, 20 yılı aşkın deneyimimiz ve 42 kişilik uzman ekibimizle LOGO Yazılım’ın Kurumsal ve Çözüm Ortağıyız. Lisans, proje, entegrasyon, eğitim ve destek hizmetleriyle 300’den fazla müşterimize eş zamanlı destek sağlıyoruz. ERP, veritabanı, donanım, ağ yönetimi ve özel yazılım çözümleri sunarak işletmelerin dijital dönüşümünü hızlandırıyor, sürdürülebilir ve verimli iş süreçleri oluşturmasına katkı sağlıyoruz.",
+    "heroText": "UppaPlatform Bilişim olarak, 20 yılı aşkın deneyimimiz ve 42 kişilik uzman ekibimizle LOGO Yazılım’ın Kurumsal ve Çözüm Ortağıyız. Lisans, proje, entegrasyon, eğitim ve destek hizmetleriyle 300’den fazla müşterimize eş zamanlı destek sağlıyoruz. ERP, veritabanı, donanım, ağ yönetimi ve özel yazılım çözümleri sunarak işletmelerin dijital dönüşümünü hızlandırıyor, sürdürülebilir ve verimli iş süreçleri oluşturmasına katkı sağlıyoruz.",
     "heroSlideTwoTitle": "Her süreci daha iyi çalışır hâle getirin.",
     "heroSlideTwoText": "Ekiplerinizi, verilerinizi ve günlük operasyonlarınızı bir araya getirin. Kurumunuzun ihtiyaç duyduğu araçları oluşturun, büyüdükçe uyarlayın ve herkesin işini daha net biçimde yönetmesini sağlayın.",
     "heroImageAlt": "Dijital bir iş uygulaması üzerinde birlikte çalışan insanlar",
@@ -866,7 +866,7 @@
     }
   },
   "landing": {
-    "brand": "Zetpx Builder",
+    "brand": "UppaPlatform Builder",
     "brandTagline": "Yazılım danışmanınız",
     "brandProduct": "BUILDER",
     "navPlatform": "Platform",
@@ -877,14 +877,14 @@
     "explorePlatform": "Platformu keşfedin",
     "heroEyebrow": "Fikirleriniz kullanıma hazır olsun",
     "heroTitle": "ERP sistemleri işletmelerin ne yaptığını kaydeder, ",
-    "heroTitleAccent": " ZETPX ise işletmelerin nasıl çalıştığını anlar.",
+    "heroTitleAccent": " UppaPlatform ise işletmelerin nasıl çalıştığını anlar.",
     "heroText": "Günlük iş süreçlerinizi amaca uygun iş uygulamalarına dönüştürün. Sayfaları tasarlayın, verileri düzenleyin, onayları otomatikleştirin ve tek bir görsel çalışma alanından yayınlayın.",
     "heroBenefitsLabel": "Builder avantajları",
     "heroBenefitOne": "Görsel uygulama tasarımı",
     "heroBenefitTwo": "Birbirine bağlı iş akışları",
     "heroBenefitThree": "Esnek yayınlama",
-    "previewLabel": "Zetpx Builder ile oluşturulmuş bir iş uygulamasının örnek görünümü",
-    "previewWorkspace": "Zetpx Builder · Çalışma alanı",
+    "previewLabel": "UppaPlatform Builder ile oluşturulmuş bir iş uygulamasının örnek görünümü",
+    "previewWorkspace": "UppaPlatform Builder · Çalışma alanı",
     "previewStatus": "Yayınlamaya hazır",
     "previewKicker": "Uygulama özeti",
     "previewTitle": "Satın alma talepleri",
@@ -925,7 +925,7 @@
       "dataText": "Kayıtları ve ilişkileri modelleyin; bu bilgileri formlarda, listelerde ve raporlarda kullanın.",
       "releaseLabel": "Yayınlama",
       "releaseTitle": "Ekibinizin çalışma biçimine göre yayınlayın",
-      "releaseText": "Uygulamaları Zetpx çalışma alanınızda kullanıma açın veya kendi ortamınızda barındırmak üzere kaynak proje hazırlayın."
+      "releaseText": "Uygulamaları UppaPlatform çalışma alanınızda kullanıma açın veya kendi ortamınızda barındırmak üzere kaynak proje hazırlayın."
     },
     "learnMore": "Builder'ı keşfedin",
     "stepsEyebrow": "Yayına giden basit yol",
