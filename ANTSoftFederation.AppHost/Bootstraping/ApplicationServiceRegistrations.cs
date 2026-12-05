@@ -90,7 +90,7 @@ public static class ApplicationServiceRegistrations
                             .WithEnvironment("DISABLE_IPV6", "true")
                             .WithLifetime(ContainerLifetime.Persistent);
 
-        var seq = builder.AddSeq("seq").ExcludeFromManifest()
+        var seq = builder.AddSeq("seq")
                          .WithDataVolume("seq-data")
                          .WithExternalHttpEndpoints()
                          .WithEnvironment("ACCEPT_EULA", "Y")
