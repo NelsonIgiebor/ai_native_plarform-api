@@ -1,6 +1,6 @@
 # Generic Dockerfile for the .NET services in this repository.
 # Build from the /Api repository root and supply PROJECT_PATH and APP_ASSEMBLY.
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 WORKDIR /src
 
 COPY . .
@@ -13,7 +13,7 @@ RUN test -n "$PROJECT_PATH" \
     && dotnet build "$PROJECT_PATH" --configuration Release --output /app/publish --no-restore \
     && test -f "/app/publish/${APP_ASSEMBLY}"
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS final
+FROM mcr.microsoft.com/dotnet/aspnet:11.0 AS final
 WORKDIR /app
 
 ARG APP_ASSEMBLY
@@ -21,8 +21,11 @@ ENV APP_ASSEMBLY=${APP_ASSEMBLY}
 ENV ASPNETCORE_URLS=http://+:8080
 EXPOSE 8080
 
-COPY --from=build /app/publish .
+# Set the owner while copying. A recursive chown afterwards would store a second full copy of
+# every file in a new layer, roughly doubling the app's share of the image size.
+COPY --from=build --chown=app:app /app/publish .
 RUN mkdir -p /app/Contents/Data /app/contents/companies-logo /app/content/temp /app/App_Data/ScheduledReports /data \
-    && chown -R ${APP_UID}:${APP_UID} /app /data
+    && chown app:app /app /app/Contents /app/Contents/Data /app/contents /app/contents/companies-logo \
+                     /app/content /app/content/temp /app/App_Data /app/App_Data/ScheduledReports /data
 USER $APP_UID
 ENTRYPOINT ["sh", "-c", "exec dotnet \"$APP_ASSEMBLY\""]

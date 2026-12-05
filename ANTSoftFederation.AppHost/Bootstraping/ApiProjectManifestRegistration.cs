@@ -93,8 +93,10 @@ internal static class ApiProjectManifestRegistration
             if (waitActions.ContainsKey(definition.Name) || referenceActions.ContainsKey(definition.Name))
                 throw new InvalidDataException($"API resource name '{definition.Name}' is already in use.");
 
-            var service = builder.AddDotnetProject(definition.Name, projectPath)
-                .WithHttpHealthCheck(definition.HealthPath, endpointName: definition.EndpointName);
+            var service = builder.AddDotnetProject(definition.Name, projectPath);
+            // An empty "healthPath" opts out (e.g. the static web site has no /health endpoint).
+            if (!string.IsNullOrWhiteSpace(definition.HealthPath))
+                service.WithHttpHealthCheck(definition.HealthPath, endpointName: definition.EndpointName);
 
             if (definition.DirectEndpoint)
                 service.WithEndpoint(definition.EndpointName, endpoint => endpoint.IsProxied = false);

@@ -165,6 +165,7 @@
     },
     {
       "name": "integrations-logo",
+      "enabled": false,
       "project": "../SorteFederation.Integrations.Logo/SorteFederation.Integrations.Logo.csproj",
       "environment": {
         "Auth__Jwt__Issuer": "uppa.portal",
@@ -196,6 +197,12 @@
           "displayText": "uppa Integrations API Docs."
         }
       ],
+      "watchtower": true
+    },
+    {
+      "name": "web-site",
+      "project": "../ANTSoftFederation.WebSite/SorteFederation.WebSite.csproj",
+      "healthPath": "",
       "watchtower": true
     },
     {

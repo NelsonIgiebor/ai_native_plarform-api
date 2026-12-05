@@ -40,7 +40,11 @@ public class DatabaseService
 
     private string GetConnectionString(string aspireName, string fallbackName)
     {
-        return _configuration.GetConnectionString("SortePlatformDb2027")
+        // Compose/Aspire publish the Portal DB as ConnectionStrings:UppaPlatformDb2027. Keep the
+        // pre-rename name as a fallback; without a match this falls through to appsettings
+        // (Host=localhost), which inside a container means 127.0.0.1 and connection refused.
+        return _configuration.GetConnectionString("UppaPlatformDb2027")
+            ?? _configuration.GetConnectionString("SortePlatformDb2027")
             ?? _configuration.GetConnectionString(aspireName)
             ?? _configuration.GetConnectionString("SortePortalDb2026")
             ?? _configuration.GetConnectionString("AntMasterDatabase")
