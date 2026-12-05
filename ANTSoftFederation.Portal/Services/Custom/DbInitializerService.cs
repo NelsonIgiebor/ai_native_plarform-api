@@ -32,7 +32,7 @@ public class DbInitializerService : IDbInitializerService
             _logger.LogInformation("Ensure User Management Database");
 
             using var serviceScope = _scopeFactory.CreateScope();
-            using var context = serviceScope.ServiceProvider.GetService<ANTSoftPortalDbContext>();
+            using var context = serviceScope.ServiceProvider.GetService<UppaPortalDbContext>();
 
             if (context.Database.CanConnect())
             {
@@ -67,7 +67,7 @@ public class DbInitializerService : IDbInitializerService
         try
         {
             using var serviceScope = _scopeFactory.CreateScope();
-            using var context = serviceScope.ServiceProvider.GetService<ANTSoftPortalDbContext>();
+            using var context = serviceScope.ServiceProvider.GetService<UppaPortalDbContext>();
 
             if (!context.ProjectApplications.Any())
             {

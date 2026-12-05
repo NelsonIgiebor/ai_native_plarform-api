@@ -28,7 +28,7 @@ services:
       - "aspire"
   messaging:
     image: "docker.io/library/rabbitmq:4.4-management"
-    container_name: "sorte-rabbitmq"
+    container_name: "UppaPlatform-rabbitmq"
     environment:
       RABBITMQ_DEFAULT_USER: "${RABBITMQ_USER}"
       RABBITMQ_DEFAULT_PASS: "${RABBITMQ_PASSWORD}"
@@ -41,39 +41,10 @@ services:
     volumes:
       - type: "volume"
         target: "/var/lib/rabbitmq"
-        source: "sorte-rabbitmq_vol"
+        source: "UppaPlatform-rabbitmq_vol"
         read_only: false
     networks:
       - "aspire"
-  sorte-realtime-service:
-    image: "${SORTE_REALTIME_SERVICE_IMAGE}"
-    environment:
-      OTEL_DOTNET_EXPERIMENTAL_OTLP_RETRY: "in_memory"
-      ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true"
-      Kestrel__Endpoints__http__Url: "http://*:11008"
-      Auth__Jwt__Issuer: "sorte.portal"
-      Auth__Jwt__Audience: "sorte"
-      Auth__Jwt__Key: "${JWT_SIGNING_KEY}"
-      RABBITMQ_DEFAULT_USER: "${RABBITMQ_USER}"
-      RABBITMQ_DEFAULT_PASSWORD: "${RABBITMQ_PASSWORD}"
-      ConnectionStrings__messaging: "amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@messaging:5672"
-      MESSAGING_HOST: "messaging"
-      MESSAGING_PORT: "5672"
-      MESSAGING_USERNAME: "${RABBITMQ_USER}"
-      MESSAGING_PASSWORD: "${RABBITMQ_PASSWORD}"
-      MESSAGING_URI: "amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@messaging:5672"
-      OTEL_EXPORTER_OTLP_ENDPOINT: "http://env-dashboard:18889"
-      OTEL_EXPORTER_OTLP_PROTOCOL: "grpc"
-      OTEL_SERVICE_NAME: "sorte-realtime-service"
-    expose:
-      - "11008"
-    depends_on:
-      messaging:
-        condition: "service_started"
-    networks:
-      - "aspire"
-    labels:
-      com.centurylinklabs.watchtower.enable: "true"
   gotify:
     image: "gotify/server:latest"
     environment:
@@ -116,47 +87,18 @@ services:
         condition: "service_started"
     networks:
       - "aspire"
-  sorte-payment-service:
-    image: "${SORTE_PAYMENT_SERVICE_IMAGE}"
-    environment:
-      OTEL_DOTNET_EXPERIMENTAL_OTLP_RETRY: "in_memory"
-      ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true"
-      Kestrel__Endpoints__http__Url: "http://*:11007"
-      Auth__Jwt__Issuer: "sorte.portal"
-      Auth__Jwt__Audience: "sorte"
-      Auth__Jwt__Key: "${JWT_SIGNING_KEY}"
-      RABBITMQ_DEFAULT_USER: "${RABBITMQ_USER}"
-      RABBITMQ_DEFAULT_PASSWORD: "${RABBITMQ_PASSWORD}"
-      ConnectionStrings__messaging: "amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@messaging:5672"
-      MESSAGING_HOST: "messaging"
-      MESSAGING_PORT: "5672"
-      MESSAGING_USERNAME: "${RABBITMQ_USER}"
-      MESSAGING_PASSWORD: "${RABBITMQ_PASSWORD}"
-      MESSAGING_URI: "amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@messaging:5672"
-      OTEL_EXPORTER_OTLP_ENDPOINT: "http://env-dashboard:18889"
-      OTEL_EXPORTER_OTLP_PROTOCOL: "grpc"
-      OTEL_SERVICE_NAME: "sorte-payment-service"
-    expose:
-      - "11007"
-    depends_on:
-      messaging:
-        condition: "service_started"
-    networks:
-      - "aspire"
-    labels:
-      com.centurylinklabs.watchtower.enable: "true"
-  sorte-platform-ollama:
+  ollama:
     image: "docker.io/ollama/ollama:0.34.4"
     environment:
       OTEL_EXPORTER_OTLP_ENDPOINT: "http://env-dashboard:18889"
       OTEL_EXPORTER_OTLP_PROTOCOL: "grpc"
-      OTEL_SERVICE_NAME: "sorte-platform-ollama"
+      OTEL_SERVICE_NAME: "ollama"
     expose:
       - "11434"
     volumes:
       - type: "volume"
         target: "/root/.ollama"
-        source: "sortefederation.apphost-ddc79b5ce3-sorte-platform-ollama-ollama"
+        source: "uppafederation.apphost-45f3e00741-ollama-ollama"
         read_only: false
     networks:
       - "aspire"
@@ -172,39 +114,89 @@ services:
     volumes:
       - type: "volume"
         target: "/var/lib/postgresql"
-        source: "sorte-platform-builder-portal-data"
+        source: "uppaplatform-builder-portal-data"
         read_only: false
     networks:
       - "aspire"
-  sorte-portal-service:
-    image: "${SORTE_PORTAL_SERVICE_IMAGE}"
+  realtime-service:
+    image: "${REALTIME_SERVICE_IMAGE}"
+    environment:
+      OTEL_DOTNET_EXPERIMENTAL_OTLP_RETRY: "in_memory"
+      ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true"
+      Kestrel__Endpoints__http__Url: "http://*:11008"
+      Auth__Jwt__Issuer: "uppa.portal"
+      Auth__Jwt__Audience: "uppa"
+      Auth__Jwt__Key: "${JWT_SIGNING_KEY}"
+      RABBITMQ_DEFAULT_USER: "${RABBITMQ_USER}"
+      RABBITMQ_DEFAULT_PASSWORD: "${RABBITMQ_PASSWORD}"
+      ConnectionStrings__messaging: "amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@messaging:5672"
+      MESSAGING_HOST: "messaging"
+      MESSAGING_PORT: "5672"
+      MESSAGING_USERNAME: "${RABBITMQ_USER}"
+      MESSAGING_PASSWORD: "${RABBITMQ_PASSWORD}"
+      MESSAGING_URI: "amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@messaging:5672"
+      OTEL_EXPORTER_OTLP_ENDPOINT: "http://env-dashboard:18889"
+      OTEL_EXPORTER_OTLP_PROTOCOL: "grpc"
+      OTEL_SERVICE_NAME: "realtime-service"
+    expose:
+      - "11008"
+    depends_on:
+      messaging:
+        condition: "service_started"
+    networks:
+      - "aspire"
+    labels:
+      com.centurylinklabs.watchtower.enable: "true"
+  payment-service:
+    image: "${PAYMENT_SERVICE_IMAGE}"
+    environment:
+      OTEL_DOTNET_EXPERIMENTAL_OTLP_RETRY: "in_memory"
+      ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true"
+      Kestrel__Endpoints__http__Url: "http://*:11007"
+      Auth__Jwt__Issuer: "uppa.portal"
+      Auth__Jwt__Audience: "uppa"
+      Auth__Jwt__Key: "${JWT_SIGNING_KEY}"
+      RABBITMQ_DEFAULT_USER: "${RABBITMQ_USER}"
+      RABBITMQ_DEFAULT_PASSWORD: "${RABBITMQ_PASSWORD}"
+      ConnectionStrings__messaging: "amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@messaging:5672"
+      MESSAGING_HOST: "messaging"
+      MESSAGING_PORT: "5672"
+      MESSAGING_USERNAME: "${RABBITMQ_USER}"
+      MESSAGING_PASSWORD: "${RABBITMQ_PASSWORD}"
+      MESSAGING_URI: "amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@messaging:5672"
+      OTEL_EXPORTER_OTLP_ENDPOINT: "http://env-dashboard:18889"
+      OTEL_EXPORTER_OTLP_PROTOCOL: "grpc"
+      OTEL_SERVICE_NAME: "payment-service"
+    expose:
+      - "11007"
+    depends_on:
+      messaging:
+        condition: "service_started"
+    networks:
+      - "aspire"
+    labels:
+      com.centurylinklabs.watchtower.enable: "true"
+  portal-service:
+    image: "${PORTAL_SERVICE_IMAGE}"
     environment:
       OTEL_DOTNET_EXPERIMENTAL_OTLP_RETRY: "in_memory"
       ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true"
       Kestrel__Endpoints__http__Url: "http://*:11006"
       ASPNETCORE_ENVIRONMENT: "Production"
-      Auth__Jwt__Issuer: "sorte.portal"
-      Auth__Jwt__Audience: "sorte"
+      Auth__Jwt__Issuer: "uppa.portal"
+      Auth__Jwt__Audience: "uppa"
       Auth__Jwt__Key: "${JWT_SIGNING_KEY}"
       Encryption__Key: "${PORTAL_ENCRYPTION_KEY}"
       POSTGRES_HOST: "postgres"
       POSTGRES_PORT: "5432"
       POSTGRES_USER: "${POSTGRES_USER}"
       POSTGRES_PASSWORD: "${POSTGRES_PASSWORD}"
-      POSTGRES_DATABASE: "SortePlatformDb2027"
+      POSTGRES_DATABASE: "UppaPlatformDb2027"
       RABBITMQ_DEFAULT_USER: "${RABBITMQ_USER}"
       RABBITMQ_DEFAULT_PASSWORD: "${RABBITMQ_PASSWORD}"
-      JwtSettings__Issuer: "sorte.portal"
-      JwtSettings__Audience: "sorte"
+      JwtSettings__Issuer: "uppa.portal"
+      JwtSettings__Audience: "uppa"
       JwtSettings__SecretKey: "${JWT_SIGNING_KEY}"
-      ConnectionStrings__SortePlatformDb2027: "Host=postgres;Port=5432;Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD};Database=SortePlatformDb2027"
-      SORTEPLATFORMDB2027_HOST: "postgres"
-      SORTEPLATFORMDB2027_PORT: "5432"
-      SORTEPLATFORMDB2027_USERNAME: "${POSTGRES_USER}"
-      SORTEPLATFORMDB2027_PASSWORD: "${POSTGRES_PASSWORD}"
-      SORTEPLATFORMDB2027_URI: "postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/SortePlatformDb2027"
-      SORTEPLATFORMDB2027_JDBCCONNECTIONSTRING: "jdbc:postgresql://postgres:5432/SortePlatformDb2027"
-      SORTEPLATFORMDB2027_DATABASENAME: "SortePlatformDb2027"
       ConnectionStrings__cache: "cache:6379,password=${CACHE_PASSWORD}"
       CACHE_HOST: "cache"
       CACHE_PORT: "6379"
@@ -216,12 +208,20 @@ services:
       MESSAGING_USERNAME: "${RABBITMQ_USER}"
       MESSAGING_PASSWORD: "${RABBITMQ_PASSWORD}"
       MESSAGING_URI: "amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@messaging:5672"
-      SORTE_REALTIME_SERVICE_HTTP: "http://sorte-realtime-service:11008"
-      services__sorte-realtime-service__http__0: "http://sorte-realtime-service:11008"
-      SORTE_REALTIME_SERVICE_HTTPS: "https://sorte-realtime-service:11008"
+      REALTIME_SERVICE_HTTP: "http://realtime-service:11008"
+      services__realtime-service__http__0: "http://realtime-service:11008"
+      REALTIME_SERVICE_HTTPS: "https://realtime-service:11008"
+      ConnectionStrings__UppaPlatformDb2027: "Host=postgres;Port=5432;Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD};Database=UppaPlatformDb2027"
+      UPPAPLATFORMDB2027_HOST: "postgres"
+      UPPAPLATFORMDB2027_PORT: "5432"
+      UPPAPLATFORMDB2027_USERNAME: "${POSTGRES_USER}"
+      UPPAPLATFORMDB2027_PASSWORD: "${POSTGRES_PASSWORD}"
+      UPPAPLATFORMDB2027_URI: "postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/UppaPlatformDb2027"
+      UPPAPLATFORMDB2027_JDBCCONNECTIONSTRING: "jdbc:postgresql://postgres:5432/UppaPlatformDb2027"
+      UPPAPLATFORMDB2027_DATABASENAME: "UppaPlatformDb2027"
       OTEL_EXPORTER_OTLP_ENDPOINT: "http://env-dashboard:18889"
       OTEL_EXPORTER_OTLP_PROTOCOL: "grpc"
-      OTEL_SERVICE_NAME: "sorte-portal-service"
+      OTEL_SERVICE_NAME: "portal-service"
     ports:
       - "11006:11006"
       - "11006"
@@ -234,46 +234,38 @@ services:
       - "aspire"
     labels:
       com.centurylinklabs.watchtower.enable: "true"
-  sorte-portal-builder:
-    image: "${SORTE_PORTAL_BUILDER_IMAGE}"
+  portal-builder:
+    image: "${PORTAL_BUILDER_IMAGE}"
     environment:
       OTEL_DOTNET_EXPERIMENTAL_OTLP_RETRY: "in_memory"
       ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true"
       Kestrel__Endpoints__http__Url: "http://*:11002"
       ASPNETCORE_ENVIRONMENT: "Production"
-      Auth__Jwt__Issuer: "sorte.portal"
-      Auth__Jwt__Audience: "sorte"
+      Auth__Jwt__Issuer: "uppa.portal"
+      Auth__Jwt__Audience: "uppa"
       Auth__Jwt__Key: "${JWT_SIGNING_KEY}"
       Encryption__Key: "${BUILDER_ENCRYPTION_KEY}"
       POSTGRES_HOST: "postgres"
       POSTGRES_PORT: "5432"
       POSTGRES_USER: "${POSTGRES_USER}"
       POSTGRES_PASSWORD: "${POSTGRES_PASSWORD}"
-      POSTGRES_DATABASE: "SortePlatformBuilderDb2027"
+      POSTGRES_DATABASE: "UppaPlatformBuilderDb2027"
       RABBITMQ_DEFAULT_USER: "${RABBITMQ_USER}"
       RABBITMQ_DEFAULT_PASSWORD: "${RABBITMQ_PASSWORD}"
-      JwtSettings__Issuer: "sorte.portal"
-      JwtSettings__Audience: "sorte"
+      JwtSettings__Issuer: "uppa.portal"
+      JwtSettings__Audience: "uppa"
       JwtSettings__SecretKey: "${JWT_SIGNING_KEY}"
-      ConnectionStrings__SortePlatformBuilderDb2027: "Host=postgres;Port=5432;Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD};Database=SortePlatformBuilderDb2027"
-      SORTEPLATFORMBUILDERDB2027_HOST: "postgres"
-      SORTEPLATFORMBUILDERDB2027_PORT: "5432"
-      SORTEPLATFORMBUILDERDB2027_USERNAME: "${POSTGRES_USER}"
-      SORTEPLATFORMBUILDERDB2027_PASSWORD: "${POSTGRES_PASSWORD}"
-      SORTEPLATFORMBUILDERDB2027_URI: "postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/SortePlatformBuilderDb2027"
-      SORTEPLATFORMBUILDERDB2027_JDBCCONNECTIONSTRING: "jdbc:postgresql://postgres:5432/SortePlatformBuilderDb2027"
-      SORTEPLATFORMBUILDERDB2027_DATABASENAME: "SortePlatformBuilderDb2027"
-      ConnectionStrings__ollama-chat: "Endpoint=http://sorte-platform-ollama:11434;Model=qwen3:8b"
-      ConnectionStrings__ollama_chat: "Endpoint=http://sorte-platform-ollama:11434;Model=qwen3:8b"
-      OLLAMA_CHAT_HOST: "sorte-platform-ollama"
+      ConnectionStrings__ollama-chat: "Endpoint=http://ollama:11434;Model=qwen3:8b"
+      ConnectionStrings__ollama_chat: "Endpoint=http://ollama:11434;Model=qwen3:8b"
+      OLLAMA_CHAT_HOST: "ollama"
       OLLAMA_CHAT_PORT: "11434"
-      OLLAMA_CHAT_URI: "http://sorte-platform-ollama:11434"
+      OLLAMA_CHAT_URI: "http://ollama:11434"
       OLLAMA_CHAT_MODEL: "qwen3:8b"
-      ConnectionStrings__ollama-embeddings: "Endpoint=http://sorte-platform-ollama:11434;Model=qwen3-embedding:0.6b"
-      ConnectionStrings__ollama_embeddings: "Endpoint=http://sorte-platform-ollama:11434;Model=qwen3-embedding:0.6b"
-      OLLAMA_EMBEDDINGS_HOST: "sorte-platform-ollama"
+      ConnectionStrings__ollama-embeddings: "Endpoint=http://ollama:11434;Model=qwen3-embedding:0.6b"
+      ConnectionStrings__ollama_embeddings: "Endpoint=http://ollama:11434;Model=qwen3-embedding:0.6b"
+      OLLAMA_EMBEDDINGS_HOST: "ollama"
       OLLAMA_EMBEDDINGS_PORT: "11434"
-      OLLAMA_EMBEDDINGS_URI: "http://sorte-platform-ollama:11434"
+      OLLAMA_EMBEDDINGS_URI: "http://ollama:11434"
       OLLAMA_EMBEDDINGS_MODEL: "qwen3-embedding:0.6b"
       ConnectionStrings__cache: "cache:6379,password=${CACHE_PASSWORD}"
       CACHE_HOST: "cache"
@@ -286,19 +278,27 @@ services:
       MESSAGING_USERNAME: "${RABBITMQ_USER}"
       MESSAGING_PASSWORD: "${RABBITMQ_PASSWORD}"
       MESSAGING_URI: "amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@messaging:5672"
-      SORTE_REALTIME_SERVICE_HTTP: "http://sorte-realtime-service:11008"
-      services__sorte-realtime-service__http__0: "http://sorte-realtime-service:11008"
-      SORTE_REALTIME_SERVICE_HTTPS: "https://sorte-realtime-service:11008"
+      REALTIME_SERVICE_HTTP: "http://realtime-service:11008"
+      services__realtime-service__http__0: "http://realtime-service:11008"
+      REALTIME_SERVICE_HTTPS: "https://realtime-service:11008"
+      ConnectionStrings__UppaPlatformBuilderDb2027: "Host=postgres;Port=5432;Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD};Database=UppaPlatformBuilderDb2027"
+      UPPAPLATFORMBUILDERDB2027_HOST: "postgres"
+      UPPAPLATFORMBUILDERDB2027_PORT: "5432"
+      UPPAPLATFORMBUILDERDB2027_USERNAME: "${POSTGRES_USER}"
+      UPPAPLATFORMBUILDERDB2027_PASSWORD: "${POSTGRES_PASSWORD}"
+      UPPAPLATFORMBUILDERDB2027_URI: "postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/UppaPlatformBuilderDb2027"
+      UPPAPLATFORMBUILDERDB2027_JDBCCONNECTIONSTRING: "jdbc:postgresql://postgres:5432/UppaPlatformBuilderDb2027"
+      UPPAPLATFORMBUILDERDB2027_DATABASENAME: "UppaPlatformBuilderDb2027"
       OTEL_EXPORTER_OTLP_ENDPOINT: "http://env-dashboard:18889"
       OTEL_EXPORTER_OTLP_PROTOCOL: "grpc"
-      OTEL_SERVICE_NAME: "sorte-portal-builder"
+      OTEL_SERVICE_NAME: "portal-builder"
     ports:
       - "11002:11002"
       - "11002"
     depends_on:
-      sorte-platform-ollama:
-        condition: "service_started"
       postgres:
+        condition: "service_started"
+      ollama:
         condition: "service_started"
       cache:
         condition: "service_started"
@@ -306,34 +306,26 @@ services:
       - "aspire"
     labels:
       com.centurylinklabs.watchtower.enable: "true"
-  sorte-blob-builder:
-    image: "${SORTE_BLOB_BUILDER_IMAGE}"
+  blob-builder:
+    image: "${BLOB_BUILDER_IMAGE}"
     environment:
       OTEL_DOTNET_EXPERIMENTAL_OTLP_RETRY: "in_memory"
       ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true"
       Kestrel__Endpoints__http__Url: "http://*:11009"
       ASPNETCORE_ENVIRONMENT: "Production"
-      Auth__Jwt__Issuer: "sorte.portal"
-      Auth__Jwt__Audience: "sorte"
+      Auth__Jwt__Issuer: "uppa.portal"
+      Auth__Jwt__Audience: "uppa"
       Auth__Jwt__Key: "${JWT_SIGNING_KEY}"
       POSTGRES_HOST: "postgres"
       POSTGRES_PORT: "5432"
       POSTGRES_USER: "${POSTGRES_USER}"
       POSTGRES_PASSWORD: "${POSTGRES_PASSWORD}"
-      POSTGRES_DATABASE: "SortePlatformBlobDb2027"
+      POSTGRES_DATABASE: "UppaPlatformBlobDb2027"
       RABBITMQ_DEFAULT_USER: "${RABBITMQ_USER}"
       RABBITMQ_DEFAULT_PASSWORD: "${RABBITMQ_PASSWORD}"
-      JwtSettings__Issuer: "sorte.portal"
-      JwtSettings__Audience: "sorte"
+      JwtSettings__Issuer: "uppa.portal"
+      JwtSettings__Audience: "uppa"
       JwtSettings__SecretKey: "${JWT_SIGNING_KEY}"
-      ConnectionStrings__SortePlatformBlobDb2027: "Host=postgres;Port=5432;Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD};Database=SortePlatformBlobDb2027"
-      SORTEPLATFORMBLOBDB2027_HOST: "postgres"
-      SORTEPLATFORMBLOBDB2027_PORT: "5432"
-      SORTEPLATFORMBLOBDB2027_USERNAME: "${POSTGRES_USER}"
-      SORTEPLATFORMBLOBDB2027_PASSWORD: "${POSTGRES_PASSWORD}"
-      SORTEPLATFORMBLOBDB2027_URI: "postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/SortePlatformBlobDb2027"
-      SORTEPLATFORMBLOBDB2027_JDBCCONNECTIONSTRING: "jdbc:postgresql://postgres:5432/SortePlatformBlobDb2027"
-      SORTEPLATFORMBLOBDB2027_DATABASENAME: "SortePlatformBlobDb2027"
       ConnectionStrings__cache: "cache:6379,password=${CACHE_PASSWORD}"
       CACHE_HOST: "cache"
       CACHE_PORT: "6379"
@@ -345,9 +337,17 @@ services:
       MESSAGING_USERNAME: "${RABBITMQ_USER}"
       MESSAGING_PASSWORD: "${RABBITMQ_PASSWORD}"
       MESSAGING_URI: "amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@messaging:5672"
+      ConnectionStrings__UppaPlatformBlobDb2027: "Host=postgres;Port=5432;Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD};Database=UppaPlatformBlobDb2027"
+      UPPAPLATFORMBLOBDB2027_HOST: "postgres"
+      UPPAPLATFORMBLOBDB2027_PORT: "5432"
+      UPPAPLATFORMBLOBDB2027_USERNAME: "${POSTGRES_USER}"
+      UPPAPLATFORMBLOBDB2027_PASSWORD: "${POSTGRES_PASSWORD}"
+      UPPAPLATFORMBLOBDB2027_URI: "postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/UppaPlatformBlobDb2027"
+      UPPAPLATFORMBLOBDB2027_JDBCCONNECTIONSTRING: "jdbc:postgresql://postgres:5432/UppaPlatformBlobDb2027"
+      UPPAPLATFORMBLOBDB2027_DATABASENAME: "UppaPlatformBlobDb2027"
       OTEL_EXPORTER_OTLP_ENDPOINT: "http://env-dashboard:18889"
       OTEL_EXPORTER_OTLP_PROTOCOL: "grpc"
-      OTEL_SERVICE_NAME: "sorte-blob-builder"
+      OTEL_SERVICE_NAME: "blob-builder"
     ports:
       - "11009:11009"
       - "11009"
@@ -362,14 +362,14 @@ services:
       - "aspire"
     labels:
       com.centurylinklabs.watchtower.enable: "true"
-  sorte-designer-studio-service:
-    image: "${SORTE_DESIGNER_STUDIO_SERVICE_IMAGE}"
+  designer-studio-service:
+    image: "${DESIGNER_STUDIO_SERVICE_IMAGE}"
     environment:
       OTEL_DOTNET_EXPERIMENTAL_OTLP_RETRY: "in_memory"
       ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true"
       Kestrel__Endpoints__http__Url: "http://*:11005"
-      Auth__Jwt__Issuer: "sorte.portal"
-      Auth__Jwt__Audience: "sorte"
+      Auth__Jwt__Issuer: "uppa.portal"
+      Auth__Jwt__Audience: "uppa"
       Auth__Jwt__Key: "${JWT_SIGNING_KEY}"
       DESIGNER_TEMPLATE_PACKAGES_PATH: "/Contents/Data"
       ConnectionStrings__messaging: "amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@messaging:5672"
@@ -378,14 +378,14 @@ services:
       MESSAGING_USERNAME: "${RABBITMQ_USER}"
       MESSAGING_PASSWORD: "${RABBITMQ_PASSWORD}"
       MESSAGING_URI: "amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@messaging:5672"
-      SORTE_REALTIME_SERVICE_HTTP: "http://sorte-realtime-service:11008"
-      services__sorte-realtime-service__http__0: "http://sorte-realtime-service:11008"
-      SORTE_REALTIME_SERVICE_HTTPS: "https://sorte-realtime-service:11008"
+      REALTIME_SERVICE_HTTP: "http://realtime-service:11008"
+      services__realtime-service__http__0: "http://realtime-service:11008"
+      REALTIME_SERVICE_HTTPS: "https://realtime-service:11008"
       FIGMA_API: "https://api.figma.com/v1/files/"
       services__Figma-Api__https__0: "https://api.figma.com/v1/files/"
       OTEL_EXPORTER_OTLP_ENDPOINT: "http://env-dashboard:18889"
       OTEL_EXPORTER_OTLP_PROTOCOL: "grpc"
-      OTEL_SERVICE_NAME: "sorte-designer-studio-service"
+      OTEL_SERVICE_NAME: "designer-studio-service"
     ports:
       - "11005:11005"
       - "11005"
@@ -397,20 +397,20 @@ services:
     depends_on:
       messaging:
         condition: "service_started"
-      sorte-realtime-service:
+      realtime-service:
         condition: "service_started"
     networks:
       - "aspire"
     labels:
       com.centurylinklabs.watchtower.enable: "true"
-  sorte-integrations-service:
-    image: "${SORTE_INTEGRATIONS_SERVICE_IMAGE}"
+  integrations-service:
+    image: "${INTEGRATIONS_SERVICE_IMAGE}"
     environment:
       OTEL_DOTNET_EXPERIMENTAL_OTLP_RETRY: "in_memory"
       ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true"
       Kestrel__Endpoints__http__Url: "http://*:9100"
-      Auth__Jwt__Issuer: "sorte.portal"
-      Auth__Jwt__Audience: "sorte"
+      Auth__Jwt__Issuer: "uppa.portal"
+      Auth__Jwt__Audience: "uppa"
       Auth__Jwt__Key: "${JWT_SIGNING_KEY}"
       ConnectionStrings__cache: "cache:6379,password=${CACHE_PASSWORD}"
       CACHE_HOST: "cache"
@@ -419,7 +419,7 @@ services:
       CACHE_URI: "redis://:${CACHE_PASSWORD}@cache:6379"
       OTEL_EXPORTER_OTLP_ENDPOINT: "http://env-dashboard:18889"
       OTEL_EXPORTER_OTLP_PROTOCOL: "grpc"
-      OTEL_SERVICE_NAME: "sorte-integrations-service"
+      OTEL_SERVICE_NAME: "integrations-service"
     ports:
       - "9100:9100"
       - "9100"
@@ -427,79 +427,64 @@ services:
       - "aspire"
     labels:
       com.centurylinklabs.watchtower.enable: "true"
-  sorte-gateway:
-    image: "${SORTE_GATEWAY_IMAGE}"
+  gateway:
+    image: "${GATEWAY_IMAGE}"
     environment:
       OTEL_DOTNET_EXPERIMENTAL_OTLP_RETRY: "in_memory"
       ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true"
       Kestrel__Endpoints__http__Url: "http://*:11000"
-      JwtSettings__Issuer: "sorte.portal"
-      JwtSettings__Audience: "sorte"
+      JwtSettings__Issuer: "uppa.portal"
+      JwtSettings__Audience: "uppa"
       JwtSettings__SecretKey: "${JWT_SIGNING_KEY}"
       GATEWAY_HOST_PORT: "11000"
-      ReverseProxy__Clusters__portalservice__Destinations__portalservice__Address: "http://sorte-portal-service:11006"
-      ReverseProxy__Clusters__builderservice__Destinations__builderservice__Address: "http://sorte-portal-builder:11002"
-      ReverseProxy__Clusters__blobservice__Destinations__blobservice__Address: "http://sorte-blob-builder:11009"
-      ReverseProxy__Clusters__paymentservice__Destinations__paymentservice__Address: "http://sorte-payment-service:11007"
-      ReverseProxy__Clusters__designerstudioservice__Destinations__designerstudioservice__Address: "http://sorte-designer-studio-service:11005"
-      ReverseProxy__Clusters__realtimeservice__Destinations__realtimeservice__Address: "http://sorte-realtime-service:11008"
-      SORTE_PORTAL_SERVICE_HTTP: "http://sorte-portal-service:11006"
-      services__sorte-portal-service__http__0: "http://sorte-portal-service:11006"
-      SORTE_PORTAL_SERVICE_HTTPS: "https://sorte-portal-service:11006"
-      SORTE_PORTAL_BUILDER_HTTP: "http://sorte-portal-builder:11002"
-      services__sorte-portal-builder__http__0: "http://sorte-portal-builder:11002"
-      SORTE_PORTAL_BUILDER_HTTPS: "https://sorte-portal-builder:11002"
-      SORTE_BLOB_BUILDER_HTTP: "http://sorte-blob-builder:11009"
-      services__sorte-blob-builder__http__0: "http://sorte-blob-builder:11009"
-      SORTE_BLOB_BUILDER_HTTPS: "https://sorte-blob-builder:11009"
-      SORTE_DESIGNER_STUDIO_SERVICE_HTTP: "http://sorte-designer-studio-service:11005"
-      services__sorte-designer-studio-service__http__0: "http://sorte-designer-studio-service:11005"
-      SORTE_DESIGNER_STUDIO_SERVICE_HTTPS: "https://sorte-designer-studio-service:11005"
-      SORTE_PAYMENT_SERVICE_HTTP: "http://sorte-payment-service:11007"
-      services__sorte-payment-service__http__0: "http://sorte-payment-service:11007"
-      SORTE_PAYMENT_SERVICE_HTTPS: "https://sorte-payment-service:11007"
-      SORTE_REALTIME_SERVICE_HTTP: "http://sorte-realtime-service:11008"
-      services__sorte-realtime-service__http__0: "http://sorte-realtime-service:11008"
-      SORTE_REALTIME_SERVICE_HTTPS: "https://sorte-realtime-service:11008"
-      SORTE_INTEGRATIONS_SERVICE_HTTP: "http://sorte-integrations-service:9100"
-      services__sorte-integrations-service__http__0: "http://sorte-integrations-service:9100"
-      SORTE_INTEGRATIONS_SERVICE_HTTPS: "https://sorte-integrations-service:9100"
+      PORTAL_SERVICE_HTTP: "http://portal-service:11006"
+      services__portal-service__http__0: "http://portal-service:11006"
+      PORTAL_SERVICE_HTTPS: "https://portal-service:11006"
+      PORTAL_BUILDER_HTTP: "http://portal-builder:11002"
+      services__portal-builder__http__0: "http://portal-builder:11002"
+      PORTAL_BUILDER_HTTPS: "https://portal-builder:11002"
+      BLOB_BUILDER_HTTP: "http://blob-builder:11009"
+      services__blob-builder__http__0: "http://blob-builder:11009"
+      BLOB_BUILDER_HTTPS: "https://blob-builder:11009"
+      DESIGNER_STUDIO_SERVICE_HTTP: "http://designer-studio-service:11005"
+      services__designer-studio-service__http__0: "http://designer-studio-service:11005"
+      DESIGNER_STUDIO_SERVICE_HTTPS: "https://designer-studio-service:11005"
+      PAYMENT_SERVICE_HTTP: "http://payment-service:11007"
+      services__payment-service__http__0: "http://payment-service:11007"
+      PAYMENT_SERVICE_HTTPS: "https://payment-service:11007"
+      REALTIME_SERVICE_HTTP: "http://realtime-service:11008"
+      services__realtime-service__http__0: "http://realtime-service:11008"
+      REALTIME_SERVICE_HTTPS: "https://realtime-service:11008"
+      INTEGRATIONS_SERVICE_HTTP: "http://integrations-service:9100"
+      services__integrations-service__http__0: "http://integrations-service:9100"
+      INTEGRATIONS_SERVICE_HTTPS: "https://integrations-service:9100"
+      ReverseProxy__Clusters__portalservice__Destinations__portalservice__Address: "http://portal-service:11006"
+      ReverseProxy__Clusters__builderservice__Destinations__builderservice__Address: "http://portal-builder:11002"
+      ReverseProxy__Clusters__blobservice__Destinations__blobservice__Address: "http://blob-builder:11009"
+      ReverseProxy__Clusters__paymentservice__Destinations__paymentservice__Address: "http://payment-service:11007"
+      ReverseProxy__Clusters__designerstudioservice__Destinations__designerstudioservice__Address: "http://designer-studio-service:11005"
+      ReverseProxy__Clusters__realtimeservice__Destinations__realtimeservice__Address: "http://realtime-service:11008"
       OTEL_EXPORTER_OTLP_ENDPOINT: "http://env-dashboard:18889"
       OTEL_EXPORTER_OTLP_PROTOCOL: "grpc"
-      OTEL_SERVICE_NAME: "sorte-gateway"
+      OTEL_SERVICE_NAME: "gateway"
     ports:
       - "11000:11000"
       - "11000"
     depends_on:
-      sorte-portal-service:
+      portal-service:
         condition: "service_started"
-      sorte-portal-builder:
+      portal-builder:
         condition: "service_started"
-      sorte-blob-builder:
+      blob-builder:
         condition: "service_started"
-      sorte-designer-studio-service:
+      designer-studio-service:
         condition: "service_started"
-      sorte-payment-service:
+      payment-service:
         condition: "service_started"
-      sorte-realtime-service:
+      realtime-service:
         condition: "service_started"
-      sorte-integrations-service:
+      integrations-service:
         condition: "service_started"
-    networks:
-      - "aspire"
-    labels:
-      com.centurylinklabs.watchtower.enable: "true"
-  sorte-web-site:
-    image: "${SORTE_WEB_SITE_IMAGE}"
-    environment:
-      OTEL_DOTNET_EXPERIMENTAL_OTLP_RETRY: "in_memory"
-      ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true"
-      HTTP_PORTS: "${SORTE_WEB_SITE_PORT}"
-      OTEL_EXPORTER_OTLP_ENDPOINT: "http://env-dashboard:18889"
-      OTEL_EXPORTER_OTLP_PROTOCOL: "grpc"
-      OTEL_SERVICE_NAME: "sorte-web-site"
-    ports:
-      - "${SORTE_WEB_SITE_PORT}"
     networks:
       - "aspire"
     labels:
@@ -508,13 +493,13 @@ networks:
   aspire:
     driver: "bridge"
 volumes:
-  sorte-rabbitmq_vol:
+  UppaPlatform-rabbitmq_vol:
     driver: "local"
   gotify-data:
     driver: "local"
-  sortefederation.apphost-ddc79b5ce3-sorte-platform-ollama-ollama:
+  uppafederation.apphost-45f3e00741-ollama-ollama:
     driver: "local"
-  sorte-platform-builder-portal-data:
+  uppaplatform-builder-portal-data:
     driver: "local"
   designer_studio_template_db:
     driver: "local"

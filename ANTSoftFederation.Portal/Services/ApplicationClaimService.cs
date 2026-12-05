@@ -3,9 +3,9 @@ namespace SorteFederation.ANTApplications.Services;
 
 public class ApplicationClaimService : BaseService, IApplicationClaimService
 {
-    private readonly ANTSoftPortalDbContext _context;
+    private readonly UppaPortalDbContext _context;
 
-    public ApplicationClaimService(ANTSoftPortalDbContext context)
+    public ApplicationClaimService(UppaPortalDbContext context)
     {
         _context = context;
     }

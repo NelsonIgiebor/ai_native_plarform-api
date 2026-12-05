@@ -9,8 +9,9 @@ public sealed class ScheduledJobRetryOptions
     public (int Retries, int[] Intervals) GetValidatedPolicy()
     {
         var retries = Math.Clamp(Retries, 0, 10);
-        var intervals = RetryIntervalsSeconds
+        var intervals = (RetryIntervalsSeconds ?? [])
             .Where(seconds => seconds > 0)
+            .Select(seconds => Math.Min(seconds, 3600))
             .Take(10)
             .ToArray();
 

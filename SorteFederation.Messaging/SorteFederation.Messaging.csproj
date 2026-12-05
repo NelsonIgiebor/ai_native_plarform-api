@@ -8,7 +8,7 @@
 
 	<ItemGroup>
 		<FrameworkReference Include="Microsoft.AspNetCore.App" /> 
-		<PackageReference Include="Aspire.RabbitMQ.Client" Version="17.1.0-preview.1.26602.1" />
+		<PackageReference Include="Aspire.RabbitMQ.Client" Version="17.1.0-preview.1.26603.3" />
 		<PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="11.0.0" />
 	</ItemGroup>
 

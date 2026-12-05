@@ -36,6 +36,11 @@ public sealed class WorkflowSimulationEndpoints : IAppEndPoints
             try
             {
                 var definitionJson = request.DefinitionJson ?? workflow.DefinitionJson;
+                using (var definition = JsonDocument.Parse(definitionJson))
+                {
+                    if (definition.RootElement.TryGetProperty("designOnly", out var designOnly) && designOnly.ValueKind == JsonValueKind.True)
+                        return Results.Conflict(new { error = "Design-only workflow templates cannot be simulated." });
+                }
                 var bindingErrors = await metadata.ValidateWorkflowBindingsAsync(request.TenantId,
                     applicationId, workflow.Name, definitionJson, token);
                 if (bindingErrors.Count > 0)

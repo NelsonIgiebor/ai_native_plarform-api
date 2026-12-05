@@ -4,12 +4,12 @@ namespace SorteFederation.ANTApplications.Services;
 public class CompanyService : BaseService, ICompanyService
 {
     private const long MaxCompanyLogoBytes = 5 * 1024 * 1024;
-    private readonly ANTSoftPortalDbContext _context;
+    private readonly UppaPortalDbContext _context;
     private readonly IRealtimeEventBus _eventBus;
     private readonly IWebHostEnvironment _environment;
     private readonly ISecurityService _securityService;
 
-    public CompanyService(ANTSoftPortalDbContext context, IRealtimeEventBus eventBus, IWebHostEnvironment environment,
+    public CompanyService(UppaPortalDbContext context, IRealtimeEventBus eventBus, IWebHostEnvironment environment,
         ISecurityService securityService)
     {
         _context = context;

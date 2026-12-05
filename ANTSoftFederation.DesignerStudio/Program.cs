@@ -1,9 +1,7 @@
 
 using SorteFederation.DesignerStudio.Services;
 using SorteFederation.Logger;
-using SorteFederation.Shared;
-using SorteFederation.Shared.EndPoints;
-using SorteFederation.Shared.TemplateCatalog;
+using SorteFederation.Shared; 
 using SorteFederation.Messaging;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -20,7 +18,7 @@ if (string.IsNullOrWhiteSpace(jwtKey) || Encoding.UTF8.GetByteCount(jwtKey) < 32
     throw new InvalidOperationException("Auth:Jwt:Key must be configured with at least 32 bytes.");
 
 var designerStudioConnectionString = builder.Configuration.GetConnectionString("DefaultConnection")
-    ?? "Filename=./Contents/Data/sorteDesignStudio.db";
+    ?? "Filename=./Contents/Data/uppaDesignStudio.db";
 builder.Services.AddDbContext<DesignerStudioDbContext>(options => options.UseSqlite(designerStudioConnectionString));
 builder.Services.AddAntiforgery();
 
@@ -30,7 +28,7 @@ builder.Services.AddOpenApi(options =>
     {
         document.Info = new()
         {
-            Title = "Sorte Designer Studio",
+            Title = "uppa Designer Studio",
             Version = "v1",
             Contact = new()
             {
@@ -47,9 +45,9 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
         options.TokenValidationParameters = new TokenValidationParameters
         {
             ValidateIssuer = true,
-            ValidIssuer = builder.Configuration["Auth:Jwt:Issuer"] ?? "sorte.portal",
+            ValidIssuer = builder.Configuration["Auth:Jwt:Issuer"] ?? "uppa.Portal",
             ValidateAudience = true,
-            ValidAudience = builder.Configuration["Auth:Jwt:Audience"] ?? "antsoft",
+            ValidAudience = builder.Configuration["Auth:Jwt:Audience"] ?? "uppa-portal",
             ValidateIssuerSigningKey = true,
             IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey)),
             ValidateLifetime = true,
@@ -96,7 +94,7 @@ var packageStoragePath = builder.Configuration["DESIGNER_TEMPLATE_PACKAGES_PATH"
 
 builder.Services.AddSingleton<ITemplatePackageStorage>(new FileSystemTemplatePackageStorage(packageStoragePath));
 
-builder.Services.Configure<Microsoft.AspNetCore.Http.Features.FormOptions>(options =>
+builder.Services.Configure<FormOptions>(options =>
     options.MultipartBodyLengthLimit = TemplatePackageEndpoints.MaximumPackageBytes + 1024 * 1024);
 
 builder.WebHost.ConfigureKestrel(options =>
@@ -157,15 +155,15 @@ app.UseStaticFiles();
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapDefaultEndpoints();
-app.UseCors("SortePolicy");
+app.UseCors("uppaPolicy");
 
 if (app.Environment.IsDevelopment()) app.MapOpenApi().RequireAuthorization("DesignerStudioAccess");
 
 app.MapScalarApiReference(o =>
 {
     o.DarkMode = true;
-    o.WithTitle("Sorte Design Studio Docs");
-    o.WithTitle("Sorte Design Studio Documentation")
+    o.WithTitle("uppa Design Studio Docs");
+    o.WithTitle("uppa Design Studio Documentation")
                .WithTheme(ScalarTheme.Purple)
                .WithDefaultHttpClient(ScalarTarget.CSharp, ScalarClient.HttpClient);
 

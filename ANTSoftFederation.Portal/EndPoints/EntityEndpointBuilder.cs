@@ -9,7 +9,7 @@ internal static class EntityEndpointBuilder
         var privilegedResource = IsPrivilegedResource(type);
         var systemAdminRequiredForWrites = tenantProperty is null || privilegedResource;
 
-        group.MapGet(route, (ANTSoftPortalDbContext db, ClaimsPrincipal user) =>
+        group.MapGet(route, (UppaPortalDbContext db, ClaimsPrincipal user) =>
         {
             if (privilegedResource && !IsSystemAdmin(user)) return Results.Forbid();
             if (tenantProperty is not null && !IsSystemAdmin(user) && !TryGetTenantId(user, out _)) return Results.Forbid();
@@ -17,7 +17,7 @@ internal static class EntityEndpointBuilder
             return Results.Ok(Query(db, type, tenantId));
         }).WithTags(tag);
 
-        group.MapGet(route + "/{id:guid}", async (Guid id, ANTSoftPortalDbContext db, ClaimsPrincipal user, CancellationToken token) =>
+        group.MapGet(route + "/{id:guid}", async (Guid id, UppaPortalDbContext db, ClaimsPrincipal user, CancellationToken token) =>
         {
             if (privilegedResource && !IsSystemAdmin(user)) return Results.Forbid();
             var tenantId = tenantProperty is null || IsSystemAdmin(user) ? (Guid?)null : GetTenantIdOrNull(user);
@@ -38,7 +38,7 @@ internal static class EntityEndpointBuilder
             return;
         }
 
-        group.MapPost(route, async (JsonElement body, ANTSoftPortalDbContext db, ClaimsPrincipal user, CancellationToken token) =>
+        group.MapPost(route, async (JsonElement body, UppaPortalDbContext db, ClaimsPrincipal user, CancellationToken token) =>
         {
             if (systemAdminRequiredForWrites && !IsSystemAdmin(user)) return Results.Forbid();
             var tenantId = tenantProperty is null || IsSystemAdmin(user) ? (Guid?)null : GetTenantIdOrNull(user);
@@ -51,7 +51,7 @@ internal static class EntityEndpointBuilder
             return Results.Created($"{route}/{type.GetProperty(nameof(BaseEntity.Id)).GetValue(value)}", value);
         }).WithTags(tag);
 
-        group.MapPut(route + "/{id:guid}", async (Guid id, JsonElement body, ANTSoftPortalDbContext db, ClaimsPrincipal user, CancellationToken token) =>
+        group.MapPut(route + "/{id:guid}", async (Guid id, JsonElement body, UppaPortalDbContext db, ClaimsPrincipal user, CancellationToken token) =>
         {
             if (systemAdminRequiredForWrites && !IsSystemAdmin(user)) return Results.Forbid();
             var tenantId = tenantProperty is null || IsSystemAdmin(user) ? (Guid?)null : GetTenantIdOrNull(user);
@@ -66,7 +66,7 @@ internal static class EntityEndpointBuilder
             return Results.Ok(current);
         }).WithTags(tag);
 
-        group.MapDelete(route + "/{id:guid}", async (Guid id, ANTSoftPortalDbContext db, ClaimsPrincipal user, CancellationToken token) =>
+        group.MapDelete(route + "/{id:guid}", async (Guid id, UppaPortalDbContext db, ClaimsPrincipal user, CancellationToken token) =>
         {
             if (systemAdminRequiredForWrites && !IsSystemAdmin(user)) return Results.Forbid();
             var tenantId = tenantProperty is null || IsSystemAdmin(user) ? (Guid?)null : GetTenantIdOrNull(user);
@@ -80,7 +80,7 @@ internal static class EntityEndpointBuilder
         }).WithTags(tag);
 
     }
-    private static List<object> Query(ANTSoftPortalDbContext db, Type type, Guid? tenantId)
+    private static List<object> Query(UppaPortalDbContext db, Type type, Guid? tenantId)
     {
         var set = (IQueryable)typeof(DbContext).GetMethod(nameof(DbContext.Set), Type.EmptyTypes)!.MakeGenericMethod(type).Invoke(db, null)!;
         if (tenantId.HasValue)

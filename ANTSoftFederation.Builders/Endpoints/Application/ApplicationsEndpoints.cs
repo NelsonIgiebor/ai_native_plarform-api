@@ -138,9 +138,11 @@ public static IEndpointRouteBuilder MapApplicationsEndpoints(IEndpointRouteBuild
                     .Where(menu => menu.Visible && menu.Route == "/builder/applications/" + x.Id + "/screens/" + menu.Key &&
                         x.Screens.Any(screen => screen.Key == menu.Key) &&
                         (isSystemAdmin || isTenantAdmin || isWorkspace || menu.PermissionKey == null))
-                    .OrderBy(menu => menu.SortOrder).ThenBy(menu => menu.Key)
+                    .OrderByDescending(menu => menu.Key.ToLower() == "dashboard")
+                    .ThenBy(menu => menu.SortOrder).ThenBy(menu => menu.Key)
                     .Select(menu => menu.Key).FirstOrDefault()
-                    ?? x.Screens.OrderBy(screen => screen.Key).Select(screen => screen.Key).FirstOrDefault() }).ToListAsync(token));
+                    ?? x.Screens.OrderBy(screen => screen.Key.ToLower() == "dashboard" ? 0 : 1)
+                        .ThenBy(screen => screen.Key).Select(screen => screen.Key).FirstOrDefault() }).ToListAsync(token));
 
         }).RequireAuthorization().WithName("ListBuilderApplications").WithTags("Applications");
 

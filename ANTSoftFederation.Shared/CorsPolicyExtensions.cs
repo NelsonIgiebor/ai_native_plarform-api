@@ -5,7 +5,7 @@ public static class CorsPolicyExtensions
 {
     public static void ConfigureCorsPolicy(this IServiceCollection services, params string[] allowedOrigins)
     {
-        services.AddCors(opt => opt.AddPolicy("SortePolicy", builder =>
+        services.AddCors(opt => opt.AddPolicy("uppaPolicy", builder =>
         {
             builder.AllowAnyMethod().AllowAnyHeader();
             if (allowedOrigins.Length > 0)

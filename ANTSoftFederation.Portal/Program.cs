@@ -1,6 +1,4 @@
-
-using System.Security.Cryptography;
-using Microsoft.AspNetCore.RateLimiting;
+ 
 using SorteFederation.Portal;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -32,12 +30,6 @@ builder.Services.AddSpaStaticFiles(configuration =>
 });
 
 var app = builder.Build();
-
-/*app.Use(async (context, next) =>
-{
-    context.Response.Headers["Content-Security-Policy"] = "default-src 'self'; script-src 'self'; object-src 'none'; frame-src 'self'; base-uri 'self'";
-    await next();
-});*/
 
 ApiVersionSet apiVersionSet = app.NewApiVersionSet()
                                  .HasApiVersion(new ApiVersion(1))
@@ -91,8 +83,8 @@ app.MapEndpoints(versionedGrp);
 var scalarApi = app.MapScalarApiReference(o =>
 {
     o.DarkMode = true;
-    o.WithTitle("Sorte API Docs");
-    o.WithTitle("Sorte API Documentation")
+    o.WithTitle("uppa API Docs");
+    o.WithTitle("uppa API Documentation")
                .WithTheme(ScalarTheme.Purple)
                .WithDefaultHttpClient(ScalarTarget.CSharp, ScalarClient.HttpClient);
 
@@ -105,7 +97,7 @@ var scalarApi = app.MapScalarApiReference(o =>
 
 app.UseHttpsRedirection();
 app.UseRouting();
-app.UseCors("SortePolicy");
+app.UseCors("uppaPolicy");
 app.UseRateLimiter();
 
 app.UseAuthentication();
@@ -132,13 +124,9 @@ app.MapLogLevelHandler().RequireAuthorization("SystemAdmin").AddEndpointFilter((
 
 AppContext.SetSwitch("Npgsql.EnableLegacyTimestampBehavior", true);
 
-/*var dataSeed = app.Services.GetService<IDbInitializerService>();
-dataSeed.Initialize();
-dataSeed.SeedApplications();*/
-
 await using (var scope = app.Services.CreateAsyncScope())
 {
-    var masterDb = scope.ServiceProvider.GetRequiredService<ANTSoftPortalDbContext>();
+    var masterDb = scope.ServiceProvider.GetRequiredService<UppaPortalDbContext>();
     await masterDb.Database.MigrateAsync();
 
     await MasterSeed.SeedAsync(
@@ -148,10 +136,7 @@ await using (var scope = app.Services.CreateAsyncScope())
         scope.ServiceProvider.GetRequiredService<ILogger<Program>>(),
         CancellationToken.None);
 }
-
-// The previous WebSocket route accepted connections without authorization but
-// did not run a processor. Keep the unused endpoint closed until MCP auth exists.
-
+ 
 app.UseSpa(spa =>
 {
     spa.ApplicationBuilder.UseStaticFiles();

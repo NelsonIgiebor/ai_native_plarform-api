@@ -17,9 +17,9 @@ public static class ApplicationServiceExtensions
             options.TokenValidationParameters = new TokenValidationParameters
             {
                 ValidateIssuer = true,
-                ValidIssuer = builder.Configuration["Auth:Jwt:Issuer"] ?? "sorte.portal",
+                ValidIssuer = builder.Configuration["Auth:Jwt:Issuer"] ?? "uppa.portal",
                 ValidateAudience = true,
-                ValidAudience = builder.Configuration["Auth:Jwt:Audience"] ?? "antsoft",
+                ValidAudience = builder.Configuration["Auth:Jwt:Audience"] ?? "uppa",
                 ValidateIssuerSigningKey = true,
                 IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey)),
                 ValidateLifetime = true,
@@ -41,9 +41,9 @@ public static class ApplicationServiceExtensions
             options.TokenValidationParameters = new TokenValidationParameters
             {
                 ValidateIssuer = true,
-                ValidIssuer = builderUsers["Issuer"] ?? "sorte.builder.users",
+                ValidIssuer = builderUsers["Issuer"] ?? "uppa.builder.users",
                 ValidateAudience = true,
-                ValidAudience = builderUsers["Audience"] ?? "antsoft.builder.apps",
+                ValidAudience = builderUsers["Audience"] ?? "uppa.builder.apps",
                 ValidateIssuerSigningKey = true,
                 IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey)),
                 ValidateLifetime = true,
@@ -65,7 +65,7 @@ public static class ApplicationServiceExtensions
             {
                 document.Info = new()
                 {
-                    Title = "Sorte Blob Documentations",
+                    Title = "uppa Blob Documentations",
                     Version = "v1",
                     Description = """
                 Modern API for managing Blob API.
@@ -128,7 +128,7 @@ public static class ApplicationServiceExtensions
     public static IServiceCollection AddDatabase<T>(this IServiceCollection services, IConfiguration configuration)
          where T : DbContext
     {
-        var connectionStr = configuration.GetConnectionString("SortePlatformBlobDb2027")
+        var connectionStr = configuration.GetConnectionString("UppaPlatformBlobDb2027")
             ?? configuration.GetConnectionString("DefaultConnection");
 
         if (string.IsNullOrWhiteSpace(connectionStr))

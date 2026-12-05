@@ -3,9 +3,9 @@ namespace SorteFederation.ANTApplications.Services;
 
 public class ApplicationModuleIssueMessageService : BaseService, IApplicationModuleIssueMessageService
 {
-    private readonly ANTSoftPortalDbContext _context;
+    private readonly UppaPortalDbContext _context;
 
-    public ApplicationModuleIssueMessageService(ANTSoftPortalDbContext context)
+    public ApplicationModuleIssueMessageService(UppaPortalDbContext context)
     {
         _context = context;
     }

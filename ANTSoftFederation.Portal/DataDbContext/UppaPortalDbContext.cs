@@ -1,7 +1,7 @@
 
 namespace SorteFederation.ANTApplications.DataDbContext;
 
-public partial class ANTSoftPortalDbContext : DbContext
+public partial class UppaPortalDbContext : DbContext
 {
     private readonly DatabaseService _databaseService;
     private readonly IHttpContextAccessor _httpContextAccessor;
@@ -10,8 +10,8 @@ public partial class ANTSoftPortalDbContext : DbContext
      
     public string _applicationKey { get; set; } = string.Empty;
      
-    public ANTSoftPortalDbContext(
-        DbContextOptions<ANTSoftPortalDbContext> options,
+    public UppaPortalDbContext(
+        DbContextOptions<UppaPortalDbContext> options,
         DatabaseService databaseService,
         IHttpContextAccessor httpAccessor,
         IConfiguration configuration
@@ -29,9 +29,7 @@ public partial class ANTSoftPortalDbContext : DbContext
     public bool IsSuperAdminTenant => CurrentUser is not null && RoleNames.IsSuperAdmin(CurrentUser);
 
     public Guid? CurrentCompanyId => Guid.TryParse(CurrentUser?.FindFirstValue("company_id"), out var companyId) ? companyId : null;
-    private ClaimsPrincipal? CurrentUser => _httpContextAccessor.HttpContext?.User;
-    private Guid CurrentCompanyIdForTenantFilter => CurrentCompanyId ?? Guid.Empty;
-    private bool ShouldApplyCompanyTenantFilter => CurrentUser?.Identity?.IsAuthenticated == true && !IsSuperAdminTenant;
+    private ClaimsPrincipal? CurrentUser => _httpContextAccessor.HttpContext?.User; 
 
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
     {
@@ -80,7 +78,7 @@ public partial class ANTSoftPortalDbContext : DbContext
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
-        modelBuilder.ApplyConfigurationsFromAssembly(typeof(ANTSoftPortalDbContext).Assembly);
+        modelBuilder.ApplyConfigurationsFromAssembly(typeof(UppaPortalDbContext).Assembly);
         base.OnModelCreating(modelBuilder);
 
         modelBuilder.Entity<UserApplication>()

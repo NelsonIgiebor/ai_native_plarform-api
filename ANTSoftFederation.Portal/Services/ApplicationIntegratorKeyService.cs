@@ -3,9 +3,9 @@ namespace SorteFederation.ANTApplications.Services;
 
 public class ApplicationIntegratorKeyService : BaseService, IApplicationIntegratorKeyService
 {
-    private readonly ANTSoftPortalDbContext _context;
+    private readonly UppaPortalDbContext _context;
 
-    public ApplicationIntegratorKeyService(ANTSoftPortalDbContext context)
+    public ApplicationIntegratorKeyService(UppaPortalDbContext context)
     {
         _context = context;
     }

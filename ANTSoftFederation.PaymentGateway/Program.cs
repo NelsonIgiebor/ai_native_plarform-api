@@ -14,7 +14,7 @@ builder.Services.AddOpenApi(options =>
     {
         document.Info = new()
         {
-            Title = "Sorte Payment Documentations",
+            Title = "uppa Payment Documentations",
             Version = "v1",
             Description = """
                 Modern API for managing Payment API.
@@ -43,13 +43,13 @@ builder.Services.AddPaymentPlatform(p => p
 
 var app = builder.Build();
 
-app.UseCors("SortePolicy");
+app.UseCors("uppaPolicy");
 
 app.UseMiddleware<PaymentExceptionMiddleware>();
 app.MapPaymentEndpoints();
 app.MapWebhookEndpoints();
 
-var figgleText = FiggleFonts.Standard.Render(builder.Configuration.GetSection("app:name").Value ?? "Sorte-Gateway");
+var figgleText = FiggleFonts.Standard.Render(builder.Configuration.GetSection("app:name").Value ?? "uppa-Gateway");
 app.MapGet("/", ctx => ctx.Response.WriteAsync(figgleText));
 
 app.MapOpenApi();
@@ -57,7 +57,7 @@ app.MapOpenApi();
 app.MapScalarApiReference(o =>
 {
     o.DarkMode = true;
-    o.WithTitle("Sorte PAyment API Documentation")
+    o.WithTitle("uppa Payment API Documentation")
                .WithTheme(ScalarTheme.Purple)
                .WithDefaultHttpClient(ScalarTarget.CSharp, ScalarClient.HttpClient);
 

@@ -11,12 +11,8 @@ var builder = WebApplication.CreateBuilder(args);
 builder.AddServiceDefaults();
 builder.Services.AddProblemDetails();
 
-//builder.Host.UseSorteFederationLogging();
-
 builder.Services.AddSingleton<IDataAdapter, JsonDataAdapter>();
-
 builder.Services.AddSingleton<ConfiguredConnectors>();
-
 builder.Services.AddSingleton<LogoUnityConnector>();
 
 builder.Services.AddHttpClient("logo-native", c => c.Timeout = TimeSpan.FromSeconds(4)).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });

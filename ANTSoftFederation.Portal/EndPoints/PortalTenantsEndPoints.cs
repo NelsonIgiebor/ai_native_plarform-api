@@ -8,7 +8,7 @@ public sealed class PortalTenantsEndPoints : IAppEndPoints
         group = group.MapGroup(string.Empty).RequireAuthorization("SystemAdmin");
         group.MapPost("/portal-tenants", async (
             PortalTenantRequest request,
-            ANTSoftPortalDbContext masterDb,
+            UppaPortalDbContext masterDb,
             CancellationToken cancellationToken) =>
         {
             if (string.IsNullOrWhiteSpace(request.Name) || string.IsNullOrWhiteSpace(request.ContactPersonEmailAddress))

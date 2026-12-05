@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace SorteFederation.Portal.Migrations.PortalDb;
 
-[DbContext(typeof(ANTSoftPortalDbContext))]
+[DbContext(typeof(UppaPortalDbContext))]
 [Migration("20261126110000_RemoveCompanyIdFromCompanies")]
 public sealed class RemoveCompanyIdFromCompanies : Migration
 {

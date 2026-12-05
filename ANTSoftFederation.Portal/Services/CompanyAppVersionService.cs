@@ -3,9 +3,9 @@ namespace SorteFederation.ANTApplications.Services;
 
 public class CompanyAppVersionService : BaseService, ICompanyAppVersionService
 {
-    private readonly ANTSoftPortalDbContext _context;
+    private readonly UppaPortalDbContext _context;
 
-    public CompanyAppVersionService(ANTSoftPortalDbContext context)
+    public CompanyAppVersionService(UppaPortalDbContext context)
     {
         _context = context;
     }

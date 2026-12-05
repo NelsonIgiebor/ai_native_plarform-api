@@ -12,7 +12,7 @@ using NpgsqlTypes;
 
 namespace SorteFederation.Portal.Migrations.PortalDb
 {
-    [DbContext(typeof(ANTSoftPortalDbContext))]
+    [DbContext(typeof(UppaPortalDbContext))]
     [Migration("20261011165052_PortalInitialDb")]
     partial class PortalInitialDb
     {

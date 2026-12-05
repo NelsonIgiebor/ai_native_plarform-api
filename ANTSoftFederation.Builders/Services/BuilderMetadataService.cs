@@ -938,8 +938,10 @@ public sealed class BuilderMetadataService(BuilderDbContext db, TenantRuntimeCon
         await db.SaveChangesAsync(token);
         var startScreenKey = menus.Where(menu => menu.Visible && menu.Route == $"/builder/applications/{app.Id}/screens/{menu.Key}" &&
                 screens.Any(screen => screen.Key == menu.Key))
-            .OrderBy(menu => menu.SortOrder).ThenBy(menu => menu.Key).Select(menu => menu.Key).FirstOrDefault()
-            ?? screens.OrderBy(screen => screen.CreatedAt).Select(screen => screen.Key).FirstOrDefault();
+            .OrderByDescending(menu => menu.Key.ToLower() == "dashboard")
+            .ThenBy(menu => menu.SortOrder).ThenBy(menu => menu.Key).Select(menu => menu.Key).FirstOrDefault()
+            ?? screens.OrderBy(screen => screen.Key.ToLower() == "dashboard" ? 0 : 1)
+                .ThenBy(screen => screen.CreatedAt).Select(screen => screen.Key).FirstOrDefault();
         return new { app.Id, app.PublishedVersion, app.Status, Subdomain = subdomain, StartScreenKey = startScreenKey };
     }
 
@@ -1329,6 +1331,8 @@ public sealed class BuilderMetadataService(BuilderDbContext db, TenantRuntimeCon
             throw new ArgumentException("Workflow definition must be a JSON object.");
         if (root.TryGetProperty("purchaseApproval", out _) && !PurchaseApprovalDefinition.TryParse(definitionJson, out _))
             throw new ArgumentException("Purchase approval workflow configuration is invalid. Check its request fields and approval tasks.");
+        if (requireExecutable && root.TryGetProperty("designOnly", out var designOnly) && designOnly.ValueKind == JsonValueKind.True)
+            throw new ArgumentException("Design-only workflow templates cannot be published or executed.");
         if (WorkflowGraphInterpreter.HasGraph(definitionJson))
         {
             if (requireExecutable) _ = WorkflowGraphInterpreter.Parse(definitionJson);

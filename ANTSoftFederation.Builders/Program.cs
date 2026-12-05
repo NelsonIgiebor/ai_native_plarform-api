@@ -38,9 +38,9 @@ if (!File.Exists(Path.Combine(spaRoot, "index.html")))
 
 builder.WebHost.UseWebRoot(spaRoot);
 
-var hangfireConnection = builder.Configuration.GetConnectionString("SortePlatformBuilderDb2027")
+var hangfireConnection = builder.Configuration.GetConnectionString("UppaPlatformBuilderDb2027")
     ?? builder.Configuration.GetConnectionString("builders-db")
-    ?? builder.Configuration.GetConnectionString("ANTPortalDb")
+    ?? builder.Configuration.GetConnectionString("UppaPortalDb")
     ?? throw new InvalidOperationException("Aspire PostgreSQL connection for Builder scheduled jobs is required.");
 builder.Services.AddHangfire(configuration => configuration
     .SetDataCompatibilityLevel(CompatibilityLevel.Version_180)
@@ -108,9 +108,9 @@ app.Use(async (context, next) =>
     if (context.Request.Path.Value?.Equals("/config/gateway.json", StringComparison.OrdinalIgnoreCase) == true)
     {
         object? publishedApplication = null;
-        var baseDomain = (builder.Configuration["Builder:Hosting:BaseDomain"] ?? "sortebilisim.com")
+        var baseDomain = (builder.Configuration["Builder:Hosting:BaseDomain"] ?? "uppaplatform.com")
             .Trim().Trim('.').ToLowerInvariant();
-        var publishedHost = context.Request.Headers["X-Sorte-Published-Host"].FirstOrDefault()?.Trim().TrimEnd('.').ToLowerInvariant();
+        var publishedHost = context.Request.Headers["X-Uppa-Published-Host"].FirstOrDefault()?.Trim().TrimEnd('.').ToLowerInvariant();
         var validBaseDomain = System.Text.RegularExpressions.Regex.IsMatch(baseDomain,
             @"\A(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}\z");
         if (validBaseDomain && !string.IsNullOrWhiteSpace(publishedHost) &&
@@ -143,8 +143,11 @@ app.Use(async (context, next) =>
                 var screenKeys = screens.Select(screen => screen.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
                 var startScreenKey = menus
                     .Where(menu => menu.Route == $"/builder/applications/{publishedApp.Id}/screens/{menu.Key}" && screenKeys.Contains(menu.Key))
+                    .OrderByDescending(menu => menu.Key.ToLower() == "dashboard")
+                    .ThenBy(menu => menu.SortOrder).ThenBy(menu => menu.Key)
                     .Select(menu => menu.Key).FirstOrDefault()
-                    ?? screens.OrderBy(screen => screen.CreatedAt).Select(screen => screen.Key).FirstOrDefault();
+                    ?? screens.OrderBy(screen => screen.Key.ToLower() == "dashboard" ? 0 : 1)
+                        .ThenBy(screen => screen.CreatedAt).Select(screen => screen.Key).FirstOrDefault();
                 if (!string.IsNullOrWhiteSpace(startScreenKey))
                     publishedApplication = new { tenantId = publishedApp.TenantId, applicationId = publishedApp.Id, startScreenKey };
             }
@@ -167,10 +170,11 @@ app.Use(async (context, next) =>
     await next();
 });
 app.UseStaticFiles();
-app.UseCors("SortePolicy");
+app.UseCors("uppaPolicy");
 
 app.UseAuthentication();
 app.UseAuthorization();
+
 app.Use(async (context, next) =>
 {
     if (context.User.Identity?.IsAuthenticated == true &&
@@ -225,13 +229,11 @@ await using (var scope = app.Services.CreateAsyncScope())
     //    await DevelopmentSeed.SeedAsync(metadataDb);
 }
 
-// app.UseTickerQ();
-
 app.MapScalarApiReference(o =>
 {
     o.DarkMode = true;
-    o.WithTitle("Sorte Design Studio API Docs");
-    o.WithTitle("Sorte Design Studio API Documentation")
+    o.WithTitle("uppa Design Studio API Docs");
+    o.WithTitle("uppa Design Studio API Documentation")
                .WithTheme(ScalarTheme.Purple)
                .WithDefaultHttpClient(ScalarTarget.CSharp, ScalarClient.HttpClient);
 
@@ -267,10 +269,13 @@ var buildersApi = app.MapGroup("/api/v1")
 
 app.MapEndpoints(buildersApi);
 SorteFederation.Builders.Endpoints.Connectors.IntegrationWebhookEndpoints.Map(app);
+
 PublishedApplicationAiEndpoints.Map(app.MapGroup("/api/v1").WithTags("Published application AI").RequireRateLimiting("builders-api"));
+
 app.MapMcp("/api/v1/published-runtime/mcp")
     .RequireAuthorization(PublishedApplicationAiEndpoints.RuntimeUserPolicy)
     .RequireRateLimiting("builders-api");
+
 BuilderApplicationUserEndpoints.MapEndpoint(app.MapGroup("/api/v1").WithTags("Builders"));
 BuilderWorkspaceEndpoints.Map(app.MapGroup("/api/v1").WithTags("Builders"));
 TenantAccessEndpoints.Map(app.MapGroup("/api/v1").WithTags("Builders"));
@@ -287,9 +292,6 @@ AppContext.SetSwitch("Npgsql.EnableLegacyTimestampBehavior", true);
 
 if (File.Exists(Path.Combine(spaRoot, "index.html")))
 {
-    // Static assets are served by the earlier UseStaticFiles middleware.
-    // Use a fallback endpoint for Angular routes instead of SpaDefaultPageMiddleware,
-    // which can fail when the packaged SPA file provider differs from the web root.
     app.MapFallbackToFile("index.html");
 }
 else
