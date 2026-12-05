@@ -399,3 +399,7 @@ AGENTS.md
 *.tfstate
 *.tfstate.*
 *.plan
+
+# Local databases, runtime state, and service data.
+ANTSoftFederation.DesignerStudio/Contents/Data/sorteDesignStudio.db-shm
+ANTSoftFederation.DesignerStudio/Contents/Data/sorteDesignStudio.db-wal
