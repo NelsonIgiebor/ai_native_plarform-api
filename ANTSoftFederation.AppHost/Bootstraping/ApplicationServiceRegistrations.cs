@@ -113,11 +113,7 @@ public static class ApplicationServiceRegistrations
                            ;
 
         if (builder.ExecutionContext.IsPublishMode)
-        {
-            // Deployment-only containers: Watchtower keeps every service labelled
-            // com.centurylinklabs.watchtower.enable=true (see ConfigureComposeFile below) on the
-            // newest pushed image, and Gotify receives its notifications. Neither starts in local runs.
-            // Values come from the deployment's .env file; nothing secret is kept in code.
+        { 
             var dockerHubUser = builder.AddParameter("dockerhub-user");
             var dockerHubReadToken = builder.AddParameter("dockerhub-read-token", secret: true);
             var gotifyAdminPassword = builder.AddParameter("gotify-admin-password", secret: true);

@@ -187,9 +187,12 @@
       "environment": {
         "Auth__Jwt__Issuer": "uppa.portal",
         "Auth__Jwt__Audience": "uppa",
-        "Auth__Jwt__Key": "$ref:jwt-signing-key"
+        "Auth__Jwt__Key": "$ref:jwt-signing-key",
+        "Auth__BuilderUsers__Issuer": "sorte.builder.users",
+        "Auth__BuilderUsers__Audience": "antsoft.builder.apps"
       },
-      "references": [ "cache" ],
+      "references": [ "cache", "portal-builder" ],
+      "waitFor": [ "portal-builder" ],
       "urls": [
         {
           "endpoint": "http",

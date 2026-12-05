@@ -63,7 +63,7 @@ versionedGrp.AddEndpointFilter(async (context, next) =>
     var allowedDuringPasswordChange = path.EndsWith("/auth/change-password", StringComparison.OrdinalIgnoreCase)
         || path.EndsWith("/auth/me", StringComparison.OrdinalIgnoreCase)
         || path.EndsWith("/auth/logout", StringComparison.OrdinalIgnoreCase);
-    if (mustChangePassword && !allowedDuringPasswordChange)
+    if (mustChangePassword && !isLoginRequest && !allowedDuringPasswordChange)
         return Results.Forbid();
     return await next(context);
 });

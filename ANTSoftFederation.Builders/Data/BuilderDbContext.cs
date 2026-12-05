@@ -140,6 +140,8 @@ public sealed class BuilderDbContext(DbContextOptions<BuilderDbContext> options,
         modelBuilder.Entity<TenantSmtpConfiguration>().Property(x => x.DisplayName).HasMaxLength(160);
         modelBuilder.Entity<TenantSmtpConfiguration>().Property(x => x.UserName).HasMaxLength(320);
         modelBuilder.Entity<TenantIntegrationConfiguration>().Property(x => x.Name).HasMaxLength(160);
+        modelBuilder.Entity<TenantIntegrationConfiguration>().Property(x => x.ProviderKey).HasMaxLength(80).HasDefaultValue("database.postgresql").IsRequired();
+        modelBuilder.Entity<TenantIntegrationConfiguration>().Property(x => x.ConfigurationJson).HasColumnType("jsonb").HasDefaultValueSql("'{}'::jsonb").IsRequired();
         modelBuilder.Entity<TenantIntegrationConfiguration>().Property(x => x.UserName).HasMaxLength(320);
         modelBuilder.Entity<TenantIntegrationConfiguration>().Property(x => x.DatabaseName).HasMaxLength(256);
         modelBuilder.Entity<TenantTableMapping>().Property(x => x.SourceFieldName).HasMaxLength(160);

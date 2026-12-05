@@ -2831,6 +2831,11 @@ namespace SorteFederation.Builders.Migrations.BuilderDb
                     b.Property<string>("ConnectionString")
                         .HasColumnType("text");
 
+                    b.Property<string>("ConfigurationJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasDefaultValueSql("'{}'::jsonb");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -2854,6 +2859,12 @@ namespace SorteFederation.Builders.Migrations.BuilderDb
 
                     b.Property<string>("Password")
                         .HasColumnType("text");
+
+                    b.Property<string>("ProviderKey")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasDefaultValue("database.postgresql");
 
                     b.Property<int?>("Port")
                         .HasColumnType("integer");

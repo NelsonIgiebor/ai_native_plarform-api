@@ -5,6 +5,8 @@ namespace SorteFederation.Builders.Data.Domain;
 public class TenantIntegrationConfiguration : BuilderEntity
 {
     public string Name { get; set; } = string.Empty;
+    public string ProviderKey { get; set; } = "database.postgresql";
+    public string ConfigurationJson { get; set; } = "{}";
     public int? Port { get; set; }
     [EncryptColumn]
     public string? UserName { get; set; }
