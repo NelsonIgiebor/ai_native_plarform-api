@@ -427,6 +427,21 @@ services:
       - "aspire"
     labels:
       com.centurylinklabs.watchtower.enable: "true"
+  web-site:
+    image: "${WEB_SITE_IMAGE}"
+    environment:
+      OTEL_DOTNET_EXPERIMENTAL_OTLP_RETRY: "in_memory"
+      ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true"
+      HTTP_PORTS: "${WEB_SITE_PORT}"
+      OTEL_EXPORTER_OTLP_ENDPOINT: "http://env-dashboard:18889"
+      OTEL_EXPORTER_OTLP_PROTOCOL: "grpc"
+      OTEL_SERVICE_NAME: "web-site"
+    ports:
+      - "${WEB_SITE_PORT}"
+    networks:
+      - "aspire"
+    labels:
+      com.centurylinklabs.watchtower.enable: "true"
   gateway:
     image: "${GATEWAY_IMAGE}"
     environment:

@@ -200,6 +200,12 @@
       "watchtower": true
     },
     {
+      "name": "web-site",
+      "project": "../ANTSoftFederation.WebSite/SorteFederation.WebSite.csproj",
+      "healthPath": "",
+      "watchtower": true
+    },
+    {
       "name": "gateway",
       "project": "../ANTSoftFederation.LoadBalancing/SorteFederation.LoadBalancing.csproj",
       "environment": {
