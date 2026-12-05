@@ -1,12 +1,12 @@
 {
   "services": [
     {
-      "name": "sorte-realtime-service",
+      "name": "realtime-service",
       "project": "../ANTSoftFederation.Realtime/SorteFederation.Realtime.csproj",
       "externalEndpoints": false,
       "environment": {
-        "Auth__Jwt__Issuer": "sorte.portal",
-        "Auth__Jwt__Audience": "sorte",
+        "Auth__Jwt__Issuer": "uppa.portal",
+        "Auth__Jwt__Audience": "uppa",
         "Auth__Jwt__Key": "$ref:jwt-signing-key",
         "RABBITMQ_DEFAULT_USER": "$ref:rabbitmq-user",
         "RABBITMQ_DEFAULT_PASSWORD": "$ref:rabbitmq-password"
@@ -16,28 +16,34 @@
       "watchtower": true
     },
     {
-      "name": "sorte-payment-service",
+      "name": "payment-service",
       "project": "../ANTSoftFederation.PaymentGateway/SorteFederation.PaymentGateway.csproj",
       "externalEndpoints": false,
       "environment": {
-        "Auth__Jwt__Issuer": "sorte.portal",
-        "Auth__Jwt__Audience": "sorte",
+        "Auth__Jwt__Issuer": "uppa.portal",
+        "Auth__Jwt__Audience": "uppa",
         "Auth__Jwt__Key": "$ref:jwt-signing-key",
         "RABBITMQ_DEFAULT_USER": "$ref:rabbitmq-user",
         "RABBITMQ_DEFAULT_PASSWORD": "$ref:rabbitmq-password"
       },
       "references": [ "messaging" ],
       "waitFor": [ "messaging" ],
-      "urls": [ { "endpoint": "http", "url": "/scalar", "displayText": "Payment gateway API Docs." } ],
+      "urls": [
+        {
+          "endpoint": "http",
+          "url": "/scalar",
+          "displayText": "Payment gateway API Docs."
+        }
+      ],
       "watchtower": true
     },
     {
-      "name": "sorte-portal-service",
+      "name": "portal-service",
       "project": "../ANTSoftFederation.Portal/SorteFederation.Portal.csproj",
       "environment": {
         "ASPNETCORE_ENVIRONMENT": "$ref:environment-name",
-        "Auth__Jwt__Issuer": "sorte.portal",
-        "Auth__Jwt__Audience": "sorte",
+        "Auth__Jwt__Issuer": "uppa.portal",
+        "Auth__Jwt__Audience": "uppa",
         "Auth__Jwt__Key": "$ref:jwt-signing-key",
         "Encryption__Key": "$ref:portal-encryption-key",
         "POSTGRES_HOST": "$ref:postgres-host",
@@ -47,23 +53,29 @@
         "POSTGRES_DATABASE": "$ref:portal-database",
         "RABBITMQ_DEFAULT_USER": "$ref:rabbitmq-user",
         "RABBITMQ_DEFAULT_PASSWORD": "$ref:rabbitmq-password",
-        "JwtSettings__Issuer": "sorte.portal",
-        "JwtSettings__Audience": "sorte",
+        "JwtSettings__Issuer": "uppa.portal",
+        "JwtSettings__Audience": "uppa",
         "JwtSettings__SecretKey": "$ref:jwt-signing-key"
       },
       "connectionStrings": [ "portalDb" ],
-      "references": [ "cache", "messaging", "sorte-realtime-service" ],
+      "references": [ "cache", "messaging", "realtime-service" ],
       "waitFor": [ "postgres", "cache" ],
-      "urls": [ { "endpoint": "http", "url": "/scalar", "displayText": "Sorte Portal API Docs." } ],
+      "urls": [
+        {
+          "endpoint": "http",
+          "url": "/scalar",
+          "displayText": "Uppa Portal API Docs."
+        }
+      ],
       "watchtower": true
     },
     {
-      "name": "sorte-portal-builder",
+      "name": "portal-builder",
       "project": "../ANTSoftFederation.Builders/SorteFederation.Builders.csproj",
       "environment": {
         "ASPNETCORE_ENVIRONMENT": "$ref:environment-name",
-        "Auth__Jwt__Issuer": "sorte.portal",
-        "Auth__Jwt__Audience": "sorte",
+        "Auth__Jwt__Issuer": "uppa.portal",
+        "Auth__Jwt__Audience": "uppa",
         "Auth__Jwt__Key": "$ref:jwt-signing-key",
         "Encryption__Key": "$ref:builder-encryption-key",
         "POSTGRES_HOST": "$ref:postgres-host",
@@ -73,26 +85,34 @@
         "POSTGRES_DATABASE": "$ref:builder-database",
         "RABBITMQ_DEFAULT_USER": "$ref:rabbitmq-user",
         "RABBITMQ_DEFAULT_PASSWORD": "$ref:rabbitmq-password",
-        "JwtSettings__Issuer": "sorte.portal",
-        "JwtSettings__Audience": "sorte",
+        "JwtSettings__Issuer": "uppa.portal",
+        "JwtSettings__Audience": "uppa",
         "JwtSettings__SecretKey": "$ref:jwt-signing-key"
       },
       "connectionStrings": [ "platformBuilderDb" ],
-      "references": [ "ollama-chat", "ollama-embeddings", "cache", "messaging", "sorte-realtime-service" ],
+      "references": [ "ollama-chat", "ollama-embeddings", "cache", "messaging", "realtime-service" ],
       "waitFor": [ "postgres", "ollama-chat", "cache" ],
       "urls": [
-        { "endpoint": "http", "url": "/hangfire", "displayText": "Sorte Hangfire Dashboard." },
-        { "endpoint": "http", "url": "/scalar", "displayText": "Sorte Builder API Docs." }
+        {
+          "endpoint": "http",
+          "url": "/hangfire",
+          "displayText": "uppa Hangfire Dashboard."
+        },
+        {
+          "endpoint": "http",
+          "url": "/scalar",
+          "displayText": "uppa Builder API Docs."
+        }
       ],
       "watchtower": true
     },
     {
-      "name": "sorte-blob-builder",
+      "name": "blob-builder",
       "project": "../ANTSoftFederation.BlobApi/SorteFederation.BlobApi.csproj",
       "environment": {
         "ASPNETCORE_ENVIRONMENT": "$ref:environment-name",
-        "Auth__Jwt__Issuer": "sorte.portal",
-        "Auth__Jwt__Audience": "sorte",
+        "Auth__Jwt__Issuer": "uppa.portal",
+        "Auth__Jwt__Audience": "uppa",
         "Auth__Jwt__Key": "$ref:jwt-signing-key",
         "POSTGRES_HOST": "$ref:postgres-host",
         "POSTGRES_PORT": "$ref:postgres-port",
@@ -101,71 +121,117 @@
         "POSTGRES_DATABASE": "$ref:blob-database",
         "RABBITMQ_DEFAULT_USER": "$ref:rabbitmq-user",
         "RABBITMQ_DEFAULT_PASSWORD": "$ref:rabbitmq-password",
-        "JwtSettings__Issuer": "sorte.portal",
-        "JwtSettings__Audience": "sorte",
+        "JwtSettings__Issuer": "uppa.portal",
+        "JwtSettings__Audience": "uppa",
         "JwtSettings__SecretKey": "$ref:jwt-signing-key"
       },
       "connectionStrings": [ "blobDb" ],
       "references": [ "cache", "messaging" ],
       "waitFor": [ "blobDb", "cache", "messaging" ],
-      "urls": [ { "endpoint": "http", "url": "/scalar", "displayText": "Sorte Blob API Docs." } ],
+      "urls": [
+        {
+          "endpoint": "http",
+          "url": "/scalar",
+          "displayText": "uppa Blob API Docs."
+        }
+      ],
       "watchtower": true
     },
     {
-      "name": "sorte-designer-studio-service",
+      "name": "designer-studio-service",
       "project": "../ANTSoftFederation.DesignerStudio/SorteFederation.DesignerStudio.csproj",
       "environment": {
-        "Auth__Jwt__Issuer": "sorte.portal",
-        "Auth__Jwt__Audience": "sorte",
+        "Auth__Jwt__Issuer": "uppa.portal",
+        "Auth__Jwt__Audience": "uppa",
         "Auth__Jwt__Key": "$ref:jwt-signing-key"
       },
-      "references": [ "messaging", "sorte-realtime-service" ],
-      "waitFor": [ "messaging", "sorte-realtime-service" ],
-      "urls": [ { "endpoint": "http", "url": "/scalar", "displayText": "Designer Studio API Docs." } ],
-      "volumes": [ { "name": "designer_studio_template_db", "target": "/Contents/Data", "environmentName": "DESIGNER_TEMPLATE_PACKAGES_PATH" } ],
+      "references": [ "messaging", "realtime-service" ],
+      "waitFor": [ "messaging", "realtime-service" ],
+      "urls": [
+        {
+          "endpoint": "http",
+          "url": "/scalar",
+          "displayText": "Designer Studio API Docs."
+        }
+      ],
+      "volumes": [
+        {
+          "name": "designer_studio_template_db",
+          "target": "/Contents/Data",
+          "environmentName": "DESIGNER_TEMPLATE_PACKAGES_PATH"
+        }
+      ],
       "watchtower": true
     },
     {
-      "name": "sorte-integrations-logo",
+      "name": "integrations-logo",
       "project": "../SorteFederation.Integrations.Logo/SorteFederation.Integrations.Logo.csproj",
       "environment": {
-        "Auth__Jwt__Issuer": "sorte.portal",
-        "Auth__Jwt__Audience": "sorte",
+        "Auth__Jwt__Issuer": "uppa.portal",
+        "Auth__Jwt__Audience": "uppa",
         "Auth__Jwt__Key": "$ref:jwt-signing-key"
       },
       "references": [ "cache" ],
-      "urls": [ { "endpoint": "http", "url": "/scalar", "displayText": "Sorte Integrations Logo API Docs." } ]
+      "urls": [
+        {
+          "endpoint": "http",
+          "url": "/scalar",
+          "displayText": "uppa Integrations Logo API Docs."
+        }
+      ]
     },
     {
-      "name": "sorte-integrations-service",
+      "name": "integrations-service",
       "project": "../SorteFederation.IntegrationsApi/SorteFederation.IntegrationsApi.csproj",
       "environment": {
-        "Auth__Jwt__Issuer": "sorte.portal",
-        "Auth__Jwt__Audience": "sorte",
+        "Auth__Jwt__Issuer": "uppa.portal",
+        "Auth__Jwt__Audience": "uppa",
         "Auth__Jwt__Key": "$ref:jwt-signing-key"
       },
       "references": [ "cache" ],
-      "urls": [ { "endpoint": "http", "url": "/scalar", "displayText": "Sorte Integrations API Docs." } ],
+      "urls": [
+        {
+          "endpoint": "http",
+          "url": "/scalar",
+          "displayText": "uppa Integrations API Docs."
+        }
+      ],
       "watchtower": true
     },
     {
-      "name": "sorte-gateway",
+      "name": "gateway",
       "project": "../ANTSoftFederation.LoadBalancing/SorteFederation.LoadBalancing.csproj",
       "environment": {
-        "JwtSettings__Issuer": "sorte.portal",
-        "JwtSettings__Audience": "sorte",
+        "JwtSettings__Issuer": "uppa.portal",
+        "JwtSettings__Audience": "uppa",
         "JwtSettings__SecretKey": "$ref:jwt-signing-key",
         "GATEWAY_HOST_PORT": "$ref:gateway-host-port"
       },
       "references": [
-        "sorte-portal-service", "sorte-portal-builder", "sorte-blob-builder", "sorte-designer-studio-service",
-        "sorte-payment-service", "sorte-realtime-service", "sorte-integrations-service"
+        "portal-service",
+        "portal-builder",
+        "blob-builder",
+        "designer-studio-service",
+        "payment-service",
+        "realtime-service",
+        "integrations-service"
       ],
       "waitFor": [
-        "sorte-portal-service", "sorte-portal-builder", "sorte-blob-builder", "sorte-designer-studio-service",
-        "sorte-payment-service", "sorte-realtime-service", "sorte-integrations-service"
+        "portal-service",
+        "portal-builder",
+        "blob-builder",
+        "designer-studio-service",
+        "payment-service",
+        "realtime-service",
+        "integrations-service"
       ],
-      "urls": [ { "endpoint": "http", "url": "/", "displayText": "Gateway-Service" } ],
+      "urls": [
+        {
+          "endpoint": "http",
+          "url": "/",
+          "displayText": "Gateway-Service"
+        }
+      ],
       "watchtower": true
     }
   ]

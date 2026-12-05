@@ -38,9 +38,9 @@ if (!File.Exists(Path.Combine(spaRoot, "index.html")))
 
 builder.WebHost.UseWebRoot(spaRoot);
 
-var hangfireConnection = builder.Configuration.GetConnectionString("SortePlatformBuilderDb2027")
+var hangfireConnection = builder.Configuration.GetConnectionString("UppaPlatformBuilderDb2027")
     ?? builder.Configuration.GetConnectionString("builders-db")
-    ?? builder.Configuration.GetConnectionString("ANTPortalDb")
+    ?? builder.Configuration.GetConnectionString("UppaPortalDb")
     ?? throw new InvalidOperationException("Aspire PostgreSQL connection for Builder scheduled jobs is required.");
 builder.Services.AddHangfire(configuration => configuration
     .SetDataCompatibilityLevel(CompatibilityLevel.Version_180)
@@ -108,9 +108,9 @@ app.Use(async (context, next) =>
     if (context.Request.Path.Value?.Equals("/config/gateway.json", StringComparison.OrdinalIgnoreCase) == true)
     {
         object? publishedApplication = null;
-        var baseDomain = (builder.Configuration["Builder:Hosting:BaseDomain"] ?? "sortebilisim.com")
+        var baseDomain = (builder.Configuration["Builder:Hosting:BaseDomain"] ?? "uppaplatform.com")
             .Trim().Trim('.').ToLowerInvariant();
-        var publishedHost = context.Request.Headers["X-Sorte-Published-Host"].FirstOrDefault()?.Trim().TrimEnd('.').ToLowerInvariant();
+        var publishedHost = context.Request.Headers["X-Uppa-Published-Host"].FirstOrDefault()?.Trim().TrimEnd('.').ToLowerInvariant();
         var validBaseDomain = System.Text.RegularExpressions.Regex.IsMatch(baseDomain,
             @"\A(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}\z");
         if (validBaseDomain && !string.IsNullOrWhiteSpace(publishedHost) &&
@@ -170,7 +170,7 @@ app.Use(async (context, next) =>
     await next();
 });
 app.UseStaticFiles();
-app.UseCors("SortePolicy");
+app.UseCors("uppaPolicy");
 
 app.UseAuthentication();
 app.UseAuthorization();
@@ -232,8 +232,8 @@ await using (var scope = app.Services.CreateAsyncScope())
 app.MapScalarApiReference(o =>
 {
     o.DarkMode = true;
-    o.WithTitle("Sorte Design Studio API Docs");
-    o.WithTitle("Sorte Design Studio API Documentation")
+    o.WithTitle("uppa Design Studio API Docs");
+    o.WithTitle("uppa Design Studio API Documentation")
                .WithTheme(ScalarTheme.Purple)
                .WithDefaultHttpClient(ScalarTarget.CSharp, ScalarClient.HttpClient);
 

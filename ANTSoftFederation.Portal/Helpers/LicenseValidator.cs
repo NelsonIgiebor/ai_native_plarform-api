@@ -6,7 +6,7 @@ public class LicenseValidator
     public static async Task<(bool IsValid, EndPointRespondDto Response, string LicenseType, string ModuleName, int? UserDeviceCount)> ValidateLicenseAsync(
         Guid companyId,
         Guid applicationId,
-        ANTSoftPortalDbContext db)
+        UppaPortalDbContext db)
     {
         var uuid = AppLiceseService.Get();
         

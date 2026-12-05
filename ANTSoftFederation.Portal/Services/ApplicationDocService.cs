@@ -8,9 +8,9 @@ namespace SorteFederation.ANTApplications.Services;
 
 public class ApplicationDocService : BaseService, IApplicationDocService
 {
-    private readonly ANTSoftPortalDbContext _context;
+    private readonly UppaPortalDbContext _context;
 
-    public ApplicationDocService(ANTSoftPortalDbContext context)
+    public ApplicationDocService(UppaPortalDbContext context)
     {
         _context = context;
     }

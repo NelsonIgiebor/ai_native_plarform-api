@@ -3,9 +3,9 @@ namespace SorteFederation.ANTApplications.Services;
 
 public class CompanyApplicationLicenceService : BaseService, ICompanyApplicationLicenceService
 {
-    private readonly ANTSoftPortalDbContext _context;
+    private readonly UppaPortalDbContext _context;
 
-    public CompanyApplicationLicenceService(ANTSoftPortalDbContext context)
+    public CompanyApplicationLicenceService(UppaPortalDbContext context)
     {
         _context = context;
     }

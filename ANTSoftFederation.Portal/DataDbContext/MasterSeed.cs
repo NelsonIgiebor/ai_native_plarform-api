@@ -6,12 +6,12 @@ public static class MasterSeed
     private const string UserName = "sysadmin";
 
     private static readonly string[] ApplicationName = [
-        "Sorte Portal Builder"
+        "Uppa Portal Builder"
     ];
 
     private static readonly string[] PermissionNames = ["Dashboard.View", "Security.Manage"];
 
-    public static async Task SeedAsync(ANTSoftPortalDbContext db,
+    public static async Task SeedAsync(UppaPortalDbContext db,
         ISecurityService securityService,
         IServiceProvider services,
         ILogger logger,
@@ -59,7 +59,7 @@ public static class MasterSeed
                     ThemeColors = "{}",
                     Descriptions = appName,
                     AppKey = $"api_{Guid.CreateVersion7():N}",
-                    RealmKey = "sorte",
+                    RealmKey = "uppa-platform",
                     SecretKey = Guid.CreateVersion7().ToString("N"),
                     DbVersion = "1.0.0",
                     AppLogo = string.Empty,
@@ -121,7 +121,7 @@ public static class MasterSeed
                 {
                     Id = Guid.CreateVersion7(),
                     Username = UserName,
-                    Email = "sysadmin@sorte.local",
+                    Email = "sysadmin@uppaplatform.local",
                     DisplayName = "System Admin",
                     Password = pwrd,
                     IsSystemAccount = true,
@@ -151,7 +151,7 @@ public static class MasterSeed
 
     }
 
-    private static async Task<Role> EnsureRoleAsync(ANTSoftPortalDbContext db, string name, string description, IEnumerable<Permission> permissions)
+    private static async Task<Role> EnsureRoleAsync(UppaPortalDbContext db, string name, string description, IEnumerable<Permission> permissions)
     {
         var role = await db.Roles.SingleOrDefaultAsync(x => x.Name == name);
         if (role is null)
@@ -170,10 +170,10 @@ public static class MasterSeed
         return role;
     }
 
-    private static async Task<Company> EnsureDefaultCompanyAsync(ANTSoftPortalDbContext db)
+    private static async Task<Company> EnsureDefaultCompanyAsync(UppaPortalDbContext db)
     {
         var checkIfCompanyExists = await db.Companies.IgnoreQueryFilters()
-            .SingleOrDefaultAsync(f => f.Name == "Sorte Bilim Ltd Şti");
+            .SingleOrDefaultAsync(f => f.Name == "Uppa Platform - Runner");
 
         if (checkIfCompanyExists != null)
         {
@@ -188,7 +188,7 @@ public static class MasterSeed
 
         var company = new Company
         {
-            Name = "Sorte Bilim Ltd Şti",
+            Name = "Uppa Platform - Runner",
             RegistrationNo = "1234567890",
             ContactPersonName = "System Admin",
             ContactPersonEmailAddress = "sysadmin",
@@ -196,7 +196,7 @@ public static class MasterSeed
             TaxOfficeName = "Tax Office",
             TaxNumber = "1234567890",
             ContactPersonTelephoneNo = "+90 555 555 55 55",
-            LogoUrl = "https://www.sorte.com/logo.png",
+            LogoUrl = "https://www.uppaplatform.com/images/logo.png",
             Address = "Istanbul - Turkiye"
         };
         db.Companies.Add(company);

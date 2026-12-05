@@ -9,7 +9,7 @@ public sealed class TenantSubscriptionsEndpoints : IAppEndPoints
     {
         var routes = group.MapGroup("/tenant-subscriptions").WithTags("Tenant subscriptions");
 
-        routes.MapGet("/plans", async (ClaimsPrincipal user, ANTSoftPortalDbContext db, CancellationToken ct) =>
+        routes.MapGet("/plans", async (ClaimsPrincipal user, UppaPortalDbContext db, CancellationToken ct) =>
         {
             if (!IsSystemAdmin(user)) return Results.Forbid();
             var plans = await db.SubscriptionPlans.OrderBy(x => x.Name)
@@ -18,7 +18,7 @@ public sealed class TenantSubscriptionsEndpoints : IAppEndPoints
             return Results.Ok(plans);
         });
 
-        routes.MapGet("/available-plans", async (ANTSoftPortalDbContext db, CancellationToken ct) =>
+        routes.MapGet("/available-plans", async (UppaPortalDbContext db, CancellationToken ct) =>
         {
             var plans = await db.SubscriptionPlans.AsNoTracking().Where(x => x.IsAvailable).OrderBy(x => x.Price).ThenBy(x => x.Name)
                 .Select(x => new PlanResponse(x.Id, x.Name, x.Description, x.MaxApplications, x.MaxUsers, x.DurationMonths, x.Price, x.Currency, x.IsAvailable))
@@ -26,7 +26,7 @@ public sealed class TenantSubscriptionsEndpoints : IAppEndPoints
             return Results.Ok(plans);
         });
 
-        routes.MapGet("/current", async (ClaimsPrincipal user, ANTSoftPortalDbContext db, CancellationToken ct) =>
+        routes.MapGet("/current", async (ClaimsPrincipal user, UppaPortalDbContext db, CancellationToken ct) =>
         {
             var tenantClaim = user.FindFirstValue("tenant_id") ?? user.FindFirstValue("company_id") ?? user.FindFirstValue("companyId");
             if (!Guid.TryParse(tenantClaim, out var tenantId) || tenantId == Guid.Empty) return Results.Forbid();
@@ -40,7 +40,7 @@ public sealed class TenantSubscriptionsEndpoints : IAppEndPoints
             return Results.Ok(new { tenantId, subscription = current });
         });
 
-        routes.MapPost("/plans", async (SavePlanRequest request, ClaimsPrincipal user, ANTSoftPortalDbContext db, CancellationToken ct) =>
+        routes.MapPost("/plans", async (SavePlanRequest request, ClaimsPrincipal user, UppaPortalDbContext db, CancellationToken ct) =>
         {
             if (!IsSystemAdmin(user)) return Results.Forbid();
             if (!ValidPlan(request)) return Results.BadRequest("Provide a name, positive application/user limits, and a 1, 3, or 12 month term.");
@@ -52,7 +52,7 @@ public sealed class TenantSubscriptionsEndpoints : IAppEndPoints
             return Results.Created($"/tenant-subscriptions/plans/{plan.Id}", ToResponse(plan));
         });
 
-        routes.MapPut("/plans/{id:guid}", async (Guid id, SavePlanRequest request, ClaimsPrincipal user, ANTSoftPortalDbContext db, CancellationToken ct) =>
+        routes.MapPut("/plans/{id:guid}", async (Guid id, SavePlanRequest request, ClaimsPrincipal user, UppaPortalDbContext db, CancellationToken ct) =>
         {
             if (!IsSystemAdmin(user)) return Results.Forbid();
             if (!ValidPlan(request)) return Results.BadRequest("Provide a name, positive application/user limits, and a 1, 3, or 12 month term.");
@@ -65,7 +65,7 @@ public sealed class TenantSubscriptionsEndpoints : IAppEndPoints
             return Results.Ok(ToResponse(plan));
         });
 
-        routes.MapGet("/tenants", async (ClaimsPrincipal user, ANTSoftPortalDbContext db, CancellationToken ct) =>
+        routes.MapGet("/tenants", async (ClaimsPrincipal user, UppaPortalDbContext db, CancellationToken ct) =>
         {
             if (!IsSystemAdmin(user)) return Results.Forbid();
             var today = DateOnly.FromDateTime(DateTime.UtcNow);
@@ -85,7 +85,7 @@ public sealed class TenantSubscriptionsEndpoints : IAppEndPoints
             return Results.Ok(tenants);
         });
 
-        routes.MapPut("/tenants/{tenantId:guid}", async (Guid tenantId, AssignSubscriptionRequest request, ClaimsPrincipal user, ANTSoftPortalDbContext db, IRealtimeEventBus eventBus, CancellationToken ct) =>
+        routes.MapPut("/tenants/{tenantId:guid}", async (Guid tenantId, AssignSubscriptionRequest request, ClaimsPrincipal user, UppaPortalDbContext db, IRealtimeEventBus eventBus, CancellationToken ct) =>
         {
             if (!IsSystemAdmin(user)) return Results.Forbid();
             var tenant = await db.PortalTenants.FindAsync([tenantId], ct);
@@ -125,7 +125,7 @@ public sealed class TenantSubscriptionsEndpoints : IAppEndPoints
             return Results.Ok(new TenantSubscriptionResponse(tenant.Id, tenant.Code, tenant.Name, tenant.IsActive, newSubscription.Id, plan.Id, plan.Name, newSubscription.StartsOn, newSubscription.EndsOn));
         });
 
-        routes.MapGet("/tenants/{tenantId:guid}/history", async (Guid tenantId, ClaimsPrincipal user, ANTSoftPortalDbContext db, CancellationToken ct) =>
+        routes.MapGet("/tenants/{tenantId:guid}/history", async (Guid tenantId, ClaimsPrincipal user, UppaPortalDbContext db, CancellationToken ct) =>
         {
             if (!IsSystemAdmin(user)) return Results.Forbid();
             if (!await db.PortalTenants.AnyAsync(x => x.Id == tenantId, ct)) return Results.NotFound("Tenant not found.");
@@ -139,7 +139,7 @@ public sealed class TenantSubscriptionsEndpoints : IAppEndPoints
             return Results.Ok(history);
         });
 
-        routes.MapPost("/{subscriptionId:guid}/payments", async (Guid subscriptionId, SavePaymentRequest request, ClaimsPrincipal user, ANTSoftPortalDbContext db, CancellationToken ct) =>
+        routes.MapPost("/{subscriptionId:guid}/payments", async (Guid subscriptionId, SavePaymentRequest request, ClaimsPrincipal user, UppaPortalDbContext db, CancellationToken ct) =>
         {
             if (!IsSystemAdmin(user)) return Results.Forbid();
             if (request.Amount <= 0) return Results.BadRequest("Payment amount must be greater than zero.");

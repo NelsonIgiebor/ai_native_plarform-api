@@ -6,9 +6,9 @@ namespace SorteFederation.ANTApplications.Services;
 
 public class ApplicationModuleIssueService : BaseService, IApplicationModuleIssueService
 {
-    private readonly ANTSoftPortalDbContext _context;
+    private readonly UppaPortalDbContext _context;
 
-    public ApplicationModuleIssueService(ANTSoftPortalDbContext context)
+    public ApplicationModuleIssueService(UppaPortalDbContext context)
     {
         _context = context;
     }

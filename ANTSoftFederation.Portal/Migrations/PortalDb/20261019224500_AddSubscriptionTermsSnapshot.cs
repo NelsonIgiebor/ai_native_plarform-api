@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace SorteFederation.Portal.Migrations.PortalDb;
 
-[DbContext(typeof(ANTSoftPortalDbContext))]
+[DbContext(typeof(UppaPortalDbContext))]
 [Migration("20261019224500_AddSubscriptionTermsSnapshot")]
 public sealed class AddSubscriptionTermsSnapshot : Migration
 {

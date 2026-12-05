@@ -7,7 +7,7 @@ public static class AuthEndpoints
     {
         app.MapPost("/auth/login", async (
             LoginRequest request,
-            ANTSoftPortalDbContext db,
+            UppaPortalDbContext db,
             TokenService tokens,
             ISecurityService security,
             HttpContext httpContext,
@@ -61,7 +61,7 @@ public static class AuthEndpoints
             ? Results.Ok(new CurrentUserResponse(user.FindFirstValue(ClaimTypes.NameIdentifier)!, null, user.Identity.Name!, user.FindFirstValue(ClaimTypes.Role)!, user.FindAll("permission").Select(x => x.Value).Order().ToArray()))
             : Results.Unauthorized()).RequireAuthorization();
 
-        app.MapPost("/auth/change-password", async (ChangePasswordRequest request, ClaimsPrincipal principal, ANTSoftPortalDbContext db, ISecurityService security, TokenService tokens, HttpContext httpContext, IWebHostEnvironment environment, CancellationToken cancellationToken) =>
+        app.MapPost("/auth/change-password", async (ChangePasswordRequest request, ClaimsPrincipal principal, UppaPortalDbContext db, ISecurityService security, TokenService tokens, HttpContext httpContext, IWebHostEnvironment environment, CancellationToken cancellationToken) =>
         {
             if (request is null || !Guid.TryParse(principal.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ||
                 string.IsNullOrWhiteSpace(request.NewPassword) || request.NewPassword.Length < 12 ||
@@ -98,7 +98,7 @@ public static class AuthEndpoints
 
         app.MapPost("/auth/refresh", async (
             ClaimsPrincipal principal,
-            ANTSoftPortalDbContext db,
+            UppaPortalDbContext db,
             TokenService tokens,
             HttpContext httpContext,
             IWebHostEnvironment environment,
@@ -157,7 +157,7 @@ public static class AuthEndpoints
     private static bool IsSystemAdmin(IEnumerable<UserRole> roles) =>
         roles.Any(item => item.Role is not null && RoleNames.IsSuperAdminRole(item.Role.Name));
 
-    private static Task<bool> HasActiveCompanyAsync(ANTSoftPortalDbContext db, Guid? companyId, CancellationToken cancellationToken) =>
+    private static Task<bool> HasActiveCompanyAsync(UppaPortalDbContext db, Guid? companyId, CancellationToken cancellationToken) =>
         companyId.HasValue && companyId.Value != Guid.Empty
             ? db.Companies.IgnoreQueryFilters().AsNoTracking()
                 .AnyAsync(company => company.Id == companyId.Value && company.RecordState == SorteFederation.GlobalEnums.RecordState.Active, cancellationToken)

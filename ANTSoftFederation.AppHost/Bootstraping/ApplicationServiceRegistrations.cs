@@ -1,7 +1,7 @@
 
-namespace SorteFederation.AppHost;
-
 using Aspire.Hosting.Dotnet;
+
+namespace SorteFederation.AppHost;
 
 public static class ApplicationServiceRegistrations
 {
@@ -58,12 +58,12 @@ public static class ApplicationServiceRegistrations
         var messaging = RabbitMQBuilderExtensions
             .AddRabbitMQ(port: GetPort(builder.Configuration, "RabbitMQ:Port", 5672), builder: builder, name: "messaging", userName: rabbitUser, password: rabbitPwd)
             .WithManagementPlugin(15672)
-            .WithContainerName("sorte-rabbitmq")
+            .WithContainerName("UppaPlatform-rabbitmq")
             .WithEnvironment("TZ", "Europe/Istanbul")
             .WithEnvironment("RABBITMQ_DEFAULT_VHOST", "/")
             .WithEnvironment("RABBITMQ_DEFAULT_USER", rabbitUser)
             .WithEnvironment("RABBITMQ_DEFAULT_PASSWORD", rabbitPwd)
-            .WithDataVolume("sorte-rabbitmq_vol")
+            .WithDataVolume("UppaPlatform-rabbitmq_vol")
             .WithLifetime(ContainerLifetime.Persistent);
 
         /* builder.AddContainer("caddy-proxy", "caddy:2-alpine")
@@ -78,7 +78,7 @@ public static class ApplicationServiceRegistrations
                              .WithEnvironment("DISABLE_IPV6", "true")
                              .WithLifetime(ContainerLifetime.Persistent);*/
 
-        builder.AddContainer("nginx-proxy-manager", "jc21/nginx-proxy-manager:latest")
+        builder.AddContainer("proxy-manager", "jc21/nginx-proxy-manager:latest")
                             .WithContainerName("nginx-proxy-manager")
                             .WithVolume(name: "nginx-proxy-manager-data", target: "/data")
                             .WithVolume(name: "nginx-proxy-manager-letsencrypt", target: "/etc/letsencrypt")
@@ -97,6 +97,15 @@ public static class ApplicationServiceRegistrations
                          .WithLifetime(ContainerLifetime.Persistent)
                          ;
 
+        var vault = builder.AddContainer("vault", "hashicorp/vault:latest")
+                            .WithEndpoint(port: GetPort(builder.Configuration, "Vault:HttpPort", 8200), targetPort: 8200, scheme: "http", name: "http", isProxied: false, isExternal: true)
+                            .WithEnvironment("VAULT_LOG_LEVEL", "info")
+                            .WithEnvironment("VAULT_DEV_ROOT_TOKEN_ID", "dev-root")  
+                            .WithHttpHealthCheck("/v1/sys/health")                            
+                            .WithExternalHttpEndpoints()
+                            .WithLifetime(ContainerLifetime.Persistent)
+                           ;
+
         var gotify = builder.AddContainer("gotify", "gotify/server")
                             // .WithBindMount(source: "gotify_data", target: "/app/data")
                             .WithHttpEndpoint(port: 7777, targetPort: 80, name: "http")
@@ -106,13 +115,13 @@ public static class ApplicationServiceRegistrations
                                 context.EnvironmentVariables["GOTIFY_SERVER_SSL_ENABLED"] = "false";
                                 context.EnvironmentVariables["GOTIFY_SERVER_SSL_LETSENCRYPT_ENABLED"] = "false";
                                 context.EnvironmentVariables["GOTIFY_SERVER_SSL_LETSENCRYPT_ACCEPTTOS"] = "false";
-                                context.EnvironmentVariables["GOTIFY_DEFAULTUSER_PASS"] = "sortey@z2026!";
-                                context.EnvironmentVariables["GOTIFY_DEFAULTUSER_NAME"] = "sorte";
+                                context.EnvironmentVariables["GOTIFY_DEFAULTUSER_PASS"] = "uppaplatform@z2026!";
+                                context.EnvironmentVariables["GOTIFY_DEFAULTUSER_NAME"] = "uppaplatform";
                                 context.EnvironmentVariables["GOTIFY_LOCALAUTH_ENABLED"] = "true";
                             })
                             ;
 
-        var watchTower = builder.AddContainer("watchTower", "containrrr/watchtower")
+        var watchTower = builder.AddContainer("watchtower", "containrrr/watchtower")
                                 .WithBindMount(source: "/var/run/docker.sock", target: "/var/run/docker.sock")
                                 .WithBindMount(source: "/etc/timezone", target: "/etc/timezone")
                                 .WithEnvironment(delegate (EnvironmentCallbackContext context)
@@ -130,22 +139,23 @@ public static class ApplicationServiceRegistrations
                                 .WaitFor(gotify)
                                 ;
 
-        var chatModel = builder.AddOllama("sorte-platform-ollama", 11434)
+        var chatModel = builder.AddOllama("ollama", 11434)
              .WithLifetime(ContainerLifetime.Persistent).WithDataVolume()
              .WithOtlpExporter();
 
         var ollamaChatModel = chatModel.AddModel("ollama-chat", "qwen3:8b"); // "qwen3:8b" "Qwen4-35B-A3B");
         var embeddingModel = chatModel.AddModel("ollama-embeddings", "qwen3-embedding:0.6b");
 
-        var postgres = builder.AddPostgres("postgres", postgresUsr, postgresPwd)
-                              .WithDataVolume("sorte-platform-builder-portal-data")
+        var postgresHostPort = GetPort(builder.Configuration, "POSTGRESQL_HOST_PORT", 5432);
+        var postgres = builder.AddPostgres("postgres", postgresUsr, postgresPwd, postgresHostPort)
+                              .WithDataVolume("uppaplatform-builder-portal-data")
                               .WithPgAdmin()
                               .WithImage("pgvector/pgvector", "pg18")
                               .WithLifetime(ContainerLifetime.Persistent);
 
-        var portalDb = postgres.AddDatabase("SortePlatformDb2027");
-        var platformBuilderDb = postgres.AddDatabase("SortePlatformBuilderDb2027");
-        var blobDb = postgres.AddDatabase("SortePlatformBlobDb2027");
+        var portalDb = postgres.AddDatabase("UppaPlatformDb2027");
+        var platformBuilderDb = postgres.AddDatabase("UppaPlatformBuilderDb2027");
+        var blobDb = postgres.AddDatabase("UppaPlatformBlobDb2027");
 
         var gatewayPort = GetPort(builder.Configuration, "GATEWAY_HOST_PORT", 11000);
         var waitActionsCatalog = new Dictionary<string, Action<IResourceBuilder<DotnetProjectResource>>>(StringComparer.OrdinalIgnoreCase)
@@ -204,30 +214,30 @@ public static class ApplicationServiceRegistrations
                                                                     environmentTokens);
 
         if (figmaExternalService is not null &&
-            apiServices.ProjectResources.TryGetValue("sorte-designer-studio-service", out var designStudioApi))
+            apiServices.ProjectResources.TryGetValue("designer-studio-service", out var designStudioApi))
         {
             designStudioApi.WithReference(figmaExternalService);
         }
         var npmCommand = OperatingSystem.IsWindows() ? "npm.cmd" : "npm";
 
-        if (apiServices.Resources.TryGetValue("sorte-portal-service", out var portalService))
+        if (apiServices.Resources.TryGetValue("portal-service", out var portalService))
         {
-            builder.AddExecutable("sorte-builder-studio", npmCommand, "../../Clients/AntsoftBuilder", "run", "start:aspire")
+            builder.AddExecutable("builder-studio", npmCommand, "../../Clients/AntsoftBuilder", "run", "start:aspire")
                 .WithReference(portalService).WaitFor(portalService)
                 .WithHttpEndpoint(port: 4202, targetPort: 4202, isProxied: false)
                 .WithExternalHttpEndpoints()
                 .ExcludeFromManifest();
 
-            builder.AddExecutable("sorte-portal-ui", npmCommand, "../../Clients/SortePlatformPortal", "run", "start:aspire")
+            builder.AddExecutable("portal-ui", npmCommand, "../../Clients/SortePlatformPortal", "run", "start:aspire")
                 .WithReference(portalService).WaitFor(portalService)
                 .WithHttpEndpoint(port: 4204, targetPort: 4204, isProxied: false)
                 .WithExternalHttpEndpoints()
                 .ExcludeFromManifest();
         }
 
-        if (apiServices.Resources.TryGetValue("sorte-designer-studio-service", out var designStudioService))
+        if (apiServices.Resources.TryGetValue("designer-studio-service", out var designStudioService))
         {
-            builder.AddExecutable("sorte-design-studio-ui", npmCommand, "../../Clients/ANTSoftDesignStudio", "run", "start:aspire")
+            builder.AddExecutable("design-studio-ui", npmCommand, "../../Clients/ANTSoftDesignStudio", "run", "start:aspire")
                 .WithReference(designStudioService).WaitFor(designStudioService)
                 .WithHttpEndpoint(port: 4203, targetPort: 4203, isProxied: false)
                 .WithExternalHttpEndpoints()

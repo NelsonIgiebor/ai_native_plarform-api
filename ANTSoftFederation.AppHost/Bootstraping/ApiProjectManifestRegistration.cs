@@ -73,8 +73,10 @@ internal static class ApiProjectManifestRegistration
             ?? throw new InvalidDataException($"API services manifest is empty or invalid: {manifestPath}");
 
         var definitions = manifest.Services.Where(service => service.Enabled).ToArray();
+
         if (definitions.Any(service => string.IsNullOrWhiteSpace(service.Name) || string.IsNullOrWhiteSpace(service.Project)))
             throw new InvalidDataException("Every enabled API service needs a resource name and project path.");
+
         if (definitions.Select(service => service.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count() != definitions.Length)
             throw new InvalidDataException("API service resource names must be unique.");
 

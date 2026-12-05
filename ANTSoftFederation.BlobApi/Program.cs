@@ -68,7 +68,7 @@ app.MapScalarApiReference(o =>
 
 app.UseRouting();
 
-app.UseCors("SortePolicy");
+app.UseCors("UppaPlatformPolicy");
 app.UseAuthentication();
 app.UseAuthorization();
 

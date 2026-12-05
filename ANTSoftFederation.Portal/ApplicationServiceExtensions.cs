@@ -1,6 +1,4 @@
-﻿namespace SorteFederation.Portal;
-
-using Microsoft.AspNetCore.RateLimiting;
+﻿namespace SorteFederation.Portal; 
 
 public static class ApplicationServiceExtensions
 {
@@ -15,7 +13,7 @@ public static class ApplicationServiceExtensions
             {
                 document.Info = new()
                 {
-                    Title = "Portal Documentations",
+                    Title = "Uppa Portal Documentations",
                     Version = "v1",
                     Contact = new()
                     {
@@ -30,7 +28,7 @@ public static class ApplicationServiceExtensions
         // and User Secrets. Do not reload these providers here.
          
         builder.Services.AddRateLimiting()
-               .AddDatabase<ANTSoftPortalDbContext>(builder.Configuration)
+               .AddDatabase<UppaPortalDbContext>(builder.Configuration)
                .AddHttpContextAccessor()
                .AddSingleton(typeof(ISecurityService), typeof(SecurityService))
                .AddSingleton(typeof(IDbInitializerService), typeof(DbInitializerService))
@@ -52,7 +50,7 @@ public static class ApplicationServiceExtensions
                });
 
         builder.Services.AddSingleton<DatabaseService>();
-        builder.EnrichNpgsqlDbContext<ANTSoftPortalDbContext>();
+        builder.EnrichNpgsqlDbContext<UppaPortalDbContext>();
 
         builder.Services.Configure<JwtSettings>(builder.Configuration.GetSection("JwtSettings"));
 
@@ -77,8 +75,6 @@ public static class ApplicationServiceExtensions
         if (string.IsNullOrWhiteSpace(encryptionKey) || Encoding.UTF8.GetByteCount(encryptionKey) is not (16 or 24 or 32))
             throw new InvalidOperationException("Encryption:Key must be configured as a 16, 24, or 32-byte secret.");
 
-        // TokenService still binds the legacy JwtSettings section. Accept that same
-        // configuration here so Portal-issued tokens and Portal's validator agree.
         var jwtKey = builder.Configuration["Auth:Jwt:Key"] ?? builder.Configuration["JwtSettings:SecretKey"];
         if (string.IsNullOrWhiteSpace(jwtKey) || jwtKey.Length < 32)
             throw new InvalidOperationException("Auth:Jwt:Key must be configured with at least 32 characters.");
@@ -89,9 +85,9 @@ public static class ApplicationServiceExtensions
                 options.TokenValidationParameters = new TokenValidationParameters
                 {
                     ValidateIssuer = true,
-                    ValidIssuer = builder.Configuration["Auth:Jwt:Issuer"] ?? builder.Configuration["JwtSettings:Issuer"] ?? "sorte.portal",
+                    ValidIssuer = builder.Configuration["Auth:Jwt:Issuer"] ?? builder.Configuration["JwtSettings:Issuer"] ?? "uppa.portal",
                     ValidateAudience = true,
-                    ValidAudience = builder.Configuration["Auth:Jwt:Audience"] ?? builder.Configuration["JwtSettings:Audience"] ?? "antsoft",
+                    ValidAudience = builder.Configuration["Auth:Jwt:Audience"] ?? builder.Configuration["JwtSettings:Audience"] ?? "uppa.portal",
                     ValidateIssuerSigningKey = true,
                     IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey)),
                     ValidateLifetime = true,
@@ -115,7 +111,7 @@ public static class ApplicationServiceExtensions
                             return;
                         }
 
-                        var db = context.HttpContext.RequestServices.GetRequiredService<ANTSoftPortalDbContext>();
+                        var db = context.HttpContext.RequestServices.GetRequiredService<UppaPortalDbContext>();
                         var account = await db.Users.AsNoTracking()
                             .Where(user => user.Id == userId)
                             .Select(user => new { user.RecordState, user.IsLockedOut, user.PasswordChangedAt, user.CompanyId })
@@ -189,9 +185,7 @@ public static class ApplicationServiceExtensions
         builder.Services.AddScoped<IProjectApplicationService, ProjectApplicationService>();
         builder.Services.AddScoped<IUserApplicationChatService, UserApplicationChatService>();
 
-        var defaultConnection = builder.Configuration.GetConnectionString("SortePlatformDb2027")
-            ?? builder.Configuration.GetConnectionString("DefaultConnection")
-    ?? throw new InvalidOperationException("ConnectionStrings:DefaultConnection is missing.");
+        var defaultConnection = ResolvePortalConnectionString(builder.Configuration);
 
         builder.Services.AddSingleton<Npgsql.NpgsqlDataSource>(_ =>
         {
@@ -220,13 +214,7 @@ public static class ApplicationServiceExtensions
     public static IServiceCollection AddDatabase<T>(this IServiceCollection services, IConfiguration configuration)
          where T : DbContext
     {
-        var connectionStr = configuration.GetConnectionString("SortePlatformDb2027")
-            ?? configuration.GetConnectionString("DefaultConnection");
-
-        if (string.IsNullOrWhiteSpace(connectionStr))
-        {
-            throw new InvalidOperationException("Database connection string is missing. Configure ConnectionStrings:DefaultConnection.");
-        }
+        var connectionStr = ResolvePortalConnectionString(configuration);
 
         services.AddDbContext<T>(options =>
         {
@@ -247,6 +235,40 @@ public static class ApplicationServiceExtensions
         AppContext.SetSwitch("Npgsql.EnableLegacyTimestampBehavior", true);
 
         return services;
+    }
+
+    private static string ResolvePortalConnectionString(IConfiguration configuration)
+    {
+        var connectionString = configuration.GetConnectionString("UppaPlatformDb2027")
+            ?? configuration.GetConnectionString("DefaultConnection");
+
+        if (string.IsNullOrWhiteSpace(connectionString))
+            throw new InvalidOperationException("Database connection string is missing. Configure ConnectionStrings:DefaultConnection.");
+
+        var connection = new Npgsql.NpgsqlConnectionStringBuilder(connectionString);
+
+        // Aspire supplies the host-side mapped endpoint through POSTGRES_* when the API
+        // runs as a project resource. Prefer it to appsettings' local default (5432).
+        var host = configuration["POSTGRES_HOST"];
+        if (!string.IsNullOrWhiteSpace(host))
+            connection.Host = host;
+
+        if (int.TryParse(configuration["POSTGRES_PORT"], out var port) && port is > 0 and <= 65535)
+            connection.Port = port;
+
+        var database = configuration["POSTGRES_DATABASE"];
+        if (!string.IsNullOrWhiteSpace(database))
+            connection.Database = database;
+
+        var username = configuration["POSTGRES_USER"];
+        if (!string.IsNullOrWhiteSpace(username))
+            connection.Username = username;
+
+        var password = configuration["POSTGRES_PASSWORD"];
+        if (!string.IsNullOrEmpty(password))
+            connection.Password = password;
+
+        return connection.ConnectionString;
     }
 
 }

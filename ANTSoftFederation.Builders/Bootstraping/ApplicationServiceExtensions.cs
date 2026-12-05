@@ -21,7 +21,7 @@ public static class ApplicationServiceExtensions
             {
                 document.Info = new()
                 {
-                    Title = "Sorte Designer Studio",
+                    Title = "uppa Designer Studio",
                     Version = "v1",
                     Contact = new()
                     {
@@ -102,15 +102,15 @@ public static class ApplicationServiceExtensions
         builder.Services.AddHttpClient("blob-documents", client => client.Timeout = TimeSpan.FromMinutes(2));
 
         builder.Services.AddDbContext<BuilderDbContext>(options =>
-            options.UseNpgsql(builder.Configuration.GetConnectionString("SortePlatformBuilderDb2027")
+            options.UseNpgsql(builder.Configuration.GetConnectionString("UppaPlatformBuilderDb2027")
                 ?? builder.Configuration.GetConnectionString("builders-db")
                 ?? builder.Configuration.GetConnectionString("ANTPortalDb") ?? throw new InvalidOperationException("Aspire PostgreSQL connection 'ANTPortalDb' is required."),
                 npgsql => npgsql.UseQuerySplittingBehavior(QuerySplittingBehavior.SplitQuery)));
 
         builder.Services.AddDbContext<TenantRuntimeDbContext>(options =>
-            options.UseNpgsql(builder.Configuration.GetConnectionString("SortePlatformBuilderDb2027")
+            options.UseNpgsql(builder.Configuration.GetConnectionString("UppaPlatformBuilderDb2027")
                 ?? builder.Configuration.GetConnectionString("builders-db")
-                ?? builder.Configuration.GetConnectionString("ANTPortalDb") ?? throw new InvalidOperationException("Aspire PostgreSQL connection 'ANTPortalDb' is required."),
+                ?? builder.Configuration.GetConnectionString("UppaPortalDb") ?? throw new InvalidOperationException("Aspire PostgreSQL connection 'ANTPortalDb' is required."),
                 npgsql => npgsql.UseVector()
                     .MigrationsAssembly(typeof(TenantRuntimeDbContext).Assembly.FullName)
                     .MigrationsHistoryTable("__EFMigrationsHistory", "builders_runtime")
@@ -161,9 +161,9 @@ public static class ApplicationServiceExtensions
                 options.TokenValidationParameters = new TokenValidationParameters
                 {
                     ValidateIssuer = true,
-                    ValidIssuer = builder.Configuration["Auth:Jwt:Issuer"] ?? "sorte.portal",
+                    ValidIssuer = builder.Configuration["Auth:Jwt:Issuer"] ?? "uppa.portal",
                     ValidateAudience = true,
-                    ValidAudience = builder.Configuration["Auth:Jwt:Audience"] ?? "antsoft",
+                    ValidAudience = builder.Configuration["Auth:Jwt:Audience"] ?? "uppa",
                     ValidateIssuerSigningKey = true,
                     IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey)),
                     ValidateLifetime = true,
@@ -186,9 +186,9 @@ public static class ApplicationServiceExtensions
                 options.TokenValidationParameters = new TokenValidationParameters
                 {
                     ValidateIssuer = true,
-                    ValidIssuer = builderUsers["Issuer"] ?? "sorte.builder.users",
+                    ValidIssuer = builderUsers["Issuer"] ?? "uppa.builder.users",
                     ValidateAudience = true,
-                    ValidAudience = builderUsers["Audience"] ?? "antsoft.builder.apps",
+                    ValidAudience = builderUsers["Audience"] ?? "uppa.builder.apps",
                     ValidateIssuerSigningKey = true,
                     IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey)),
                     ValidateLifetime = true,
@@ -234,9 +234,9 @@ public static class ApplicationServiceExtensions
             options.TokenValidationParameters = new TokenValidationParameters
             {
                 ValidateIssuer = true,
-                ValidIssuer = builder.Configuration["Auth:BuilderWorkspace:Issuer"] ?? "sorte.builder.workspace",
+                ValidIssuer = builder.Configuration["Auth:BuilderWorkspace:Issuer"] ?? "uppa.builder.workspace",
                 ValidateAudience = true,
-                ValidAudience = builder.Configuration["Auth:BuilderWorkspace:Audience"] ?? "antsoft.builder.workspace",
+                ValidAudience = builder.Configuration["Auth:BuilderWorkspace:Audience"] ?? "uppa.builder.workspace",
                 ValidateIssuerSigningKey = true,
                 IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey)),
                 ValidateLifetime = true,
@@ -362,47 +362,7 @@ public static class ApplicationServiceExtensions
 
         builder.Services.AddScoped<IScheduledJobActionHandler>(provider =>
             ActivatorUtilities.CreateInstance<ScheduledApiActionHandler>(provider));
-
-        /*  var defaultConnection = builder.Configuration.GetConnectionString("SorteBuilderDb2026")
-              ?? builder.Configuration.GetConnectionString("builders-db")
-              ?? builder.Configuration.GetConnectionString("ANTPortalDb")
-              ?? builder.Configuration.GetConnectionString("DefaultConnection")
-              ?? throw new InvalidOperationException("No Aspire PostgreSQL connection was provided. Expected SorteBuilderDb2026, builders-db, ANTPortalDb, or DefaultConnection.");
-
-          builder.Services.AddSingleton<Npgsql.NpgsqlDataSource>(_ =>
-          {
-              var dataSourceBuilder = new Npgsql.NpgsqlDataSourceBuilder(defaultConnection);
-              dataSourceBuilder.UseVector();
-              return dataSourceBuilder.Build();
-          });*/
-
-       /* builder.Services.AddTickerQ(options =>
-       {
-           options.SetExceptionHandler<TickerExceptionHandler>();
-           options.AddOperationalStore(efOptions =>
-             {
-             efOptions.UseApplicationDbContext<BuilderDbContext>(ConfigurationType.IgnoreModelCustomizer);
-             efOptions.SetSchema("ticker");
-         });
-
-           options.AddDashboard(o =>
-             {
-             o.SetBasePath("/sorte-q");
-
-             o.SetCorsPolicy(cors =>
-             {
-                 cors
-                     .AllowAnyOrigin()
-                     .AllowAnyMethod()
-                     .WithHeaders("Authorization", "Content-Type")
-                     .SetIsOriginAllowed(origin => true);
-             });
-
-             o.WithBasicAuth("admin", "ChangeMe123!");
-         });
-
-       });*/
-
+         
         builder.Services
              .AddSignalR(options => options.EnableDetailedErrors = true)
              // .AddMessagePackProtocol()
@@ -420,11 +380,9 @@ public static class ApplicationServiceExtensions
 
         builder.AddKeyedOllamaApiClient("embeddings", "ollama-embeddings")
                .AddEmbeddingGenerator();
-
-        // The Ollama integration creates these named clients. Local inference can
-        // exceed the shared 30-second resilience budget; never retry generation.
-        // Keep service discovery/telemetry, and leave other HTTP clients unchanged.
+         
         var localAiTimeout = LocalAiTimeoutOptions.GetRequestTimeout(builder.Configuration);
+
         foreach (var connectionName in new[] { "ollama-chat", "ollama-embeddings" })
         {
 #pragma warning disable EXTEXP0001 // Supported per-client opt-out from the shared resilience pipeline.
@@ -441,13 +399,13 @@ public static class ApplicationServiceExtensions
     public static IServiceCollection AddDatabase<T>(this IServiceCollection services, IConfiguration configuration)
          where T : DbContext
     {
-        var connectionStr = configuration.GetConnectionString("SortePlatformBuilderDb2027")
+        var connectionStr = configuration.GetConnectionString("UppaPlatformBuilderDb2027")
             ?? configuration.GetConnectionString("builders-db") 
             ?? configuration.GetConnectionString("DefaultConnection");
 
         if (string.IsNullOrWhiteSpace(connectionStr))
         {
-            throw new InvalidOperationException("Database connection string is missing. Configure an Aspire PostgreSQL connection (SorteBuilderDb2026, builders-db, or ANTPortalDb).");
+            throw new InvalidOperationException("Database connection string is missing. Configure an Aspire PostgreSQL connection (UppaPlatformBuilderDb2027, builders-db, or UppaPortalDb).");
         }
 
         services.AddDbContext<T>(options =>

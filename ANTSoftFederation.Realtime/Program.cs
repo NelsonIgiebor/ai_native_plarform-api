@@ -58,7 +58,7 @@ app.UseAuthorization();
 
 app.MapDefaultEndpoints();
 
-var figgleText = FiggleFonts.Standard.Render(builder.Configuration.GetSection("app:name").Value ?? "Sorte RealTime API");
+var figgleText = FiggleFonts.Standard.Render(builder.Configuration.GetSection("app:name").Value ?? "uppa RealTime API");
 app.MapGet("/", ctx => ctx.Response.WriteAsync(figgleText));
 
 app.MapGet("/health", () => Results.Ok(new { status = "ok" })).AllowAnonymous();

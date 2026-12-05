@@ -13,7 +13,7 @@ public sealed class TcmbExchangeRateImporter(HttpClient httpClient, IServiceScop
         var rateDate = sourceDate;
 
         await using var scope = scopeFactory.CreateAsyncScope();
-        var db = scope.ServiceProvider.GetRequiredService<ANTSoftPortalDbContext>();
+        var db = scope.ServiceProvider.GetRequiredService<UppaPortalDbContext>();
         var imported = 0;
         var parsedRates = new Dictionary<string, TcmbRate>(StringComparer.OrdinalIgnoreCase);
 

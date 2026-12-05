@@ -4,9 +4,9 @@ namespace SorteFederation.ANTApplications.Services;
 
 public class UserApplicationChatService : BaseService, IUserApplicationChatService
 {
-    private readonly ANTSoftPortalDbContext _context;
+    private readonly UppaPortalDbContext _context;
 
-    public UserApplicationChatService(ANTSoftPortalDbContext context)
+    public UserApplicationChatService(UppaPortalDbContext context)
     {
         _context = context;
     }

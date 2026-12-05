@@ -1,6 +1,6 @@
 {
   "appHost": {
-    "path": "ANTSoftFederation.AppHost/SorteFederation.AppHost.csproj",
+    "path": "ANTSoftFederation.AppHost/UppaFederation.AppHost.csproj",
     "language": "csharp"
   },
   "sdk": {

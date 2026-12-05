@@ -3,9 +3,9 @@ namespace SorteFederation.ANTApplications.Services;
 
 public class ApplicationMenuService : BaseService, IApplicationMenuService
 {
-    private readonly ANTSoftPortalDbContext _context;
+    private readonly UppaPortalDbContext _context;
 
-    public ApplicationMenuService(ANTSoftPortalDbContext context)
+    public ApplicationMenuService(UppaPortalDbContext context)
     {
         _context = context;
     }

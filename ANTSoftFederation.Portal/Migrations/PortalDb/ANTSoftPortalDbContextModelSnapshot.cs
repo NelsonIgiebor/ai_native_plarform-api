@@ -11,7 +11,7 @@ using NpgsqlTypes;
 
 namespace SorteFederation.Portal.Migrations.PortalDb
 {
-    [DbContext(typeof(ANTSoftPortalDbContext))]
+    [DbContext(typeof(UppaPortalDbContext))]
     partial class ANTSoftPortalDbContextModelSnapshot : ModelSnapshot
     {
         protected override void BuildModel(ModelBuilder modelBuilder)

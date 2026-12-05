@@ -3,9 +3,9 @@ namespace SorteFederation.ANTApplications.Services;
 
 public class ApplicationEmbeddingService : BaseService, IApplicationEmbeddingService
 {
-    private readonly ANTSoftPortalDbContext _context;
+    private readonly UppaPortalDbContext _context;
 
-    public ApplicationEmbeddingService(ANTSoftPortalDbContext context)
+    public ApplicationEmbeddingService(UppaPortalDbContext context)
     {
         _context = context;
     }
