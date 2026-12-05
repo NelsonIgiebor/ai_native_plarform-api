@@ -66,17 +66,17 @@ public static class ApplicationServiceRegistrations
             .WithDataVolume("sorte-rabbitmq_vol")
             .WithLifetime(ContainerLifetime.Persistent);
 
-       /* builder.AddContainer("caddy-proxy", "caddy:2-alpine")
-                            .WithContainerName("caddy-proxy")
-                            .WithVolume(name: "caddy-data", target: "/data")
-                            .WithVolume(name: "caddy-config", target: "/config")
-                            .WithEndpoint(port: GetPort(builder.Configuration, "CaddyProxy:HttpPort", 8080), targetPort: 80, scheme: "http", name: "http", isProxied: false, isExternal: true)
-                            .WithEndpoint(port: GetPort(builder.Configuration, "CaddyProxy:AdminPort", 8181), targetPort: 81, scheme: "http", name: "admin", isProxied: false, isExternal: true)
-                            .WithEndpoint(port: GetPort(builder.Configuration, "CaddyProxy:HttpsPort", 8443), targetPort: 443, scheme: "https", name: "https", isProxied: false, isExternal: true)
-                            .WithExternalHttpEndpoints()
-                            .WithEnvironment("TZ", "Europe/Istanbul")
-                            .WithEnvironment("DISABLE_IPV6", "true")
-                            .WithLifetime(ContainerLifetime.Persistent);*/
+        /* builder.AddContainer("caddy-proxy", "caddy:2-alpine")
+                             .WithContainerName("caddy-proxy")
+                             .WithVolume(name: "caddy-data", target: "/data")
+                             .WithVolume(name: "caddy-config", target: "/config")
+                             .WithEndpoint(port: GetPort(builder.Configuration, "CaddyProxy:HttpPort", 8080), targetPort: 80, scheme: "http", name: "http", isProxied: false, isExternal: true)
+                             .WithEndpoint(port: GetPort(builder.Configuration, "CaddyProxy:AdminPort", 8181), targetPort: 81, scheme: "http", name: "admin", isProxied: false, isExternal: true)
+                             .WithEndpoint(port: GetPort(builder.Configuration, "CaddyProxy:HttpsPort", 8443), targetPort: 443, scheme: "https", name: "https", isProxied: false, isExternal: true)
+                             .WithExternalHttpEndpoints()
+                             .WithEnvironment("TZ", "Europe/Istanbul")
+                             .WithEnvironment("DISABLE_IPV6", "true")
+                             .WithLifetime(ContainerLifetime.Persistent);*/
 
         builder.AddContainer("nginx-proxy-manager", "jc21/nginx-proxy-manager:latest")
                             .WithContainerName("nginx-proxy-manager")
@@ -90,6 +90,12 @@ public static class ApplicationServiceRegistrations
                             .WithEnvironment("DISABLE_IPV6", "true")
                             .WithLifetime(ContainerLifetime.Persistent);
 
+        var seq = builder.AddSeq("seq").ExcludeFromManifest()
+                         .WithEndpoint(port: 5341, targetPort: 5341)
+                         .WithLifetime(ContainerLifetime.Persistent)
+                         .WithDataBindMount(source: "/Seq/Data", isReadOnly: false)
+                         .WithExternalHttpEndpoints()
+                         .WithEnvironment("ACCEPT_EULA", "Y");
 
         var gotify = builder.AddContainer("gotify", "gotify/server")
                             // .WithBindMount(source: "gotify_data", target: "/app/data")
@@ -152,6 +158,7 @@ public static class ApplicationServiceRegistrations
             ["messaging"] = service => service.WaitFor(messaging),
             ["ollama-chat"] = service => service.WaitFor(ollamaChatModel),
             ["ollama-embeddings"] = service => service.WaitFor(embeddingModel),
+            ["seq"] = service => service.WaitFor(seq)
         };
 
         var referenceActionsCatalog = new Dictionary<string, Action<IResourceBuilder<DotnetProjectResource>>>(StringComparer.OrdinalIgnoreCase)
@@ -159,7 +166,8 @@ public static class ApplicationServiceRegistrations
             ["cache"] = service => service.WithReference(cache),
             ["messaging"] = service => service.WithReference(messaging),
             ["ollama-chat"] = service => service.WithReference(ollamaChatModel),
-            ["ollama-embeddings"] = service => service.WithReference(embeddingModel)
+            ["ollama-embeddings"] = service => service.WithReference(embeddingModel),
+            ["seq"] = service => service.WithReference(seq)
         };
 
         var connectionStringActionsCatalog = new Dictionary<string, Action<IResourceBuilder<DotnetProjectResource>>>(StringComparer.OrdinalIgnoreCase)
@@ -188,7 +196,11 @@ public static class ApplicationServiceRegistrations
         };
 
         var apiServices = ApiProjectManifestRegistration.Register(
-            builder, referenceActionsCatalog, connectionStringActionsCatalog, waitActionsCatalog, environmentTokens);
+                                                                    builder,
+                                                                    referenceActionsCatalog,
+                                                                    connectionStringActionsCatalog,
+                                                                    waitActionsCatalog,
+                                                                    environmentTokens);
 
         if (figmaExternalService is not null &&
             apiServices.ProjectResources.TryGetValue("sorte-designer-studio-service", out var designStudioApi))
@@ -220,6 +232,7 @@ public static class ApplicationServiceRegistrations
                 .WithExternalHttpEndpoints()
                 .ExcludeFromManifest();
         }
+
         dockerComposeEnvironment.ConfigureComposeFile(compose =>
         {
             var watchtowerProjectNames = apiServices.WatchtowerResourceNames;
