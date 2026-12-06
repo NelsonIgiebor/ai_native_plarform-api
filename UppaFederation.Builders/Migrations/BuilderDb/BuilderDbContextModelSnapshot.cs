@@ -2183,6 +2183,34 @@ namespace UppaFederation.Builders.Migrations.BuilderDb
                     b.ToTable("ScheduledJobs", "builders");
                 });
 
+            modelBuilder.Entity("UppaFederation.Builders.Data.Domain.BuilderScheduledJobRun", b =>
+                {
+                    b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uuid");
+                    b.Property<Guid>("JobId").HasColumnType("uuid");
+                    b.Property<Guid>("ApplicationId").HasColumnType("uuid");
+                    b.Property<string>("TenantName").IsRequired().HasMaxLength(160).HasColumnType("character varying(160)");
+                    b.Property<string>("ApplicationName").IsRequired().HasMaxLength(160).HasColumnType("character varying(160)");
+                    b.Property<string>("JobName").IsRequired().HasMaxLength(120).HasColumnType("character varying(120)");
+                    b.Property<string>("ActionType").IsRequired().HasMaxLength(80).HasColumnType("character varying(80)");
+                    b.Property<string>("Status").IsRequired().HasMaxLength(24).HasColumnType("character varying(24)");
+                    b.Property<DateTimeOffset>("StartedAt").HasColumnType("timestamp with time zone");
+                    b.Property<DateTimeOffset?>("CompletedAt").HasColumnType("timestamp with time zone");
+                    b.Property<int>("AttemptCount").HasColumnType("integer");
+                    b.Property<string>("ErrorSummary").HasMaxLength(1000).HasColumnType("character varying(1000)");
+                    b.Property<DateTimeOffset>("CreatedAt").HasColumnType("timestamp with time zone");
+                    b.Property<string>("CreatedByUserId").HasColumnType("text");
+                    b.Property<byte>("RecordState").HasColumnType("smallint");
+                    b.Property<Guid>("TenantId").HasColumnType("uuid");
+                    b.Property<DateTimeOffset>("UpdatedAt").HasColumnType("timestamp with time zone");
+                    b.Property<string>("UpdatedByUserId").HasColumnType("text");
+                    b.Property<int>("Version").HasColumnType("integer");
+                    b.HasKey("Id");
+                    b.HasIndex("TenantId", "StartedAt");
+                    b.HasIndex("TenantId", "ApplicationId", "StartedAt");
+                    b.HasIndex("TenantId", "JobId", "StartedAt");
+                    b.ToTable("ScheduledJobRuns", "builders");
+                });
+
             modelBuilder.Entity("UppaFederation.Builders.Data.Domain.BuilderTemplate", b =>
                 {
                     b.Property<Guid>("Id")

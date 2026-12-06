@@ -64,13 +64,32 @@ public sealed class ScheduledJobActionDispatcher(
         }
 
         var triggeredAt = DateTimeOffset.UtcNow;
+        var tenantName = await db.Tenants.AsNoTracking().Where(x => x.TenantId == persistedJob.TenantId)
+            .Select(x => x.Name).SingleOrDefaultAsync(cancellationToken) ?? persistedJob.TenantId.ToString();
+        var applicationName = await db.Applications.AsNoTracking().Where(x => x.Id == persistedJob.ApplicationId && x.TenantId == persistedJob.TenantId)
+            .Select(x => x.Name).SingleOrDefaultAsync(cancellationToken) ?? persistedJob.ApplicationId.ToString();
+        var run = new BuilderScheduledJobRun
+        {
+            TenantId = persistedJob.TenantId,
+            JobId = persistedJob.Id,
+            ApplicationId = persistedJob.ApplicationId,
+            TenantName = tenantName,
+            ApplicationName = applicationName,
+            JobName = persistedJob.Key,
+            ActionType = persistedJob.ActionType,
+            Status = "Running",
+            StartedAt = triggeredAt
+        };
+        db.ScheduledJobRuns.Add(run);
+        await db.SaveChangesAsync(cancellationToken);
+
         JsonDocument document;
         try { document = JsonDocument.Parse(persistedJob.ActionJson); }
         catch (JsonException exception)
         {
             logger.LogError(exception,
                 "Skipping scheduled occurrence for job {JobId}: its stored action payload is invalid JSON.", persistedJob.Id);
-            await MarkRunCompletedAsync(db, persistedJob, triggeredAt, false, "The stored action payload is invalid JSON.", executionLeaseId, cancellationToken);
+            await MarkRunCompletedAsync(db, persistedJob, DateTimeOffset.UtcNow, false, "The stored action payload is invalid JSON.", executionLeaseId, run, 0, cancellationToken);
             return;
         }
 
@@ -78,7 +97,7 @@ public sealed class ScheduledJobActionDispatcher(
         if (parsedAction.RootElement.ValueKind != JsonValueKind.Object)
         {
             logger.LogError("Skipping scheduled occurrence for job {JobId}: its stored action payload is not a JSON object.", persistedJob.Id);
-            await MarkRunCompletedAsync(db, persistedJob, triggeredAt, false, "The stored action payload must be a JSON object.", executionLeaseId, cancellationToken);
+            await MarkRunCompletedAsync(db, persistedJob, DateTimeOffset.UtcNow, false, "The stored action payload must be a JSON object.", executionLeaseId, run, 0, cancellationToken);
             return;
         }
 
@@ -93,8 +112,8 @@ public sealed class ScheduledJobActionDispatcher(
         {
             logger.LogWarning("Skipping scheduled action {ActionType} for job {JobId}: found {HandlerCount} matching handlers.",
                 persistedJob.ActionType, job.JobId, matches.Length);
-            await MarkRunCompletedAsync(db, persistedJob, context.TriggeredAtUtc, false,
-                $"No unique handler is registered for action type '{persistedJob.ActionType}'.", executionLeaseId, cancellationToken);
+            await MarkRunCompletedAsync(db, persistedJob, DateTimeOffset.UtcNow, false,
+                $"No unique handler is registered for action type '{persistedJob.ActionType}'.", executionLeaseId, run, 0, cancellationToken);
             return;
         }
 
@@ -102,14 +121,24 @@ public sealed class ScheduledJobActionDispatcher(
             persistedJob.ActionType, job.JobId, job.TenantId);
         var (retryCount, retryIntervals) = retryOptions.Value.GetValidatedPolicy();
         string? failure = null;
+        var attemptCount = 0;
         for (var attempt = 0; ; attempt++)
         {
+            attemptCount = attempt + 1;
             try
             {
                 await matches[0].ExecuteAsync(context, cancellationToken);
                 break;
             }
-            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                run.Status = "Interrupted";
+                run.CompletedAt = DateTimeOffset.UtcNow;
+                run.AttemptCount = attemptCount;
+                run.ErrorSummary = "Execution was cancelled before completion.";
+                await db.SaveChangesAsync(CancellationToken.None);
+                throw;
+            }
             catch (Exception exception) when (attempt < retryCount)
             {
                 var delaySeconds = retryIntervals[Math.Min(attempt, retryIntervals.Length - 1)];
@@ -128,17 +157,27 @@ public sealed class ScheduledJobActionDispatcher(
             }
         }
 
-        await MarkRunCompletedAsync(db, persistedJob, context.TriggeredAtUtc, failure is null, failure, executionLeaseId, cancellationToken);
+        await MarkRunCompletedAsync(db, persistedJob, DateTimeOffset.UtcNow, failure is null, failure, executionLeaseId, run, attemptCount, cancellationToken);
         if (failure is null)
             logger.LogInformation("Scheduled action occurrence {ActionType} finished for job {JobId}.", persistedJob.ActionType, job.JobId);
     }
 
     private async Task MarkRunCompletedAsync(BuilderDbContext db, UppaFederation.Builders.Data.Domain.BuilderScheduledJob persistedJob,
-        DateTimeOffset completedAt, bool succeeded, string? error, Guid? expectedLeaseId, CancellationToken cancellationToken)
+        DateTimeOffset completedAt, bool succeeded, string? error, Guid? expectedLeaseId, BuilderScheduledJobRun run,
+        int attemptCount, CancellationToken cancellationToken)
     {
+        run.CompletedAt = completedAt;
+        run.AttemptCount = attemptCount;
+        run.Status = succeeded ? "Succeeded" : "Failed";
+        run.ErrorSummary = error;
         if (string.Equals(persistedJob.ScheduleType, "once", StringComparison.OrdinalIgnoreCase))
         {
-            if (expectedLeaseId is null) return;
+            if (expectedLeaseId is null)
+            {
+                run.Status = "Interrupted";
+                await db.SaveChangesAsync(cancellationToken);
+                return;
+            }
             var updated = await db.ScheduledJobs
                 .Where(job => job.Id == persistedJob.Id && job.TenantId == persistedJob.TenantId && job.Enabled &&
                     job.LastRunAt == null && job.ExecutionLeaseId == expectedLeaseId)
@@ -154,7 +193,12 @@ public sealed class ScheduledJobActionDispatcher(
                     .SetProperty(job => job.UpdatedAt, DateTimeOffset.UtcNow)
                     .SetProperty(job => job.Version, job => job.Version + 1), cancellationToken);
             if (updated != 1)
+            {
+                run.Status = "Interrupted";
+                run.ErrorSummary = "The execution lease expired before the run outcome could be applied.";
                 logger.LogWarning("Could not persist completion for one-time scheduled job {JobId}: its lease was no longer current.", persistedJob.Id);
+            }
+            await db.SaveChangesAsync(cancellationToken);
             return;
         }
 

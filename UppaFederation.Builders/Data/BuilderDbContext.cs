@@ -16,6 +16,7 @@ public sealed class BuilderDbContext(DbContextOptions<BuilderDbContext> options,
     private bool IsWorkspaceDesigner => ApplicationEditingPolicy.HasWorkspaceRole(accessor?.HttpContext?.User ?? new ClaimsPrincipal(), "BuilderAdmin", "BuilderEditor", "BuilderViewer");
     private Guid CurrentTenantId => Guid.TryParse(
         accessor?.HttpContext?.User.FindFirstValue("tenant_id")
+        ?? accessor?.HttpContext?.User.FindFirstValue("tenantId")
         ?? accessor?.HttpContext?.User.FindFirstValue("company_id")
         ?? accessor?.HttpContext?.User.FindFirstValue("companyId"), out var id)
         ? id : Guid.Empty;
@@ -63,6 +64,7 @@ public sealed class BuilderDbContext(DbContextOptions<BuilderDbContext> options,
     public DbSet<BuilderAuditEvent> AuditEvents => Set<BuilderAuditEvent>();
     public DbSet<BuilderFeatureFlag> FeatureFlags => Set<BuilderFeatureFlag>();
     public DbSet<BuilderScheduledJob> ScheduledJobs => Set<BuilderScheduledJob>();
+    public DbSet<BuilderScheduledJobRun> ScheduledJobRuns => Set<BuilderScheduledJobRun>();
     public DbSet<BuilderKnowledgeDocument> KnowledgeDocuments => Set<BuilderKnowledgeDocument>();
     public DbSet<BuilderRule> Rules => Set<BuilderRule>();
     public DbSet<BuilderRuleVersion> RuleVersions => Set<BuilderRuleVersion>();
@@ -351,6 +353,16 @@ public sealed class BuilderDbContext(DbContextOptions<BuilderDbContext> options,
         modelBuilder.Entity<BuilderScheduledJob>().Property(x => x.TimeZoneId).HasDefaultValue("Europe/Istanbul");
         modelBuilder.Entity<BuilderScheduledJob>().Property(x => x.ScheduleType).HasDefaultValue("recurring");
         modelBuilder.Entity<BuilderScheduledJob>().Property(x => x.LastRunError).HasMaxLength(1000);
+        modelBuilder.Entity<BuilderScheduledJobRun>().ToTable("ScheduledJobRuns");
+        modelBuilder.Entity<BuilderScheduledJobRun>().Property(x => x.TenantName).HasMaxLength(160).IsRequired();
+        modelBuilder.Entity<BuilderScheduledJobRun>().Property(x => x.ApplicationName).HasMaxLength(160).IsRequired();
+        modelBuilder.Entity<BuilderScheduledJobRun>().Property(x => x.JobName).HasMaxLength(120).IsRequired();
+        modelBuilder.Entity<BuilderScheduledJobRun>().Property(x => x.ActionType).HasMaxLength(80).IsRequired();
+        modelBuilder.Entity<BuilderScheduledJobRun>().Property(x => x.Status).HasMaxLength(24).IsRequired();
+        modelBuilder.Entity<BuilderScheduledJobRun>().Property(x => x.ErrorSummary).HasMaxLength(1000);
+        modelBuilder.Entity<BuilderScheduledJobRun>().HasIndex(x => new { x.TenantId, x.StartedAt });
+        modelBuilder.Entity<BuilderScheduledJobRun>().HasIndex(x => new { x.TenantId, x.ApplicationId, x.StartedAt });
+        modelBuilder.Entity<BuilderScheduledJobRun>().HasIndex(x => new { x.TenantId, x.JobId, x.StartedAt });
         modelBuilder.Entity<BuilderKnowledgeDocument>().Property(x => x.MetadataJson).HasColumnType("jsonb");
         modelBuilder.Entity<BuilderKnowledgeDocument>().HasIndex(x => new { x.TenantId, x.Key }).IsUnique();
         modelBuilder.Entity<BuilderRule>().HasIndex(x => new { x.TenantId, x.ApplicationId, x.Key }).IsUnique();

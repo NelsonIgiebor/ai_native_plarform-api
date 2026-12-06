@@ -37,6 +37,13 @@ public sealed class TenantAccessEndpointFilter : IEndpointFilter
             BuilderRoleNames.IsTenantAdmin(user))
             return next(context);
 
+        // This read-only endpoint derives tenant-admin scope from the authenticated
+        // tenant claim itself; its handler deliberately ignores any supplied tenantId.
+        if (HttpMethods.IsGet(context.HttpContext.Request.Method) &&
+            string.Equals(context.HttpContext.Request.Path.Value, "/api/v1/scheduled-job-runs", StringComparison.OrdinalIgnoreCase) &&
+            BuilderRoleNames.IsTenantAdmin(user))
+            return next(context);
+
         if (BuilderRoleNames.IsSystemAdmin(user)) return next(context);
 
         // Templates are global read-only choices for tenant application designers.
