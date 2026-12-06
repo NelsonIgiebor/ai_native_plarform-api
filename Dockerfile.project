@@ -11,21 +11,27 @@ RUN test -n "$PROJECT_PATH" \
     && test -n "$APP_ASSEMBLY" \
     && dotnet restore "$PROJECT_PATH" \
     && dotnet build "$PROJECT_PATH" --configuration Release --output /app/publish --no-restore \
-    && test -f "/app/publish/${APP_ASSEMBLY}"
+    && test -f "/app/publish/${APP_ASSEMBLY}" \
+    && test -x "/app/publish/${APP_ASSEMBLY%.dll}"
 
 FROM mcr.microsoft.com/dotnet/aspnet:11.0 AS final
 WORKDIR /app
 
 ARG APP_ASSEMBLY
-ENV APP_ASSEMBLY=${APP_ASSEMBLY}
 ENV ASPNETCORE_URLS=http://+:8080
 EXPOSE 8080
 
 # Set the owner while copying. A recursive chown afterwards would store a second full copy of
 # every file in a new layer, roughly doubling the app's share of the image size.
 COPY --from=build --chown=app:app /app/publish .
-RUN mkdir -p /app/Contents/Data /app/contents/companies-logo /app/content/temp /app/App_Data/ScheduledReports /data \
+# /app/entrypoint points at the app's native launcher (e.g. UppaFederation.Builders, next to its .dll).
+RUN ln -s "/app/${APP_ASSEMBLY%.dll}" /app/entrypoint \
+    && test -x /app/entrypoint \
+    && mkdir -p /app/Contents/Data /app/contents/companies-logo /app/content/temp /app/App_Data/ScheduledReports /data \
     && chown app:app /app /app/Contents /app/Contents/Data /app/contents /app/contents/companies-logo \
                      /app/content /app/content/temp /app/App_Data /app/App_Data/ScheduledReports /data
 USER $APP_UID
-ENTRYPOINT ["sh", "-c", "exec dotnet \"$APP_ASSEMBLY\""]
+# Start the app directly, without a shell. The image's /bin/sh (dash) silently drops environment
+# variables whose names contain '-', and Aspire generates such names: ConnectionStrings__ollama-chat,
+# services__portal-service__http__0, ... With "sh -c" the app never saw them.
+ENTRYPOINT ["/app/entrypoint"]
