@@ -9,7 +9,7 @@ namespace SorteFederation.Builders.Services;
 
 public interface IMailKitService
 {
-    Task<bool> SendAsync(Guid tenantId, MailData mailData, CancellationToken ct = default);
+    Task<bool> SendAsync(Guid tenantId, MailData mailData, CancellationToken ct = default, bool isHtml = true);
     Task<bool> SendWithAttachedFileAsync(Guid tenantId, MailDataWithAttachments mailData, CancellationToken ct = default);
     Task<bool> SendWithAttachmentsAsync(Guid tenantId, MailData mailData, Multipart multipart, CancellationToken ct = default);
 }
@@ -28,7 +28,7 @@ public sealed class MailKitService : IMailKitService
         _logger = logger;
     }
 
-    public async Task<bool> SendAsync(Guid tenantId, MailData mailData, CancellationToken ct = default)
+    public async Task<bool> SendAsync(Guid tenantId, MailData mailData, CancellationToken ct = default, bool isHtml = true)
     {
         try
         {
@@ -40,7 +40,9 @@ public sealed class MailKitService : IMailKitService
             var mail = new MimeMessage();
             AddMailAddresses(mail, mailData, settings);
 
-            var bodyBuilder = new BodyBuilder { HtmlBody = mailData.Body };
+            var bodyBuilder = isHtml
+                ? new BodyBuilder { HtmlBody = mailData.Body }
+                : new BodyBuilder { TextBody = mailData.Body };
             mail.Subject = mailData.Subject;
             mail.Body = bodyBuilder.ToMessageBody();
 
@@ -134,9 +136,11 @@ public sealed class MailKitService : IMailKitService
             return false;
         }
 
-        if (string.IsNullOrWhiteSpace(settings.UserName) || string.IsNullOrWhiteSpace(settings.Password))
+        var hasUserName = !string.IsNullOrWhiteSpace(settings.UserName);
+        var hasPassword = !string.IsNullOrWhiteSpace(settings.Password);
+        if (hasUserName != hasPassword)
         {
-            _logger.LogError("SMTP credentials are not configured.");
+            _logger.LogError("SMTP username and password must either both be configured or both be empty.");
             return false;
         }
 
@@ -182,12 +186,15 @@ public sealed class MailKitService : IMailKitService
                 return false;
             }
 
-            await smtp.AuthenticateAsync(settings.UserName, settings.Password, ct);
-
-            if (!smtp.IsAuthenticated)
+            if (!string.IsNullOrWhiteSpace(settings.UserName))
             {
-                _logger.LogError("Failed to authenticate with SMTP server {Host}:{Port}.", settings.Host, settings.Port);
-                return false;
+                await smtp.AuthenticateAsync(settings.UserName, settings.Password, ct);
+
+                if (!smtp.IsAuthenticated)
+                {
+                    _logger.LogError("Failed to authenticate with SMTP server {Host}:{Port}.", settings.Host, settings.Port);
+                    return false;
+                }
             }
 
             await Policy

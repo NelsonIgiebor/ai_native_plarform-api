@@ -1,6 +1,5 @@
 namespace SorteFederation.IntegrationsApi;
-
-/// <summary>A registered ERP connection/provider key and the transport adapter used for it.</summary>
+ 
 public interface IErpConnectorProvider
 {
     string ProviderKey { get; }

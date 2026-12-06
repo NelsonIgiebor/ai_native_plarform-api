@@ -1,16 +1,4 @@
 
-using Figgle.Fonts;
-using Scalar.AspNetCore;
-using SorteFederation.ApiDefaults;
-using SorteFederation.Connectors.Json;
-using SorteFederation.Execution.Contracts;
-using SorteFederation.IntegrationsApi;
-using Microsoft.AspNetCore.Authentication.JwtBearer;
-using Microsoft.AspNetCore.Authorization;
-using Microsoft.IdentityModel.Tokens;
-using System.Security.Claims;
-using System.Text;
-
 var builder = WebApplication.CreateBuilder(args);
 
 builder.AddServiceDefaults();

@@ -1,10 +1,8 @@
 using System.Net;
-using System.Net.Mail;
 using System.Text;
 using System.Text.Json;
 using SorteFederation.Shared.Contracts;
-using MailKit.Security;
-using Microsoft.Extensions.Options;
+using SorteFederation.Shared.Models;
 using MimeKit;
 
 namespace SorteFederation.Builders.Services;
@@ -226,7 +224,7 @@ public sealed class ScheduledReportActionHandler(
     BuilderDbContext db,
     DynamicQueryService query,
     ScheduledReportArtifactStore artifacts,
-    ScheduledMailService mail,
+    IMailKitService mail,
     ILogger<ScheduledReportActionHandler> logger) : IScheduledJobActionHandler
 {
     private const int MaximumExportRows = 5000;
@@ -292,8 +290,12 @@ public sealed class ScheduledReportActionHandler(
             var body = email.TryGetProperty("body", out var bodyValue) && bodyValue.ValueKind == JsonValueKind.String &&
                 !string.IsNullOrWhiteSpace(bodyValue.GetString())
                 ? bodyValue.GetString()! : "The scheduled report is attached as a CSV file.";
-            await mail.SendAttachmentAsync(recipient, subject, body, $"{SafeFileName(context.JobName)}-{context.TriggeredAtUtc:yyyyMMdd-HHmmss}.csv",
-                "text/csv", bytes, cancellationToken);
+            var bodyBuilder = new BodyBuilder { TextBody = body };
+            bodyBuilder.Attachments.Add($"{SafeFileName(context.JobName)}-{context.TriggeredAtUtc:yyyyMMdd-HHmmss}.csv",
+                bytes, ContentType.Parse("text/csv"));
+            if (bodyBuilder.ToMessageBody() is not Multipart multipart ||
+                !await mail.SendWithAttachmentsAsync(context.TenantId, new MailData(recipient, subject, body), multipart, cancellationToken))
+                throw new InvalidOperationException("The tenant SMTP configuration is missing or could not send the scheduled report.");
             logger.LogInformation("Emailed scheduled report for job {JobId} to {Recipient}.", context.JobId, recipient);
         }
     }
@@ -307,73 +309,18 @@ public sealed class ScheduledReportActionHandler(
     }
 }
 
-public sealed class ScheduledEmailOptions
-{
-    public string Host { get; set; } = string.Empty;
-    public int Port { get; set; } = 587;
-    public string FromAddress { get; set; } = string.Empty;
-    public string FromName { get; set; } = "Sorte";
-    public string Username { get; set; } = string.Empty;
-    public string Password { get; set; } = string.Empty;
-    public bool UseSsl { get; set; }
-}
-
-public sealed class ScheduledMailService(IOptions<ScheduledEmailOptions> options)
-{
-    public async Task SendAsync(string recipient, string subject, string body, bool isHtml, CancellationToken cancellationToken)
-    {
-        var smtp = options.Value;
-        if (string.IsNullOrWhiteSpace(smtp.Host) || !MailAddress.TryCreate(smtp.FromAddress, out _))
-            throw new InvalidOperationException("Scheduled email is not configured. Set ScheduledJobs:Mail:Host and FromAddress.");
-
-        var message = new MimeMessage();
-        message.From.Add(new MailboxAddress(smtp.FromName, smtp.FromAddress));
-        message.To.Add(MailboxAddress.Parse(recipient));
-        message.Subject = subject;
-        message.Body = isHtml ? new BodyBuilder { HtmlBody = body }.ToMessageBody() : new TextPart("plain") { Text = body };
-        await SendMessageAsync(smtp, message, cancellationToken);
-    }
-
-    public async Task SendAttachmentAsync(string recipient, string subject, string body, string fileName, string contentType,
-        byte[] attachment, CancellationToken cancellationToken)
-    {
-        var smtp = options.Value;
-        if (string.IsNullOrWhiteSpace(smtp.Host) || !MailAddress.TryCreate(smtp.FromAddress, out _))
-            throw new InvalidOperationException("Scheduled email is not configured. Set ScheduledJobs:Mail:Host and FromAddress.");
-
-        var message = new MimeMessage();
-        message.From.Add(new MailboxAddress(smtp.FromName, smtp.FromAddress));
-        message.To.Add(MailboxAddress.Parse(recipient));
-        message.Subject = subject;
-        var bodyBuilder = new BodyBuilder { TextBody = body };
-        bodyBuilder.Attachments.Add(fileName, attachment, MimeKit.ContentType.Parse(contentType));
-        message.Body = bodyBuilder.ToMessageBody();
-        await SendMessageAsync(smtp, message, cancellationToken);
-    }
-
-    private static async Task SendMessageAsync(ScheduledEmailOptions smtp, MimeMessage message, CancellationToken cancellationToken)
-    {
-        using var client = new MailKit.Net.Smtp.SmtpClient();
-        await client.ConnectAsync(smtp.Host, smtp.Port,
-            smtp.UseSsl ? SecureSocketOptions.SslOnConnect : SecureSocketOptions.StartTlsWhenAvailable, cancellationToken);
-        if (!string.IsNullOrWhiteSpace(smtp.Username))
-            await client.AuthenticateAsync(smtp.Username, smtp.Password, cancellationToken);
-        await client.SendAsync(new MailKit.Net.Smtp.SmtpSendRequest(message), cancellationToken);
-        await client.DisconnectAsync(true, cancellationToken);
-    }
-}
-
-public sealed class ScheduledEmailActionHandler(ScheduledMailService mail) : IScheduledJobActionHandler
+public sealed class ScheduledEmailActionHandler(IMailKitService mail) : IScheduledJobActionHandler
 {
     public string ActionType => "email.send";
 
-    public Task ExecuteAsync(ScheduledJobActionContext context, CancellationToken cancellationToken)
+    public async Task ExecuteAsync(ScheduledJobActionContext context, CancellationToken cancellationToken)
     {
         var recipient = RequiredString(context.Payload, "to");
         var subject = RequiredString(context.Payload, "subject");
         var body = RequiredString(context.Payload, "body");
         var isHtml = context.Payload.TryGetProperty("isHtml", out var html) && html.ValueKind == JsonValueKind.True;
-        return mail.SendAsync(recipient, subject, body, isHtml, cancellationToken);
+        if (!await mail.SendAsync(context.TenantId, new MailData(recipient, subject, body), cancellationToken, isHtml))
+            throw new InvalidOperationException("The tenant SMTP configuration is missing or could not send the scheduled email.");
     }
 
     internal static string RequiredString(JsonElement payload, string name) =>

@@ -1,13 +1,3 @@
-using Npgsql;
-using SorteFederation.ApiDefaults;
-using Microsoft.AspNetCore.Authentication.JwtBearer;
-using Microsoft.AspNetCore.Authorization;
-using System.Data;
-using System.Net.Http.Headers;
-using System.Security.Claims;
-using System.Text.Json;
-using System.Text.Json.Nodes;
-using Microsoft.Data.SqlClient;
 
 namespace SorteFederation.IntegrationsApi;
 

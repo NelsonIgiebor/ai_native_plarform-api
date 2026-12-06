@@ -352,10 +352,8 @@ public static class ApplicationServiceExtensions
         builder.Services.AddScoped<IScheduledJobActionHandler, ScheduledNotificationActionHandler>();
         builder.Services.AddScoped<IScheduledJobActionHandler, ScheduledWorkflowActionHandler>();
         builder.Services.AddScoped<IScheduledJobActionHandler, ScheduledReportActionHandler>();
-        builder.Services.AddScoped<ScheduledMailService>();
         builder.Services.AddSingleton<ScheduledReportArtifactStore>();
         builder.Services.AddScoped<IScheduledJobActionHandler, ScheduledEmailActionHandler>();
-        builder.Services.Configure<ScheduledEmailOptions>(builder.Configuration.GetSection("ScheduledJobs:Mail"));
         builder.Services.Configure<ScheduledApiOptions>(builder.Configuration.GetSection("ScheduledJobs:Api"));
 
         builder.Services.AddScoped<IScheduledJobActionHandler>(provider =>
