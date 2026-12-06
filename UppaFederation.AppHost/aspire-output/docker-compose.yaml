@@ -98,7 +98,7 @@ services:
     volumes:
       - type: "volume"
         target: "/root/.ollama"
-        source: "uppaFederation.apphost-45f3e00741-ollama-ollama"
+        source: "uppafederation.apphost-45f3e00741-ollama-ollama"
         read_only: false
     networks:
       - "aspire"
