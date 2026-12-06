@@ -1,51 +1,53 @@
-name: Builders CI
+name: CI
+
+# One CI for the whole API repo (this replaces the separate "CI - Api" workflow):
+#   1. builds the whole solution, so a change in a shared project can't break another service unnoticed
+#   2. checks that the Builders EF migrations still generate a SQL script
+# No images, no secrets. Images are built by deploy-images.yml when the deploy branch is pushed.
+#
+# Runs on every push except to deploy (deploy only receives code that already passed CI)
+# and on pull requests.
 
 on:
   push:
     branches-ignore:
       - deploy   # deploy only receives code that already passed CI on master
-    paths:
-      - 'UppaFederation.Builders/**'
-      - 'UppaFederation.EncryptEFCoreColumn/**'
-      - 'UppaFederation.GlobalEnums/**'
-      - 'UppaFederation.KeyVault/**'
-      - 'UppaFederation.Logger/**'
-      - 'UppaFederation.ServiceDefaults/**'
-      - 'UppaFederation.Shared/**'
-      - '.github/workflows/builders-ci.yml'
-      - '.github/workflows/builders-deploy.yml'
+    paths-ignore:
+      - '**/*.md'
   pull_request:
-    paths:
-      - 'UppaFederation.Builders/**'
-      - 'UppaFederation.EncryptEFCoreColumn/**'
-      - 'UppaFederation.GlobalEnums/**'
-      - 'UppaFederation.KeyVault/**'
-      - 'UppaFederation.Logger/**'
-      - 'UppaFederation.ServiceDefaults/**'
-      - 'UppaFederation.Shared/**'
-      - '.github/workflows/builders-ci.yml'
-      - '.github/workflows/builders-deploy.yml'
+    paths-ignore:
+      - '**/*.md'
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
 
 jobs:
   build:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: UppaFederation.Builders
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '11.0.x'
+
       - name: Restore
-        run: dotnet restore UppaFederation.Builders.csproj
+        run: dotnet restore UppaFederation.slnx
+
       - name: Build
-        run: dotnet build UppaFederation.Builders.csproj --no-restore --configuration Release
+        run: dotnet build UppaFederation.slnx --no-restore --configuration Release
+
       - name: Install EF CLI
         run: dotnet tool install --global dotnet-ef --version "11.*"
+
       - name: Generate Builder migration SQL
+        working-directory: UppaFederation.Builders
         env:
           Encryption__Key: 0123456789abcdef0123456789abcdef
           Auth__Jwt__Key: ci-only-jwt-signing-key-not-for-production
-          ConnectionStrings__ANTPortalDb: Host=localhost;Port=5432;Database=builder_migrations;Username=ci;Password=ci
+          ConnectionStrings__UppaPlatformBuilderDb2027: Host=localhost;Port=5432;Database=builder_migrations;Username=ci;Password=ci
         run: dotnet ef migrations script --context BuilderDbContext --no-build --configuration Release --output "${RUNNER_TEMP}/builders-migrations.sql"
