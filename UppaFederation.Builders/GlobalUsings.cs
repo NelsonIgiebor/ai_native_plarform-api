@@ -24,6 +24,10 @@ global using System.IdentityModel.Tokens.Jwt;
 
 global using Npgsql;
 
+global using System.Security.Cryptography;
+global using System.Text.Json.Nodes;
+global using System.Text.RegularExpressions;
+
 global using Scalar.AspNetCore;
 global using Microsoft.AspNetCore.Authentication.JwtBearer;
 global using Microsoft.IdentityModel.Tokens;
