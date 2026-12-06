@@ -15,6 +15,10 @@ global using System.Data;
 global using System.Net.Http.Headers;
 global using System.Text.Json.Nodes;
 global using Microsoft.Data.SqlClient;
+global using System.Globalization;
+global using System.Net;
+global using System.Security.Cryptography;
+global using Microsoft.Extensions.Caching.Memory;
 
 global using UppaFederation.ApiDefaults;
 global using UppaFederation.Connectors.Json;
