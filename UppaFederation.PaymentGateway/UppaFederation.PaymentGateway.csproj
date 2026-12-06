@@ -1,0 +1,51 @@
+﻿<Project Sdk="Microsoft.NET.Sdk.Web">
+
+	<PropertyGroup>
+		<TargetFramework>net11.0</TargetFramework>
+		<Nullable>enable</Nullable>
+		<ImplicitUsings>enable</ImplicitUsings>
+		<UserSecretsId>c1396e1e-675a-40bf-8ad0-740570011c33</UserSecretsId>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<ContainerPort Include="11007" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="11.0.0" />
+		<PackageReference Include="Scalar.AspNetCore" Version="3.4.3" />
+
+		<PackageReference Include="Aspire.StackExchange.Redis" Version="17.1.0-preview.1.26603.3" />
+		<PackageReference Include="Microsoft.AspNetCore.SpaServices.Extensions" Version="11.0.0" />
+
+		<PackageReference Include="Asp.Versioning.Http" Version="10.2.3" />
+		<PackageReference Include="Asp.Versioning.Mvc.ApiExplorer" Version="10.2.1" />
+
+		<PackageReference Include="Microsoft.EntityFrameworkCore" Version="11.0.0" />
+		<PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="11.0.0" />
+		<PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="11.0.0">
+			<PrivateAssets>all</PrivateAssets>
+			<IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+		</PackageReference>
+ 
+		<PackageReference Include="Microsoft.EntityFrameworkCore.Tools" Version="11.0.0">
+			<PrivateAssets>all</PrivateAssets>
+			<IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+		</PackageReference>
+
+		<PackageReference Include="Figgle" Version="0.6.6" />
+		<PackageReference Include="Figgle.Fonts" Version="0.6.6" />
+		<PackageReference Include="Stripe.net" Version="53.2.0" />
+
+	</ItemGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="..\UppaFederation.EncryptEFCoreColumn\UppaFederation.EncryptEFCoreColumn.csproj" />
+		<ProjectReference Include="..\UppaFederation.GlobalEnums\UppaFederation.GlobalEnums.csproj" />
+		<ProjectReference Include="..\UppaFederation.Logger\UppaFederation.Logger.csproj" />
+		<ProjectReference Include="..\UppaFederation.Mediator\UppaFederation.Mediator.csproj" />
+		<ProjectReference Include="..\UppaFederation.ServiceDefaults\UppaFederation.ServiceDefaults.csproj" />
+		<ProjectReference Include="..\UppaFederation.Shared\UppaFederation.Shared.csproj" />
+	</ItemGroup>
+
+</Project>

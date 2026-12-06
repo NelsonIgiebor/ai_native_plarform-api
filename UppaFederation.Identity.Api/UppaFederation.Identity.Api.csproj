@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+	<PropertyGroup>
+		<TargetFramework>net11.0</TargetFramework>
+		<Nullable>enable</Nullable>
+		<ImplicitUsings>enable</ImplicitUsings>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="11.0.0" />
+		<PackageReference Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" Version="11.0.0" />
+		<PackageReference Include="Microsoft.IdentityModel.JsonWebTokens" Version="8.25.0" />
+		<PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="11.0.0" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<EmbeddedResource Include="Persistence/*.sql" />
+		<FrameworkReference Include="Microsoft.AspNetCore.App" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="..\UppaFederation.EncryptEFCoreColumn\UppaFederation.EncryptEFCoreColumn.csproj" />
+		<ProjectReference Include="..\UppaFederation.GlobalEnums\UppaFederation.GlobalEnums.csproj" />
+		<ProjectReference Include="..\UppaFederation.Logger\UppaFederation.Logger.csproj" />
+		<ProjectReference Include="..\UppaFederation.Realtime\UppaFederation.Realtime.csproj" />
+		<ProjectReference Include="..\UppaFederation.ServiceDefaults\UppaFederation.ServiceDefaults.csproj" />
+		<ProjectReference Include="..\UppaFederation.ApiDefaults\UppaFederation.ApiDefaults.csproj" />
+		<ProjectReference Include="..\UppaFederation.Messaging\UppaFederation.Messaging.csproj" />
+	</ItemGroup>
+
+</Project>

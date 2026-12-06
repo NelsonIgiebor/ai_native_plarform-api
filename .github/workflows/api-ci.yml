@@ -24,7 +24,7 @@ jobs:
           dotnet-version: '11.0.x'
 
       - name: Restore
-        run: dotnet restore SorteFederation.slnx
+        run: dotnet restore UppaFederation.slnx
 
       - name: Build
-        run: dotnet build SorteFederation.slnx --no-restore --configuration Release
+        run: dotnet build UppaFederation.slnx --no-restore --configuration Release

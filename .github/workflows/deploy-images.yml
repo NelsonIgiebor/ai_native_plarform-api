@@ -29,7 +29,7 @@ on:
     branches: [deploy]
     paths-ignore:                                  # these don't change any image
       - '**/*.md'
-      - 'ANTSoftFederation.AppHost/**'             # the AppHost isn't in any image; it only generates the compose file
+      - 'UppaFederation.AppHost/**'             # the AppHost isn't in any image; it only generates the compose file
 
 concurrency:
   group: cd-deploy
@@ -51,37 +51,37 @@ jobs:
       max-parallel: 4
       matrix:
         include:
-          - project: ANTSoftFederation.LoadBalancing/SorteFederation.LoadBalancing.csproj
-            assembly: SorteFederation.LoadBalancing.dll
+          - project: UppaFederation.LoadBalancing/UppaFederation.LoadBalancing.csproj
+            assembly: UppaFederation.LoadBalancing.dll
             image: portal-gateway
-          - project: ANTSoftFederation.Builders/SorteFederation.Builders.csproj
-            assembly: SorteFederation.Builders.dll
+          - project: UppaFederation.Builders/UppaFederation.Builders.csproj
+            assembly: UppaFederation.Builders.dll
             image: portal-builder
             client: AntsoftBuilder
             client_repo: sorte-dev/ai-native-platform-builder
             client_lib_script: build:sorte-action-flow   # the app imports this library from dist/
-          - project: ANTSoftFederation.DesignerStudio/SorteFederation.DesignerStudio.csproj
-            assembly: SorteFederation.DesignerStudio.dll
+          - project: UppaFederation.DesignerStudio/UppaFederation.DesignerStudio.csproj
+            assembly: UppaFederation.DesignerStudio.dll
             image: designer-studio-service
             client: ANTSoftDesignStudio
             client_repo: sorte-dev/ai-native-platform-designstudio
-          - project: ANTSoftFederation.Portal/SorteFederation.Portal.csproj
-            assembly: SorteFederation.Portal.dll
+          - project: UppaFederation.Portal/UppaFederation.Portal.csproj
+            assembly: UppaFederation.Portal.dll
             image: portal-service
-          - project: ANTSoftFederation.BlobApi/SorteFederation.BlobApi.csproj
-            assembly: SorteFederation.BlobApi.dll
+          - project: UppaFederation.BlobApi/UppaFederation.BlobApi.csproj
+            assembly: UppaFederation.BlobApi.dll
             image: blob-builder
-          - project: ANTSoftFederation.PaymentGateway/SorteFederation.PaymentGateway.csproj
-            assembly: SorteFederation.PaymentGateway.dll
+          - project: UppaFederation.PaymentGateway/UppaFederation.PaymentGateway.csproj
+            assembly: UppaFederation.PaymentGateway.dll
             image: payment-service
-          - project: ANTSoftFederation.Realtime/SorteFederation.Realtime.csproj
-            assembly: SorteFederation.Realtime.dll
+          - project: UppaFederation.Realtime/UppaFederation.Realtime.csproj
+            assembly: UppaFederation.Realtime.dll
             image: realtime-service
-          - project: SorteFederation.IntegrationsApi/SorteFederation.IntegrationsApi.csproj
-            assembly: SorteFederation.IntegrationsApi.dll
+          - project: UppaFederation.IntegrationsApi/UppaFederation.IntegrationsApi.csproj
+            assembly: UppaFederation.IntegrationsApi.dll
             image: integrations-service
-          - project: ANTSoftFederation.WebSite/SorteFederation.WebSite.csproj
-            assembly: SorteFederation.WebSite.dll
+          - project: UppaFederation.WebSite/UppaFederation.WebSite.csproj
+            assembly: UppaFederation.WebSite.dll
             image: sorte-web-site
 
     steps:

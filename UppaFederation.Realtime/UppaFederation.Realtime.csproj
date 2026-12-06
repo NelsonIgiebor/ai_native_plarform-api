@@ -1,0 +1,30 @@
+﻿<Project Sdk="Microsoft.NET.Sdk.Web">
+	<PropertyGroup>
+		<TargetFramework>net11.0</TargetFramework>
+		<Nullable>enable</Nullable>
+		<ImplicitUsings>enable</ImplicitUsings>
+		<EnableHotReloadInRuntimeConfigDevFile>false</EnableHotReloadInRuntimeConfigDevFile>
+		<UserSecretsId>dd58ee23-df64-4852-b315-814f3be9e739</UserSecretsId>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<ContainerPort Include="11008" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="11.0.0" />
+
+		<PackageReference Include="Figgle" Version="0.6.6" />
+		<PackageReference Include="Figgle.Fonts" Version="0.6.6" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="..\UppaFederation.Logger\UppaFederation.Logger.csproj" />
+		<ProjectReference Include="..\UppaFederation.ServiceDefaults\UppaFederation.ServiceDefaults.csproj" />
+		<ProjectReference Include="..\UppaFederation.Shared\UppaFederation.Shared.csproj" />
+		<ProjectReference Include="..\UppaFederation.Messaging\UppaFederation.Messaging.csproj" />
+	</ItemGroup>
+	<ItemGroup>
+		<Folder Include="logs\" />
+	</ItemGroup>
+</Project>

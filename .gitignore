@@ -353,15 +353,15 @@ ASALocalRun/
 
 # BeatPulse healthcheck temp database
 healthchecksdb
-/ANTSoftFederation.Builders/wwwroot
-/ANTSoftFederation.DesignerStudio/wwwroot
-/ANTSoftFederation.PortalWeb/wwwroot
-/ANTSoftFederation.Portal/wwwroot 
+/UppaFederation.Builders/wwwroot
+/UppaFederation.DesignerStudio/wwwroot
+/UppaFederation.PortalWeb/wwwroot
+/UppaFederation.Portal/wwwroot 
 /.vs/*
 /.agents/*
 /docs/*
 AGENTS.md
-/ANTSoftFederation.AppHost/Readme.txt
+/UppaFederation.AppHost/Readme.txt
 
 # Local configuration and credentials. Keep sanitized examples in source control.
 **/appsettings.json
@@ -401,7 +401,7 @@ AGENTS.md
 *.plan
 
 # Local databases, runtime state, and service data.
-ANTSoftFederation.DesignerStudio/Contents/Data/sorteDesignStudio.db-shm
-ANTSoftFederation.DesignerStudio/Contents/Data/sorteDesignStudio.db-wal
+UppaFederation.DesignerStudio/Contents/Data/sorteDesignStudio.db-shm
+UppaFederation.DesignerStudio/Contents/Data/sorteDesignStudio.db-wal
 
-ANTSoftFederation.AppHost/aspire-output/server/
+UppaFederation.AppHost/aspire-output/server/

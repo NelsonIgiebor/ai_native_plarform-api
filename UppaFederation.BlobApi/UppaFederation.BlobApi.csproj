@@ -1,0 +1,106 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+	<PropertyGroup>
+		<TargetFramework>net11.0</TargetFramework>
+		<Nullable>enable</Nullable>
+		<ImplicitUsings>enable</ImplicitUsings>
+		<UserSecretsId>3b159bec-6e77-4cfc-bdfd-ea9f20b31aa6</UserSecretsId>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<ContainerPort Include="11009" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="11.0.0" />
+		<PackageReference Include="Microsoft.Extensions.AI" Version="11.0.1" />
+		<PackageReference Include="Scalar.AspNetCore" Version="3.4.3" />
+
+		<PackageReference Include="Aspire.Hosting.AppHost" Version="17.0.1" /> 
+		<PackageReference Include="Aspire.Hosting.RabbitMQ" Version="17.1.0-preview.1.26603.3" />
+		<PackageReference Include="Aspire.StackExchange.Redis.OutputCaching" Version="17.1.0-preview.1.26603.3" />
+		<PackageReference Include="Aspire.Hosting.Redis" Version="17.1.0-preview.1.26603.3" />
+		<PackageReference Include="Aspire.Hosting.Qdrant" Version="17.1.0-preview.1.26603.3" />
+		
+		<PackageReference Include="Aspire.Hosting.PostgreSQL" Version="17.1.0-preview.1.26603.3" />
+		<PackageReference Include="Aspire.Npgsql.EntityFrameworkCore.PostgreSQL" Version="17.1.0-preview.1.26603.3" />
+		
+		<PackageReference Include="CommunityToolkit.Aspire.OllamaSharp" Version="17.0.0" />
+		<PackageReference Include="Microsoft.AspNetCore.SignalR.Protocols.MessagePack" Version="11.0.0" />
+		<PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="11.0.0" />
+
+		<PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="11.0.0" />
+		<PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="11.0.0" />
+
+		<PackageReference Include="Microsoft.EntityFrameworkCore" Version="11.0.0" />
+		<PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="11.0.0" />
+
+		<PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="11.0.0">
+			<PrivateAssets>all</PrivateAssets>
+			<IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+		</PackageReference>
+
+		<PackageReference Include="Microsoft.EntityFrameworkCore.Tools" Version="11.0.0">
+			<PrivateAssets>all</PrivateAssets>
+			<IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+		</PackageReference>
+
+		<PackageReference Include="Microsoft.AspNetCore.SpaServices.Extensions" Version="11.0.0" />
+
+		<PackageVersion Include="VaultSharp" Version="1.17.5.1" />
+		<PackageVersion Include="VaultSharp.Extensions.Configuration" Version="1.0.5" />
+
+		<PackageReference Include="EntityFrameworkCore.Data.AutoHistory" Version="10.0.0" />
+		<PackageReference Include="Microsoft.Extensions.Http.Polly" Version="11.0.0" />
+
+		<PackageReference Include="Npgsql" Version="11.0.0" />
+		<PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="11.0.0" />
+		<PackageReference Include="MySql.EntityFrameworkCore" Version="10.0.12" />
+
+		<PackageReference Include="Pgvector" Version="0.3.2" />
+		<PackageReference Include="Pgvector.EntityFrameworkCore" Version="0.3.0" />
+		<PackageReference Include="Microsoft.Extensions.VectorData.Abstractions" Version="11.0.1" />
+
+		<PackageReference Include="System.IdentityModel.Tokens.Jwt" Version="8.25.0" />
+
+		<PackageReference Include="Asp.Versioning.Http" Version="10.2.3" />
+		<PackageReference Include="Asp.Versioning.Mvc.ApiExplorer" Version="10.2.1" />
+		<PackageReference Include="PdfPig" Version="0.1.16" />
+
+		<PackageReference Include="Figgle" Version="0.6.6" />
+		<PackageReference Include="Figgle.Fonts" Version="0.6.6" />
+		<!--
+		<PackageReference Include="SixLabors.ImageSharp" Version="4.0.0" />
+		<PackageReference Include="SixLabors.ImageSharp.Web" Version="4.0.0" />
+		<PackageReference Include="SkiaSharp" Version="3.119.4" />
+		<PackageReference Include="SkiaSharp.NativeAssets.Linux" Version="3.119.4" />
+		-->
+
+	</ItemGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="..\UppaFederation.GlobalEnums\UppaFederation.GlobalEnums.csproj" />
+		<ProjectReference Include="..\UppaFederation.Logger\UppaFederation.Logger.csproj" />
+		<ProjectReference Include="..\UppaFederation.Mediator\UppaFederation.Mediator.csproj" />
+		<ProjectReference Include="..\UppaFederation.ServiceDefaults\UppaFederation.ServiceDefaults.csproj" />
+		<ProjectReference Include="..\UppaFederation.Shared\UppaFederation.Shared.csproj" />
+		<ProjectReference Include="..\UppaFederation.Messaging\UppaFederation.Messaging.csproj" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<Folder Include="logs\" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<None Update="Contents\Applications\placeholder.txt">
+			<CopyToOutputDirectory>Always</CopyToOutputDirectory>
+		</None>
+		<None Update="Contents\Documents\placeholder.txt">
+			<CopyToOutputDirectory>Always</CopyToOutputDirectory>
+		</None>
+		<None Update="Contents\Images\placeholder.txt">
+			<CopyToOutputDirectory>Always</CopyToOutputDirectory>
+		</None>
+	</ItemGroup>
+
+</Project>
