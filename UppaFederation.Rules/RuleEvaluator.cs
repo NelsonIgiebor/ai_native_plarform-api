@@ -66,24 +66,44 @@ public sealed class RuleEvaluator
         if (node.TryGetProperty("scope", out var scope))
         {
             var reference = node.GetProperty("path").GetString()!;
-            if (scope.GetString() == "user") return reference switch { "id" => context.UserId.ToString(), "tenantId" => context.TenantId?.ToString(), _ => throw new RuleFailure(new(path, "rule.reference", "Unknown user property.")) };
+            if (scope.GetString() == "user")
+                return reference
+                    switch
+                {
+                    "id" => context.UserId.ToString(),
+                    "tenantId" => context.TenantId?.ToString(),
+                    _ => throw new RuleFailure(new(path, "rule.reference", "Unknown user property."))
+                };
+
             var value = scope.GetString() == "record" ? context.Record : context.Input;
+
             foreach (var segment in reference.Split('.'))
                 if (value.ValueKind != JsonValueKind.Object || !value.TryGetProperty(segment, out value)) Fail(path, "rule.reference", "Referenced value is missing.");
+
             return Scalar(value, path);
         }
+
         var op = node.GetProperty("operator").GetString()!; var args = node.GetProperty("arguments").EnumerateArray().ToArray();
+
         object? Arg(int i) => EvaluateNode(args[i], context, $"{path}/arguments/{i}", ct);
+
         if (op == "and") return Enumerable.Range(0, args.Length).All(i => Boolean(Arg(i), path));
+
         if (op == "or") return Enumerable.Range(0, args.Length).Any(i => Boolean(Arg(i), path));
+
         if (op == "not") return !Boolean(Arg(0), path);
+
         var left = Arg(0); var right = Arg(1);
         return op switch
         {
-            "eq" => Equals(left, right), "ne" => !Equals(left, right),
-            "add" => Number(left, path) + Number(right, path), "subtract" => Number(left, path) - Number(right, path),
-            "gt" => Number(left, path) > Number(right, path), "gte" => Number(left, path) >= Number(right, path),
-            "lt" => Number(left, path) < Number(right, path), "lte" => Number(left, path) <= Number(right, path),
+            "eq" => Equals(left, right),
+            "ne" => !Equals(left, right),
+            "add" => Number(left, path) + Number(right, path),
+            "subtract" => Number(left, path) - Number(right, path),
+            "gt" => Number(left, path) > Number(right, path),
+            "gte" => Number(left, path) >= Number(right, path),
+            "lt" => Number(left, path) < Number(right, path),
+            "lte" => Number(left, path) <= Number(right, path),
             "contains" when left is string text && right is string part => text.Contains(part, StringComparison.Ordinal),
             _ => throw new RuleFailure(new(path, "rule.type", "Operator operands have incompatible types."))
         };
@@ -91,12 +111,20 @@ public sealed class RuleEvaluator
 
     private static object? Scalar(JsonElement value, string path) => value.ValueKind switch
     {
-        JsonValueKind.Null => null, JsonValueKind.True => true, JsonValueKind.False => false,
-        JsonValueKind.String => value.GetString(), JsonValueKind.Number when value.TryGetDecimal(out var number) => number,
+        JsonValueKind.Null => null,
+        JsonValueKind.True => true,
+        JsonValueKind.False => false,
+        JsonValueKind.String => value.GetString(),
+        JsonValueKind.Number when value.TryGetDecimal(out var number) => number,
         _ => throw new RuleFailure(new(path, "rule.scalar", "Expected a supported scalar value."))
     };
+
     private static bool Boolean(object? value, string path) => value is bool boolean ? boolean : throw new RuleFailure(new(path, "rule.type", "Expected a boolean value."));
+
     private static decimal Number(object? value, string path) => value is decimal number ? number : throw new RuleFailure(new(path, "rule.type", "Expected a numeric value."));
+
     private static void Fail(string path, string code, string message) => throw new RuleFailure(new(path, code, message));
+
     private sealed class RuleFailure(RuleErrorV1 error) : Exception(error.Message) { public RuleErrorV1 Error { get; } = error; }
+
 }

@@ -8,6 +8,7 @@ namespace UppaFederation.Shared.Models;
 public class MailData
 {
     public string To { get; }
+    public IReadOnlyList<string> Recipients { get; init; } = Array.Empty<string>();
     public string From { get; }
     public string DisplayName { get; }
     public string ReplyTo { get; }

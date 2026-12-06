@@ -24,13 +24,28 @@ public static class ScheduledJobDefinitionValidator
             return true;
         }
 
+        bool ValidRecipients(JsonElement payload)
+        {
+            if (!payload.TryGetProperty("to", out var to)) return false;
+            var recipients = to.ValueKind switch
+            {
+                JsonValueKind.String => new[] { to.GetString() ?? string.Empty },
+                JsonValueKind.Array => to.EnumerateArray().Select(item => item.ValueKind == JsonValueKind.String ? item.GetString() ?? string.Empty : string.Empty).ToArray(),
+                _ => Array.Empty<string>()
+            };
+            return recipients.Length is > 0 and <= 25 &&
+                recipients.All(value => value.Length <= 254 && MailAddress.TryCreate(value, out var address) &&
+                    string.Equals(address.Address, value, StringComparison.OrdinalIgnoreCase) && value.IndexOfAny(['\r', '\n']) < 0) &&
+                recipients.Distinct(StringComparer.OrdinalIgnoreCase).Count() == recipients.Length;
+        }
+
         var valid = actionType switch
         {
             "notification.create" => !string.IsNullOrWhiteSpace(Read("recipientId")) &&
                 !string.IsNullOrWhiteSpace(Read("title")) && !string.IsNullOrWhiteSpace(Read("message")),
             "workflow.start" => Guid.TryParse(Read("workflowId"), out _) && Guid.TryParse(Read("recordId"), out _),
             "report.generate" => (Read("reportKey") is null || Read("reportKey")!.Length <= 120) && ValidReportEmail(),
-            "email.send" => MailAddress.TryCreate(Read("to"), out _) && !string.IsNullOrWhiteSpace(Read("subject")) &&
+            "email.send" => ValidRecipients(action) && !string.IsNullOrWhiteSpace(Read("subject")) &&
                 !string.IsNullOrWhiteSpace(Read("body")) && Read("subject")!.Length <= 200 && Read("body")!.Length <= 10_000,
             "http.request" => Uri.TryCreate(Read("url"), UriKind.Absolute, out var apiUri) &&
                 apiUri.Scheme == Uri.UriSchemeHttps && string.IsNullOrEmpty(apiUri.UserInfo) &&
@@ -44,7 +59,7 @@ public static class ScheduledJobDefinitionValidator
             "notification.create" => "Notification actions need recipientId, title, and message.",
             "workflow.start" => "Workflow actions need valid workflowId and recordId values.",
             "report.generate" => "Report key must be up to 120 characters. Optional email needs a valid recipient and bounded subject/body.",
-            "email.send" => "Email actions need a valid recipient, a subject up to 200 characters, and a body up to 10,000 characters.",
+            "email.send" => "Email actions need 1 to 25 valid, unique recipients, a subject up to 200 characters, and a body up to 10,000 characters.",
             "http.request" => "API actions need an HTTPS DNS hostname and a supported HTTP method.",
             "event.audit" => "Audit actions need an event name up to 120 characters.",
             _ => "Action details are invalid."

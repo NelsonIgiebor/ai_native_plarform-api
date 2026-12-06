@@ -8,13 +8,21 @@ using UppaFederation.Designer.Contracts;
 
 namespace UppaFederation.Notifications;
 
-public sealed record EmailRequestV1(Guid TemplateId, int TemplateRevision, JsonElement Template, string Recipient, Dictionary<string, string> Variables);
+public sealed record EmailRequestV1(Guid TemplateId, int TemplateRevision, JsonElement Template, string Recipient, Dictionary<string, string> Variables)
+{
+    public IReadOnlyList<string>? Recipients { get; init; }
+    public IReadOnlyList<string> GetRecipients() => Recipients is { Count: > 0 } ? Recipients : [Recipient];
+}
 
 public sealed record EmailJobV1(int SchemaVersion, Guid TenantId, Guid UserId, EmailRequestV1 Message, Guid? ScheduleId = null, int? ScheduleRevision = null, string? DispatchId = null);
 
 public sealed record RenderedEmail(string Subject, string Html, string PlainText);
 
-public interface IEmailSender { Task SendAsync(string recipient, RenderedEmail email, string dispatchId, CancellationToken ct); }
+public interface IEmailSender
+{
+    Task SendAsync(IReadOnlyCollection<string> recipients, RenderedEmail email, string dispatchId, CancellationToken ct);
+    Task SendAsync(string recipient, RenderedEmail email, string dispatchId, CancellationToken ct) => SendAsync([recipient], email, dispatchId, ct);
+}
 
 public static partial class EmailRenderer
 {
@@ -23,8 +31,11 @@ public static partial class EmailRenderer
         if (request.TemplateId == Guid.Empty || request.TemplateRevision < 1 || DesignerDefinitionValidator.Validate("email", request.Template).Length > 0)
             throw new ArgumentException("Invalid email template snapshot.");
 
-        if (request.Recipient is null || request.Recipient.Length > 254 || !MailAddress.TryCreate(request.Recipient, out var address) || address.Address != request.Recipient ||
-            request.Recipient.IndexOfAny(['\r', '\n']) >= 0) throw new ArgumentException("Provide one email recipient.");
+        var recipients = request.GetRecipients();
+        if (recipients.Count is < 1 or > 25 || recipients.Any(recipient => recipient is null || recipient.Length > 254 ||
+            !MailAddress.TryCreate(recipient, out var address) || !string.Equals(address.Address, recipient, StringComparison.OrdinalIgnoreCase) ||
+            recipient.IndexOfAny(['\r', '\n']) >= 0) || recipients.Distinct(StringComparer.OrdinalIgnoreCase).Count() != recipients.Count)
+            throw new ArgumentException("Provide 1 to 25 unique email recipients.");
 
         var declared = request.Template.GetProperty("variables").EnumerateArray().Select(x => x.GetString()!).ToHashSet();
 
@@ -79,8 +90,9 @@ public static partial class EmailRenderer
 // SMTP is an administrator-owned connection, never a host or credential supplied by designer JSON.
 public sealed class SmtpEmailSender(IConfiguration config) : IEmailSender
 {
-    public async Task SendAsync(string recipient, RenderedEmail email, string dispatchId, CancellationToken ct)
+    public async Task SendAsync(IReadOnlyCollection<string> recipients, RenderedEmail email, string dispatchId, CancellationToken ct)
     {
+        if (recipients.Count is < 1 or > 25) throw new ArgumentException("Provide 1 to 25 recipients.", nameof(recipients));
         var host = config["Notifications:Smtp:Host"]; var from = config["Notifications:Smtp:From"];
 
         if (!config.GetValue("Notifications:Enabled", false) || string.IsNullOrWhiteSpace(host) || string.IsNullOrWhiteSpace(from))
@@ -95,7 +107,8 @@ public sealed class SmtpEmailSender(IConfiguration config) : IEmailSender
             SubjectEncoding = Encoding.UTF8
         };
 
-        message.To.Add(new MailAddress(recipient));
+        foreach (var recipient in recipients)
+            message.To.Add(new MailAddress(recipient));
 
         message.Headers.Add("X-Sorte-Dispatch-Id", dispatchId);
 

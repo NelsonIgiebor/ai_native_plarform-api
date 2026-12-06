@@ -70,7 +70,7 @@ public sealed class EmailWorkflowJob(IEmailSender sender, EmailDeliveryStore del
         }
         try
         {
-            await sender.SendAsync(job.Message.Recipient, email, $"{job.TenantId:N}:{dispatch}", ct);
+            await sender.SendAsync(job.Message.GetRecipients(), email, $"{job.TenantId:N}:{dispatch}", ct);
             await deliveries.MarkAsync(job.TenantId, dispatch, "Submitted", ct);
             Result(context, "Submitted");
         }

@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Mail;
 using System.Text;
 using System.Text.Json;
 using UppaFederation.Shared.Contracts;
@@ -316,12 +317,31 @@ public sealed class ScheduledEmailActionHandler(IMailKitService mail) : ISchedul
 
     public async Task ExecuteAsync(ScheduledJobActionContext context, CancellationToken cancellationToken)
     {
-        var recipient = RequiredString(context.Payload, "to");
+        var recipients = ReadRecipients(context.Payload);
         var subject = RequiredString(context.Payload, "subject");
         var body = RequiredString(context.Payload, "body");
         var isHtml = context.Payload.TryGetProperty("isHtml", out var html) && html.ValueKind == JsonValueKind.True;
-        if (!await mail.SendAsync(context.TenantId, new MailData(recipient, subject, body), cancellationToken, isHtml))
+        if (!await mail.SendAsync(context.TenantId, new MailData(recipients[0], subject, body) { Recipients = recipients }, cancellationToken, isHtml))
             throw new InvalidOperationException("The tenant SMTP configuration is missing or could not send the scheduled email.");
+    }
+
+    private static IReadOnlyList<string> ReadRecipients(JsonElement payload)
+    {
+        if (!payload.TryGetProperty("to", out var value))
+            throw new InvalidOperationException("Scheduled action payload requires 'to'.");
+        var recipients = value.ValueKind switch
+        {
+            JsonValueKind.String => new[] { value.GetString()?.Trim() ?? string.Empty },
+            JsonValueKind.Array => value.EnumerateArray().Where(item => item.ValueKind == JsonValueKind.String)
+                .Select(item => item.GetString()?.Trim() ?? string.Empty).ToArray(),
+            _ => Array.Empty<string>()
+        };
+        if (recipients.Length is < 1 or > 25 || recipients.Any(recipient => string.IsNullOrWhiteSpace(recipient) || recipient.Length > 254 ||
+                !MailAddress.TryCreate(recipient, out var address) || !string.Equals(address.Address, recipient, StringComparison.OrdinalIgnoreCase) ||
+                recipient.IndexOfAny(['\r', '\n']) >= 0) ||
+            recipients.Distinct(StringComparer.OrdinalIgnoreCase).Count() != recipients.Length)
+            throw new InvalidOperationException("Scheduled email actions require 1 to 25 unique recipients.");
+        return recipients;
     }
 
     internal static string RequiredString(JsonElement payload, string name) =>

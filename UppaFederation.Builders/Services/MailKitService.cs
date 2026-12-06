@@ -110,7 +110,7 @@ public sealed class MailKitService : IMailKitService
             };
 
             email.From.Add(new MailboxAddress(settings.DisplayName, settings.From));
-            email.To.Add(MailboxAddress.Parse(mailData.To));
+            AddToRecipients(email, mailData);
 
             return await SendMailAsync(email, settings, ct);
         }
@@ -226,8 +226,7 @@ public sealed class MailKitService : IMailKitService
         mail.From.Add(new MailboxAddress(displayName, fromAddress));
         mail.Sender = new MailboxAddress(displayName, fromAddress);
 
-        if (!string.IsNullOrWhiteSpace(mailData.To))
-            mail.To.Add(MailboxAddress.Parse(mailData.To));
+        AddToRecipients(mail, mailData);
 
         if (!string.IsNullOrWhiteSpace(mailData.ReplyTo))
             mail.ReplyTo.Add(new MailboxAddress(mailData.ReplyToName, mailData.ReplyTo));
@@ -259,6 +258,13 @@ public sealed class MailKitService : IMailKitService
         {
             addressList.Add(MailboxAddress.Parse(email.Trim()));
         }
+    }
+
+    private static void AddToRecipients(MimeMessage mail, MailData mailData)
+    {
+        IEnumerable<string> recipients = mailData.Recipients.Count > 0 ? mailData.Recipients : new[] { mailData.To };
+        foreach (var recipient in recipients.Where(value => !string.IsNullOrWhiteSpace(value)))
+            mail.To.Add(MailboxAddress.Parse(recipient.Trim()));
     }
 
 
