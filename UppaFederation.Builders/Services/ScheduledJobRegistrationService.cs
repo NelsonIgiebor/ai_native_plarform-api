@@ -77,6 +77,72 @@ public sealed class ScheduledJobRegistrationService(
         await db.SaveChangesAsync(token);
     }
 
+    /// <summary>
+    /// Persist the disabled state before contacting Hangfire. If Hangfire is
+    /// temporarily unavailable, the executor will still skip this job and the
+    /// retained scheduler id lets startup reconciliation retry the cleanup.
+    /// </summary>
+    public async Task<bool> DisableAsync(BuilderDbContext db, BuilderScheduledJob job, CancellationToken token)
+    {
+        var schedulerId = job.SchedulerJobId;
+        var disabledAt = DateTimeOffset.UtcNow;
+        var updated = await db.ScheduledJobs
+            .Where(x => x.Id == job.Id && x.TenantId == job.TenantId && x.ApplicationId == job.ApplicationId)
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(x => x.Enabled, false)
+                .SetProperty(x => x.NextRunAt, (DateTimeOffset?)null)
+                .SetProperty(x => x.ExecutionLeaseId, (Guid?)null)
+                .SetProperty(x => x.ExecutionLeaseAt, (DateTimeOffset?)null)
+                .SetProperty(x => x.UpdatedAt, disabledAt)
+                .SetProperty(x => x.Version, x => x.Version + 1), token);
+        if (updated != 1)
+            throw new InvalidOperationException("The scheduled job changed while it was being disabled. Refresh the list and try again.");
+
+        job.Enabled = false;
+        job.NextRunAt = null;
+        job.ExecutionLeaseId = null;
+        job.ExecutionLeaseAt = null;
+        job.UpdatedAt = disabledAt;
+        job.Version++;
+
+        if (string.IsNullOrWhiteSpace(schedulerId)) return true;
+
+        try
+        {
+            RemoveRegistration(job, schedulerId);
+
+            var cleanedAt = DateTimeOffset.UtcNow;
+            await db.ScheduledJobs
+                .Where(x => x.Id == job.Id && x.TenantId == job.TenantId && x.ApplicationId == job.ApplicationId &&
+                    x.SchedulerJobId == schedulerId)
+                .ExecuteUpdateAsync(setters => setters
+                    .SetProperty(x => x.SchedulerJobId, (string?)null)
+                    .SetProperty(x => x.UpdatedAt, cleanedAt)
+                    .SetProperty(x => x.Version, x => x.Version + 1), token);
+            job.SchedulerJobId = null;
+            job.UpdatedAt = cleanedAt;
+            job.Version++;
+            return true;
+        }
+        catch (Exception exception) when (!token.IsCancellationRequested)
+        {
+            logger.LogWarning(exception,
+                "Scheduled job {JobId} is disabled in the database, but scheduler cleanup is pending.", job.Id);
+            return false;
+        }
+    }
+
+    private void RemoveRegistration(BuilderScheduledJob job, string? schedulerId = null)
+    {
+        schedulerId ??= job.SchedulerJobId;
+        if (string.IsNullOrWhiteSpace(schedulerId)) return;
+        if (string.Equals(job.ScheduleType, "once", StringComparison.OrdinalIgnoreCase))
+            backgroundJobs.Delete(schedulerId);
+        else
+            recurringJobs.RemoveIfExists(schedulerId);
+        logger.LogInformation("Removed scheduler registration for Builder job {JobId}.", job.Id);
+    }
+
     public async Task ReconcileAsync(BuilderDbContext db, BuilderScheduledJob job, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();

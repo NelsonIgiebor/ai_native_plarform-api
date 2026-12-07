@@ -7,6 +7,8 @@ public static class ApplicationServiceRegistrations
 {
     public static IDistributedApplicationBuilder AddApplicationServices(this IDistributedApplicationBuilder builder)
     {
+        IResourceBuilder<ParameterResource> outlineKey = builder.AddParameter("outline-key", secret: true);
+        IResourceBuilder<ParameterResource> outlineUtilsSecret = builder.AddParameter("outline-utils-secret", secret: true);
 
         IResourceBuilder<ParameterResource> postgresUsr = builder.AddParameter("postgres-user", secret: true);
         IResourceBuilder<ParameterResource> postgresPwd = builder.AddParameter("postgres-password", secret: true);
@@ -79,18 +81,18 @@ public static class ApplicationServiceRegistrations
                              .WithLifetime(ContainerLifetime.Persistent);*/
 
         builder.AddContainer("proxy-manager", "jc21/nginx-proxy-manager:latest")
-                            .WithContainerName("nginx-proxy-manager")
-                            .WithVolume(name: "nginx-proxy-manager-data", target: "/data")
-                            .WithVolume(name: "nginx-proxy-manager-letsencrypt", target: "/etc/letsencrypt")
-                            .WithEndpoint(port: GetPort(builder.Configuration, "NginxProxyManager:HttpPort", 8080), targetPort: 80, scheme: "http", name: "http", isProxied: false, isExternal: true)
-                            .WithEndpoint(port: GetPort(builder.Configuration, "NginxProxyManager:AdminPort", 8181), targetPort: 81, scheme: "http", name: "admin", isProxied: false, isExternal: true)
-                            .WithEndpoint(port: GetPort(builder.Configuration, "NginxProxyManager:HttpsPort", 8443), targetPort: 443, scheme: "https", name: "https", isProxied: false, isExternal: true)
-                            .WithExternalHttpEndpoints()
-                            .WithEnvironment("TZ", "Europe/Istanbul")
-                            .WithEnvironment("DISABLE_IPV6", "true")
-                            .WithLifetime(ContainerLifetime.Persistent)
-                            // Local runs only. The dev server's ingress is Caddy (DEV-DEPLOYMENT.md).
-                            .ExcludeFromManifest();
+               .WithContainerName("nginx-proxy-manager")
+               .WithVolume(name: "nginx-proxy-manager-data", target: "/data")
+               .WithVolume(name: "nginx-proxy-manager-letsencrypt", target: "/etc/letsencrypt")
+               .WithEndpoint(port: GetPort(builder.Configuration, "NginxProxyManager:HttpPort", 8080), targetPort: 80, scheme: "http", name: "http", isProxied: false, isExternal: true)
+               .WithEndpoint(port: GetPort(builder.Configuration, "NginxProxyManager:AdminPort", 8181), targetPort: 81, scheme: "http", name: "admin", isProxied: false, isExternal: true)
+               .WithEndpoint(port: GetPort(builder.Configuration, "NginxProxyManager:HttpsPort", 8443), targetPort: 443, scheme: "https", name: "https", isProxied: false, isExternal: true)
+               .WithExternalHttpEndpoints()
+               .WithEnvironment("TZ", "Europe/Istanbul")
+               .WithEnvironment("DISABLE_IPV6", "true")
+               .WithLifetime(ContainerLifetime.Persistent)
+               .ExcludeFromManifest()
+               ;
 
         var seq = builder.AddSeq("seq")
                       //   .WithDataVolume("seq-data")
@@ -108,7 +110,6 @@ public static class ApplicationServiceRegistrations
                             .WithHttpHealthCheck("/v1/sys/health")                            
                             .WithExternalHttpEndpoints()
                             .WithLifetime(ContainerLifetime.Persistent)
-                            // Local runs only: dev mode with a fixed root token must never be deployed.
                             .ExcludeFromManifest()
                            ;
 
@@ -166,6 +167,43 @@ public static class ApplicationServiceRegistrations
         var portalDb = postgres.AddDatabase("UppaPlatformDb2027");
         var platformBuilderDb = postgres.AddDatabase("UppaPlatformBuilderDb2027");
         var blobDb = postgres.AddDatabase("UppaPlatformBlobDb2027");
+
+
+        var outlineDb = postgres.AddDatabase("UppaPlatformOutlineDb2027");
+        var outlinePort = GetPort(builder.Configuration, "Outline:HttpPort", 3000);
+        var outlineUrl = builder.Configuration["Outline:PublicUrl"];
+
+        if (string.IsNullOrWhiteSpace(outlineUrl)) outlineUrl = $"http://localhost:{outlinePort}";
+
+        var outlineCollaborationUrl = builder.Configuration["Outline:CollaborationUrl"];
+
+        if (string.IsNullOrWhiteSpace(outlineCollaborationUrl)) outlineCollaborationUrl = outlineUrl;
+
+        builder.AddContainer("uppa-outline-knowledge", "docker.getoutline.com/outlinewiki/outline:latest")
+               .WithBindMount("storage-data", "/var/lib/outline/data")
+               .WithEndpoint(port: outlinePort, targetPort: 3000, scheme: "http", name: "http", isProxied: false, isExternal: true)
+               .WithExternalHttpEndpoints()
+               .WithEnvironment("PORT", "3000")
+               .WithEnvironment("URL", outlineUrl)
+               .WithEnvironment("COLLABORATION_URL", outlineCollaborationUrl)
+               .WithEnvironment("DEFAULT_LANGUAGE", "tr_TR")
+               .WithEnvironment("RATE_LIMITER_ENABLED", "true")
+               .WithEnvironment("RATE_LIMITER_REQUESTS", "1000")
+               .WithEnvironment("RATE_LIMITER_DURATION_WINDOW", "60")
+               .WithEnvironment("WEB_CONCURRENCY", "1")
+               .WithEnvironment("LOG_LEVEL", "info")
+               .WithEnvironment("SECRET_KEY", outlineKey)
+               .WithEnvironment("UTILS_SECRET", outlineUtilsSecret)
+               .WithEnvironment("DATABASE_URL", outlineDb.Resource.UriExpression)
+               .WithEnvironment("PGSSLMODE", "disable")
+               .WithEnvironment("REDIS_URL", cache.Resource.UriExpression)
+               .WithEnvironment("FILE_STORAGE", "local")
+               .WithEnvironment("FILE_STORAGE_LOCAL_ROOT_DIR", "/var/lib/outline/data")
+               .WithReference(outlineDb).WaitFor(outlineDb)
+               .WithReference(cache).WaitFor(cache)
+               .WithLifetime(ContainerLifetime.Persistent)
+               .ExcludeFromManifest()
+              ;
 
         var gatewayPort = GetPort(builder.Configuration, "GATEWAY_HOST_PORT", 11000);
         var waitActionsCatalog = new Dictionary<string, Action<IResourceBuilder<DotnetProjectResource>>>(StringComparer.OrdinalIgnoreCase)

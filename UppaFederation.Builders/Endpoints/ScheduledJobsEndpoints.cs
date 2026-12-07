@@ -176,7 +176,11 @@ public sealed class ScheduledJobsEndpoints : IAppEndPoints
             try
             {
                 if (request.Enabled) await registration.RegisterAsync(db, job, token);
-                else await registration.RemoveAsync(db, job, token);
+                else
+                {
+                    var schedulerCleanupComplete = await registration.DisableAsync(db, job, token);
+                    return Results.Ok(new { job.Id, job.Enabled, job.NextRunAt, schedulerCleanupComplete });
+                }
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
             catch (Exception exception)
