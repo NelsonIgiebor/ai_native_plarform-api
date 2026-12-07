@@ -61,6 +61,8 @@ builder.Services.AddSingleton<IErpConnectorProvider>(_ => new ErpConnectorProvid
 builder.Services.AddSingleton<ErpConnectorProviderRegistry>();
 builder.Services.AddSingleton<ConfiguredConnectors>();
 builder.Services.AddSingleton<LogoUnityConnector>();
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddSingleton<CanonicalModelCatalogProxy>();
 
 builder.Services.AddHttpClient("logo-native", c => c.Timeout = TimeSpan.FromSeconds(4)).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
 
@@ -100,24 +102,29 @@ app.UseAuthorization();
 
 app.MapConfiguredConnectors();
 
-app.MapGet("/api/v1/canonical-models", () => Results.Ok(new
+app.MapGet("/api/v1/canonical-models", async (CanonicalModelCatalogProxy catalogProxy, CancellationToken token) =>
 {
-    version = CanonicalModelCatalogV1.Version,
-    entities = CanonicalModelCatalogV1.Entities
-})).RequireAuthorization().WithTags("Canonical ERP models");
+    try { return Results.Ok(await catalogProxy.GetActiveAsync(token)); }
+    catch (UnauthorizedAccessException) { return Results.Unauthorized(); }
+    catch (HttpRequestException) { return Results.StatusCode(StatusCodes.Status503ServiceUnavailable); }
+}).RequireAuthorization().WithTags("Canonical ERP models");
 
-app.MapPost("/api/v1/integrations/canonical-map/preview", (CanonicalMapRequestV1 request) =>
+app.MapPost("/api/v1/integrations/canonical-map/preview", async (CanonicalMapRequestV1 request,
+    CanonicalModelCatalogProxy catalogProxy, CancellationToken token) =>
 {
     try
     {
         if (request.Mappings is null || request.Mappings.Length is < 1 or > 64)
             return Results.BadRequest("Provide between 1 and 64 canonical field mappings.");
-        return Results.Ok(CanonicalRecordMapperV1.Preview(request.EntityKey, request.Source, request.Mappings));
+        var catalog = await catalogProxy.GetActiveAsync(token);
+        return Results.Ok(CanonicalRecordMapperV1.Preview(catalog, request.EntityKey, request.Source, request.Mappings));
     }
     catch (ArgumentException error)
     {
         return Results.Problem(statusCode: 422, title: "Invalid canonical mapping.", detail: error.Message);
     }
+    catch (UnauthorizedAccessException) { return Results.Unauthorized(); }
+    catch (HttpRequestException) { return Results.StatusCode(StatusCodes.Status503ServiceUnavailable); }
 }).RequireAuthorization().WithTags("Canonical ERP models");
 
 app.MapGet("/api/v1/connectors", (UppaFederation.Connectors.Json.IDataAdapter adapter) => Results.Ok(new[] { adapter.Describe() }))

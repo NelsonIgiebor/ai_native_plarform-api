@@ -16,7 +16,7 @@ partial class BuilderDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261207174554_AddCanonicalErpMappingFields";
+    public override string LastMigrationId => "20261207182348_AddCanonicalModelCatalogVersions";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -2872,6 +2872,51 @@ partial class BuilderDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("BuilderWorkspaceAccess", "builders");
             });
 
+        modelBuilder.Entity("UppaFederation.Builders.Data.Domain.CanonicalModelCatalogVersion", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
+                b.Property<string>("CatalogJson")
+                    .IsRequired()
+                    .HasColumnType("jsonb");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("CreatedByUserId")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
+
+                b.Property<DateTimeOffset?>("PublishedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("PublishedByUserId")
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
+
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasMaxLength(16)
+                    .HasColumnType("character varying(16)");
+
+                b.Property<int>("Version")
+                    .HasColumnType("integer");
+
+                b.HasKey("Id");
+
+                b.HasIndex("Status")
+                    .IsUnique()
+                    .HasFilter("\"Status\" = 'Draft'");
+
+                b.HasIndex("Version")
+                    .IsUnique();
+
+                b.ToTable("CanonicalModelCatalogVersion", "builders");
+            });
+
         modelBuilder.Entity("UppaFederation.Builders.Data.Domain.Tenant", b =>
             {
                 b.Property<Guid>("TenantId")
@@ -3068,6 +3113,9 @@ partial class BuilderDbContextModelSnapshot : ModelSnapshot
                 b.Property<string>("CanonicalFieldKey")
                     .HasMaxLength(120)
                     .HasColumnType("character varying(120)");
+
+                b.Property<int?>("CanonicalModelVersion")
+                    .HasColumnType("integer");
 
                 b.Property<DateTimeOffset>("CreatedAt")
                     .HasColumnType("timestamp with time zone");
