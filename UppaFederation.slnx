@@ -5,6 +5,7 @@
   <Project Path="UppaFederation.AppHost/UppaFederation.AppHost.csproj" />
   <Project Path="UppaFederation.BlobApi/UppaFederation.BlobApi.csproj" Id="53c8bcc4-a544-4504-af73-557dc3e02526" />
   <Project Path="UppaFederation.Builders/UppaFederation.Builders.csproj" Id="cc29f2b8-0d2e-4318-aa8f-c8c20e92fa07" />
+  <Project Path="UppaFederation.BusinessVocabulary/UppaFederation.BusinessVocabulary.csproj" />
   <Project Path="UppaFederation.DesignerStudio/UppaFederation.DesignerStudio.csproj" Id="23444d93-1dc1-4d46-ab87-d02f1961aa86" />
   <Project Path="UppaFederation.EncryptEFCoreColumn/UppaFederation.EncryptEFCoreColumn.csproj" />
   <Project Path="UppaFederation.GlobalEnums/UppaFederation.GlobalEnums.csproj" />

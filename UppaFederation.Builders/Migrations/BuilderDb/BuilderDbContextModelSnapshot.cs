@@ -16,7 +16,7 @@ partial class BuilderDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261207182348_AddCanonicalModelCatalogVersions";
+    public override string LastMigrationId => "20261207211241_AddBusinessVocabularyReleases";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -2872,6 +2872,51 @@ partial class BuilderDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("BuilderWorkspaceAccess", "builders");
             });
 
+        modelBuilder.Entity("UppaFederation.Builders.Data.Domain.BusinessVocabularyVersion", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("CreatedByUserId")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
+
+                b.Property<DateTimeOffset?>("PublishedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("PublishedByUserId")
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
+
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasMaxLength(16)
+                    .HasColumnType("character varying(16)");
+
+                b.Property<int>("Version")
+                    .HasColumnType("integer");
+
+                b.Property<string>("VocabularyJson")
+                    .IsRequired()
+                    .HasColumnType("jsonb");
+
+                b.HasKey("Id");
+
+                b.HasIndex("Status")
+                    .IsUnique()
+                    .HasFilter("\"Status\" = 'Draft'");
+
+                b.HasIndex("Version")
+                    .IsUnique();
+
+                b.ToTable("BusinessVocabularyVersion", "builders");
+            });
+
         modelBuilder.Entity("UppaFederation.Builders.Data.Domain.CanonicalModelCatalogVersion", b =>
             {
                 b.Property<Guid>("Id")
@@ -2949,6 +2994,66 @@ partial class BuilderDbContextModelSnapshot : ModelSnapshot
                 b.HasKey("TenantId");
 
                 b.ToTable("Tenant", "builders");
+            });
+
+        modelBuilder.Entity("UppaFederation.Builders.Data.Domain.TenantBusinessVocabularyVersion", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
+                b.Property<int>("BaseSystemVersion")
+                    .HasColumnType("integer");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("CreatedByUserId")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
+
+                b.Property<DateTimeOffset?>("PublishedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("PublishedByUserId")
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
+
+                b.Property<byte>("RecordState")
+                    .HasColumnType("smallint");
+
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasMaxLength(16)
+                    .HasColumnType("character varying(16)");
+
+                b.Property<Guid>("TenantId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("UpdatedByUserId")
+                    .HasColumnType("text");
+
+                b.Property<int>("Version")
+                    .HasColumnType("integer");
+
+                b.Property<string>("VocabularyJson")
+                    .IsRequired()
+                    .HasColumnType("jsonb");
+
+                b.HasKey("Id");
+
+                b.HasIndex("TenantId", "Status")
+                    .IsUnique()
+                    .HasFilter("\"Status\" = 'Draft'");
+
+                b.HasIndex("TenantId", "Version")
+                    .IsUnique();
+
+                b.ToTable("TenantBusinessVocabularyVersion", "builders");
             });
 
         modelBuilder.Entity("UppaFederation.Builders.Data.Domain.TenantIntegrationConfiguration", b =>

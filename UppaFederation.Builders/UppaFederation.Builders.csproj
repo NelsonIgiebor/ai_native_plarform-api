@@ -102,6 +102,7 @@
 		<ProjectReference Include="..\UppaFederation.Shared\UppaFederation.Shared.csproj" />
 		<ProjectReference Include="..\UppaFederation.Messaging\UppaFederation.Messaging.csproj" />
 		<ProjectReference Include="..\UppaFederation.Integrations.Contracts\UppaFederation.Integrations.Contracts.csproj" />
+		<ProjectReference Include="..\UppaFederation.BusinessVocabulary\UppaFederation.BusinessVocabulary.csproj" />
 	</ItemGroup>
 
 	<ItemGroup>

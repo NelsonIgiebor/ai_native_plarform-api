@@ -49,7 +49,8 @@ public sealed class AiDashboardProposalEndpoints : IAppEndPoints
 
         group.MapPost("/propose", async (Guid applicationId, AiDashboardProposalRequest request,
             ClaimsPrincipal user, BuilderDbContext db, BuilderAuthorizationService authorization,
-            FormRuntimeService forms, AiInferenceService inference, CancellationToken token) =>
+            FormRuntimeService forms, AiInferenceService inference, BusinessVocabularyStore vocabularyStore,
+            CancellationToken token) =>
         {
             if (!BuilderApplicationCreationPolicy.CanGenerateForTenant(user, request.TenantId, out var tenantId)) return Results.Forbid();
             if (string.IsNullOrWhiteSpace(request.Prompt) || request.Prompt.Length > 3000)
@@ -67,6 +68,7 @@ public sealed class AiDashboardProposalEndpoints : IAppEndPoints
                 .OrderBy(x => x.Name).Select(x => new { x.Id, x.Key, x.Name }).ToListAsync(token);
             var readableCatalog = new List<object>();
             var allowedFields = new Dictionary<Guid, Dictionary<string, BuilderFieldType>>();
+            var vocabularyEntityFields = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
             foreach (var dataObject in objects)
             {
                 try { await authorization.EnsureObjectAccess(tenantId, dataObject.Id, "read", user, token); }
@@ -78,6 +80,7 @@ public sealed class AiDashboardProposalEndpoints : IAppEndPoints
                     if (await forms.CanReadFieldAsync(tenantId, dataObject.Id, field.Key, user, token))
                         readableFields[field.Key] = field.Type;
                 allowedFields[dataObject.Id] = readableFields;
+                vocabularyEntityFields[dataObject.Key] = readableFields.Keys.ToHashSet(StringComparer.OrdinalIgnoreCase);
                 readableCatalog.Add(new
                 {
                     objectId = dataObject.Id,
@@ -86,6 +89,8 @@ public sealed class AiDashboardProposalEndpoints : IAppEndPoints
                 });
             }
             if (readableCatalog.Count == 0) return Results.Conflict(new { error = "No readable data objects are available for dashboard generation." });
+            var businessVocabulary = await vocabularyStore.SelectAuthorizedPromptContextAsync(
+                tenantId, request.Prompt.Trim(), vocabularyEntityFields, token);
 
             const string systemPrompt = "Design one dashboard for ANTSoft Builder from the supplied readable metadata and request. Return JSON only: " +
                 "{\"name\":string,\"summary\":string,\"widgets\":[{\"key\":string,\"title\":string,\"type\":\"record-count|sum|average|min|max|bar-chart|table\",\"objectId\":guid,\"fieldKey\":string|null,\"groupByFieldKey\":string|null,\"fieldKeys\":string[]|null}]}. " +
@@ -97,7 +102,7 @@ public sealed class AiDashboardProposalEndpoints : IAppEndPoints
             try
             {
                 var completion = await inference.CompleteAsync(tenantId, applicationId, "dashboard-generation",
-                    systemPrompt, JsonSerializer.Serialize(new { objects = readableCatalog, request = request.Prompt.Trim() }, JsonOptions),
+                    systemPrompt, JsonSerializer.Serialize(new { objects = readableCatalog, businessVocabulary, request = request.Prompt.Trim() }, JsonOptions),
                     3000, true, token);
                 var proposal = JsonSerializer.Deserialize<AiDashboardProposal>(StripFence(completion.Content ?? string.Empty), JsonOptions)
                     ?? throw new ArgumentException("The AI returned an empty dashboard proposal.");

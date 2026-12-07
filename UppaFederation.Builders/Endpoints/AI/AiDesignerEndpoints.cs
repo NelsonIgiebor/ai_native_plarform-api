@@ -17,7 +17,8 @@ public sealed class AiDesignerEndpoints : IAppEndPoints
     {
         endpoints.MapPost("/applications/{applicationId:guid}/ai-designer/propose", async (
             Guid applicationId, AiDesignerRequest request, ClaimsPrincipal user, BuilderDbContext db,
-            BuilderAuthorizationService authorization, AiInferenceService inference, CancellationToken token) =>
+            BuilderAuthorizationService authorization, AiInferenceService inference,
+            BusinessVocabularyStore vocabularyStore, CancellationToken token) =>
         {
             var hasTenant = Guid.TryParse(user.FindFirstValue("tenant_id") ?? user.FindFirstValue("company_id") ??
                 user.FindFirstValue("companyId"), out var tenantId);
@@ -63,10 +64,14 @@ public sealed class AiDesignerEndpoints : IAppEndPoints
                     fields = x.Fields.Select(field => new { field.Key, field.Label, type = field.Type.ToString(), field.Required, field.ReadOnly }),
                     forms = x.Forms
                 });
+                var vocabularyFields = allowedObjects.ToDictionary(x => x.Key,
+                    x => x.Fields.Select(field => field.Key).ToHashSet(StringComparer.OrdinalIgnoreCase), StringComparer.OrdinalIgnoreCase);
+                var businessVocabulary = await vocabularyStore.SelectAuthorizedPromptContextAsync(
+                    request.TenantId, request.Command, vocabularyFields, token);
 
                 var promptPayload = request.Mode == "new"
-                    ? JsonSerializer.Serialize(new { request.Command, Models = modelCatalog })
-                    : JsonSerializer.Serialize(new { request.Command, request.SelectedId, Page = current, Models = modelCatalog });
+                    ? JsonSerializer.Serialize(new { request.Command, BusinessVocabulary = businessVocabulary, Models = modelCatalog })
+                    : JsonSerializer.Serialize(new { request.Command, request.SelectedId, BusinessVocabulary = businessVocabulary, Page = current, Models = modelCatalog });
 
                 var systemPrompt = request.Mode == "new"
                     ? "Create one Builder page proposal. Return ONLY JSON {title:string,summary:string,definition:{schemaVersion:1,children:[...]}}. " +

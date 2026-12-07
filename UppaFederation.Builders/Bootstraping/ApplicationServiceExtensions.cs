@@ -334,6 +334,7 @@ public static class ApplicationServiceExtensions
         builder.Services.AddScoped<AiUsageMeter>();
         builder.Services.AddScoped<AiInferenceService>();
         builder.Services.AddScoped<PublishedApplicationAiService>();
+        builder.Services.AddScoped<BusinessVocabularyStore>();
         builder.Services.AddScoped<FeatureFlagService>();
         builder.Services.AddScoped<RulesRuntimeService>();
         builder.Services.AddScoped<RuleDefinitionService>();

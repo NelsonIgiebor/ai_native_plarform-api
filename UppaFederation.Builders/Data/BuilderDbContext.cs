@@ -25,6 +25,8 @@ public sealed class BuilderDbContext(DbContextOptions<BuilderDbContext> options,
     public DbSet<TenantSmtpConfiguration> TenantSmtpConfigurations => Set<TenantSmtpConfiguration>();
     public DbSet<TenantTableMapping> TenantTableMappings => Set<TenantTableMapping>();
     public DbSet<CanonicalModelCatalogVersion> CanonicalModelCatalogVersions => Set<CanonicalModelCatalogVersion>();
+    public DbSet<BusinessVocabularyVersion> BusinessVocabularyVersions => Set<BusinessVocabularyVersion>();
+    public DbSet<TenantBusinessVocabularyVersion> TenantBusinessVocabularyVersions => Set<TenantBusinessVocabularyVersion>();
     public DbSet<TenantIntegrationConfiguration> TenantIntegrationConfigurations => Set<TenantIntegrationConfiguration>();
 
     public DbSet<BuilderApplication> Applications => Set<BuilderApplication>();
@@ -148,6 +150,23 @@ public sealed class BuilderDbContext(DbContextOptions<BuilderDbContext> options,
         modelBuilder.Entity<CanonicalModelCatalogVersion>().Property(x => x.CatalogJson).HasColumnType("jsonb").IsRequired();
         modelBuilder.Entity<CanonicalModelCatalogVersion>().Property(x => x.CreatedByUserId).HasMaxLength(200).IsRequired();
         modelBuilder.Entity<CanonicalModelCatalogVersion>().Property(x => x.PublishedByUserId).HasMaxLength(200);
+        modelBuilder.Entity<BusinessVocabularyVersion>().ToTable("BusinessVocabularyVersion");
+        modelBuilder.Entity<BusinessVocabularyVersion>().HasKey(x => x.Id);
+        modelBuilder.Entity<BusinessVocabularyVersion>().HasIndex(x => x.Version).IsUnique();
+        modelBuilder.Entity<BusinessVocabularyVersion>().HasIndex(x => x.Status).IsUnique().HasFilter("\"Status\" = 'Draft'");
+        modelBuilder.Entity<BusinessVocabularyVersion>().Property(x => x.Status).HasMaxLength(16).IsRequired();
+        modelBuilder.Entity<BusinessVocabularyVersion>().Property(x => x.VocabularyJson).HasColumnType("jsonb").IsRequired();
+        modelBuilder.Entity<BusinessVocabularyVersion>().Property(x => x.CreatedByUserId).HasMaxLength(200).IsRequired();
+        modelBuilder.Entity<BusinessVocabularyVersion>().Property(x => x.PublishedByUserId).HasMaxLength(200);
+        modelBuilder.Entity<TenantBusinessVocabularyVersion>().ToTable("TenantBusinessVocabularyVersion");
+        modelBuilder.Entity<TenantBusinessVocabularyVersion>().HasKey(x => x.Id);
+        modelBuilder.Entity<TenantBusinessVocabularyVersion>().HasIndex(x => new { x.TenantId, x.Version }).IsUnique();
+        modelBuilder.Entity<TenantBusinessVocabularyVersion>().HasIndex(x => new { x.TenantId, x.Status }).IsUnique().HasFilter("\"Status\" = 'Draft'");
+        modelBuilder.Entity<TenantBusinessVocabularyVersion>().Property(x => x.Status).HasMaxLength(16).IsRequired();
+        modelBuilder.Entity<TenantBusinessVocabularyVersion>().Property(x => x.VocabularyJson).HasColumnType("jsonb").IsRequired();
+        modelBuilder.Entity<TenantBusinessVocabularyVersion>().Property(x => x.CreatedByUserId).HasMaxLength(200).IsRequired();
+        modelBuilder.Entity<TenantBusinessVocabularyVersion>().Property(x => x.PublishedByUserId).HasMaxLength(200);
+        ApplyTenantFilter<TenantBusinessVocabularyVersion>(modelBuilder);
         modelBuilder.Entity<TenantSmtpConfiguration>().Property(x => x.Host).HasMaxLength(255);
         modelBuilder.Entity<TenantSmtpConfiguration>().Property(x => x.From).HasMaxLength(320);
         modelBuilder.Entity<TenantSmtpConfiguration>().Property(x => x.DisplayName).HasMaxLength(160);

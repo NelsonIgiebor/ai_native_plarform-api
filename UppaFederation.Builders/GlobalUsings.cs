@@ -61,3 +61,4 @@ global using Polly;
 
 global using UppaFederation.Builders.Data.Entities;
 global using UppaFederation.Builders.Data.Entities.Hr;
+global using UppaFederation.BusinessVocabulary.Contracts;
