@@ -24,6 +24,7 @@ public sealed class BuilderDbContext(DbContextOptions<BuilderDbContext> options,
     public DbSet<Tenant> Tenants => Set<Tenant>();
     public DbSet<TenantSmtpConfiguration> TenantSmtpConfigurations => Set<TenantSmtpConfiguration>();
     public DbSet<TenantTableMapping> TenantTableMappings => Set<TenantTableMapping>();
+    public DbSet<CanonicalModelCatalogVersion> CanonicalModelCatalogVersions => Set<CanonicalModelCatalogVersion>();
     public DbSet<TenantIntegrationConfiguration> TenantIntegrationConfigurations => Set<TenantIntegrationConfiguration>();
 
     public DbSet<BuilderApplication> Applications => Set<BuilderApplication>();
@@ -139,6 +140,14 @@ public sealed class BuilderDbContext(DbContextOptions<BuilderDbContext> options,
         modelBuilder.Entity<TenantTableMapping>().HasIndex(x => new { x.TenantIntegrationConfigurationId, x.SourceFieldName, x.DestinationFieldName }).IsUnique();
         modelBuilder.Entity<TenantTableMapping>().HasIndex(x => new { x.TenantIntegrationConfigurationId, x.CanonicalEntityKey, x.CanonicalFieldKey })
             .IsUnique().HasFilter("\"CanonicalEntityKey\" IS NOT NULL AND \"CanonicalFieldKey\" IS NOT NULL");
+        modelBuilder.Entity<CanonicalModelCatalogVersion>().ToTable("CanonicalModelCatalogVersion");
+        modelBuilder.Entity<CanonicalModelCatalogVersion>().HasKey(x => x.Id);
+        modelBuilder.Entity<CanonicalModelCatalogVersion>().HasIndex(x => x.Version).IsUnique();
+        modelBuilder.Entity<CanonicalModelCatalogVersion>().HasIndex(x => x.Status).IsUnique().HasFilter("\"Status\" = 'Draft'");
+        modelBuilder.Entity<CanonicalModelCatalogVersion>().Property(x => x.Status).HasMaxLength(16).IsRequired();
+        modelBuilder.Entity<CanonicalModelCatalogVersion>().Property(x => x.CatalogJson).HasColumnType("jsonb").IsRequired();
+        modelBuilder.Entity<CanonicalModelCatalogVersion>().Property(x => x.CreatedByUserId).HasMaxLength(200).IsRequired();
+        modelBuilder.Entity<CanonicalModelCatalogVersion>().Property(x => x.PublishedByUserId).HasMaxLength(200);
         modelBuilder.Entity<TenantSmtpConfiguration>().Property(x => x.Host).HasMaxLength(255);
         modelBuilder.Entity<TenantSmtpConfiguration>().Property(x => x.From).HasMaxLength(320);
         modelBuilder.Entity<TenantSmtpConfiguration>().Property(x => x.DisplayName).HasMaxLength(160);
@@ -153,6 +162,7 @@ public sealed class BuilderDbContext(DbContextOptions<BuilderDbContext> options,
         modelBuilder.Entity<TenantTableMapping>().Property(x => x.SourceFieldDescription).HasMaxLength(1000);
         modelBuilder.Entity<TenantTableMapping>().Property(x => x.CanonicalEntityKey).HasMaxLength(80);
         modelBuilder.Entity<TenantTableMapping>().Property(x => x.CanonicalFieldKey).HasMaxLength(120);
+        modelBuilder.Entity<TenantTableMapping>().Property(x => x.CanonicalModelVersion);
         modelBuilder.Entity<TenantTableMapping>().Property(x => x.TransformationJson).HasColumnType("jsonb");
         modelBuilder.Entity<BuilderApplication>().Property(x => x.CreatedByUserId).HasMaxLength(200);
         modelBuilder.Entity<BuilderAiApplicationProposal>().ToTable("AiApplicationProposals");

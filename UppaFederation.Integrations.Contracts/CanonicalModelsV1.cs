@@ -16,6 +16,57 @@ public static class CanonicalModelCatalogV1
     public static CanonicalFieldV1? FindField(string? entityKey, string? fieldKey) =>
         FindEntity(entityKey)?.Fields.FirstOrDefault(x => string.Equals(x.Key, fieldKey, StringComparison.OrdinalIgnoreCase));
 
+    public static CanonicalModelDocumentV1 ParseAndValidate(string json)
+    {
+        if (string.IsNullOrWhiteSpace(json) || json.Length > 1_048_576)
+            throw new ArgumentException("Catalog JSON is required and must be at most 1 MiB.", nameof(json));
+        using var parsed = JsonDocument.Parse(json, new JsonDocumentOptions { MaxDepth = 16 });
+        var document = JsonSerializer.Deserialize<CanonicalModelDocumentV1>(parsed.RootElement.GetRawText(),
+            new JsonSerializerOptions(JsonSerializerDefaults.Web) { PropertyNameCaseInsensitive = true })
+            ?? throw new ArgumentException("Catalog JSON is empty.", nameof(json));
+        var errors = Validate(document);
+        if (errors.Count > 0) throw new ArgumentException(string.Join(" ", errors), nameof(json));
+        return document;
+    }
+
+    public static IReadOnlyList<string> Validate(CanonicalModelDocumentV1? document)
+    {
+        var errors = new List<string>();
+        if (document is null) return ["Catalog document is required."];
+        if (document.Version < 1) errors.Add("Catalog version must be positive.");
+        if (document.Entities is null || document.Entities.Count is < 1 or > 100)
+            errors.Add("Catalog must contain between 1 and 100 entities.");
+        if (document.Entities is null) return errors;
+        if (document.Entities.Select(x => x?.Key).Where(x => x is not null).Distinct(StringComparer.OrdinalIgnoreCase).Count() != document.Entities.Count)
+            errors.Add("Entity keys must be unique.");
+        foreach (var entity in document.Entities)
+        {
+            if (entity is null) { errors.Add("Entity entries cannot be empty."); continue; }
+            if (!ValidKey(entity.Key) || string.IsNullOrWhiteSpace(entity.Name) || entity.Name.Length > 120 ||
+                entity.Description is null || entity.Description.Length > 1000)
+                errors.Add("Each entity needs a valid key, a name of at most 120 characters, and a description of at most 1,000 characters.");
+            if (entity.Fields is null || entity.Fields.Count is < 1 or > 250)
+            { errors.Add($"Entity '{entity.Key}' must contain between 1 and 250 fields."); continue; }
+            if (entity.Fields.Select(x => x?.Key).Where(x => x is not null).Distinct(StringComparer.OrdinalIgnoreCase).Count() != entity.Fields.Count)
+                errors.Add($"Field keys in entity '{entity.Key}' must be unique.");
+            foreach (var field in entity.Fields)
+            {
+                if (field is null) { errors.Add($"Entity '{entity.Key}' contains an empty field."); continue; }
+                if (!ValidKey(field.Key) || string.IsNullOrWhiteSpace(field.Name) || field.Name.Length > 120 ||
+                    field.Description is null || field.Description.Length > 1000 ||
+                    field.DataType is not ("string" or "number" or "integer" or "boolean" or "date"))
+                    errors.Add($"Fields in entity '{entity.Key}' need a valid key, name, description, and supported data type.");
+                if (field.ProviderFieldHints?.Count > 64 || field.ProviderFieldHints?.Any(pair =>
+                        string.IsNullOrWhiteSpace(pair.Key) || pair.Key.Length > 80 || string.IsNullOrWhiteSpace(pair.Value) || pair.Value.Length > 200) == true)
+                    errors.Add($"Provider hints for '{entity.Key}.{field.Key}' must contain at most 64 key/value pairs of at most 80/200 characters.");
+            }
+        }
+        return errors;
+    }
+
+    private static bool ValidKey(string? value) => !string.IsNullOrWhiteSpace(value) && value.Length <= 80 &&
+        char.IsAsciiLetterLower(value[0]) && value.All(c => char.IsAsciiLetterOrDigit(c));
+
     private static CanonicalModelDocumentV1 Load()
     {
         var assembly = typeof(CanonicalModelCatalogV1).Assembly;
@@ -27,11 +78,7 @@ public static class CanonicalModelCatalogV1
         var document = JsonSerializer.Deserialize<CanonicalModelDocumentV1>(stream,
             new JsonSerializerOptions(JsonSerializerDefaults.Web) { PropertyNameCaseInsensitive = true })
             ?? throw new InvalidOperationException("The canonical ERP model catalog is empty.");
-        if (document.Version < 1 || document.Entities.Count == 0 ||
-            document.Entities.Select(x => x.Key).Distinct(StringComparer.OrdinalIgnoreCase).Count() != document.Entities.Count ||
-            document.Entities.Any(entity => string.IsNullOrWhiteSpace(entity.Key) || entity.Fields.Count == 0 ||
-                entity.Fields.Select(field => field.Key).Distinct(StringComparer.OrdinalIgnoreCase).Count() != entity.Fields.Count ||
-                entity.Fields.Any(field => string.IsNullOrWhiteSpace(field.Key) || field.DataType is not ("string" or "number" or "integer" or "boolean" or "date"))))
+        if (Validate(document).Count > 0)
             throw new InvalidOperationException("The canonical ERP model catalog has invalid or duplicate entity/field definitions.");
         return document;
     }
@@ -49,8 +96,16 @@ public static class CanonicalRecordMapperV1
 {
     public static CanonicalMappingPreviewV1 Preview(string entityKey, JsonElement source,
         IReadOnlyCollection<CanonicalFieldMapV1> mappings)
+        => Preview(CanonicalModelCatalogV1.Entities, CanonicalModelCatalogV1.Version, entityKey, source, mappings);
+
+    public static CanonicalMappingPreviewV1 Preview(CanonicalModelDocumentV1 catalog, string entityKey, JsonElement source,
+        IReadOnlyCollection<CanonicalFieldMapV1> mappings)
+        => Preview(catalog.Entities, catalog.Version, entityKey, source, mappings);
+
+    private static CanonicalMappingPreviewV1 Preview(IReadOnlyList<CanonicalEntityV1> entities, int modelVersion,
+        string entityKey, JsonElement source, IReadOnlyCollection<CanonicalFieldMapV1> mappings)
     {
-        var entity = CanonicalModelCatalogV1.FindEntity(entityKey)
+        var entity = entities.FirstOrDefault(x => string.Equals(x.Key, entityKey, StringComparison.OrdinalIgnoreCase))
             ?? throw new ArgumentException("Canonical entity is not supported.", nameof(entityKey));
         if (source.ValueKind != JsonValueKind.Object || mappings.Count > 64)
             throw new ArgumentException("Source must be a JSON object with no more than 64 field mappings.");
@@ -69,7 +124,7 @@ public static class CanonicalRecordMapperV1
                 continue;
             }
 
-            var field = CanonicalModelCatalogV1.FindField(entity.Key, mapping.CanonicalFieldKey);
+            var field = entity.Fields.FirstOrDefault(x => string.Equals(x.Key, mapping.CanonicalFieldKey, StringComparison.OrdinalIgnoreCase));
             if (field is null) { errors.Add($"Canonical field '{mapping.CanonicalFieldKey}' is not supported."); continue; }
             if (!mappedKeys.Add(field.Key)) { errors.Add($"Canonical field '{field.Name}' is mapped more than once."); continue; }
 
@@ -96,7 +151,7 @@ public static class CanonicalRecordMapperV1
         foreach (var required in entity.Fields.Where(x => x.Required))
             if (!mappedKeys.Contains(required.Key)) errors.Add($"Required canonical field '{required.Name}' has no mapping.");
 
-        return new CanonicalMappingPreviewV1(entity.Key, CanonicalModelCatalogV1.Version,
+        return new CanonicalMappingPreviewV1(entity.Key, modelVersion,
             JsonSerializer.SerializeToElement(output), errors.Count == 0, errors);
     }
 
