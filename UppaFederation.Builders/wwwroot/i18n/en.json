@@ -994,7 +994,7 @@
   "ui": {
     "uppaPlatform": "Uppa",
     "builder": "BUILDER",
-    "appState": "Uppa Builder",
+    "appState": "Uppa DEV",
     "assistant": "Assistant",
     "ask_me_anything": "Ask me anything...",
     "ai_can_make_mistakes_check_important_info": "AI can make mistakes. Check important info.",
