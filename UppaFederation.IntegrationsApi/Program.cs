@@ -1,4 +1,5 @@
 
+using UppaFederation.Integrations.Contracts;
 var builder = WebApplication.CreateBuilder(args);
 
 builder.AddServiceDefaults();
@@ -32,7 +33,7 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJw
         ValidateIssuer = true,
         ValidIssuer = builderUsers["Issuer"] ?? "sorte.builder.users",
         ValidateAudience = true,
-        ValidAudience = builderUsers["Audience"] ?? "antsoft.builder.apps",
+        ValidAudience = builderUsers["Audience"] ?? "sorte.builder.apps",
         ValidateIssuerSigningKey = true,
         IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey)),
         ValidateLifetime = true,
@@ -98,6 +99,26 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapConfiguredConnectors();
+
+app.MapGet("/api/v1/canonical-models", () => Results.Ok(new
+{
+    version = CanonicalModelCatalogV1.Version,
+    entities = CanonicalModelCatalogV1.Entities
+})).RequireAuthorization().WithTags("Canonical ERP models");
+
+app.MapPost("/api/v1/integrations/canonical-map/preview", (CanonicalMapRequestV1 request) =>
+{
+    try
+    {
+        if (request.Mappings is null || request.Mappings.Length is < 1 or > 64)
+            return Results.BadRequest("Provide between 1 and 64 canonical field mappings.");
+        return Results.Ok(CanonicalRecordMapperV1.Preview(request.EntityKey, request.Source, request.Mappings));
+    }
+    catch (ArgumentException error)
+    {
+        return Results.Problem(statusCode: 422, title: "Invalid canonical mapping.", detail: error.Message);
+    }
+}).RequireAuthorization().WithTags("Canonical ERP models");
 
 app.MapGet("/api/v1/connectors", (UppaFederation.Connectors.Json.IDataAdapter adapter) => Results.Ok(new[] { adapter.Describe() }))
     .WithTags("Connectors");

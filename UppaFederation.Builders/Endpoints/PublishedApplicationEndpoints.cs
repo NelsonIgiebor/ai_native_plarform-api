@@ -16,7 +16,7 @@ public sealed class PublishedApplicationEndpoints : IAppEndPoints
         {
             var app = await db.Applications.AsNoTracking().SingleOrDefaultAsync(x => x.Id == applicationId && x.TenantId == tenantId, token);
             if (app is null || app.Status != Data.Enums.DefinitionStatus.Published || app.RecordState != RecordState.Active) return Results.NotFound();
-            if (!PublishedApplicationRuntimeAuthorization.MatchesApplication(user, applicationId)) return Results.Forbid();
+            if (!PublishedApplicationRuntimeAuthorization.MatchesApplication(user, tenantId, applicationId)) return Results.Forbid();
 
             var version = await db.ApplicationVersions.AsNoTracking().SingleOrDefaultAsync(x => x.ApplicationId == applicationId
                 && x.TenantId == tenantId && x.VersionNumber == app.PublishedVersion && x.State == Data.Enums.GovernanceState.Published, token);
@@ -38,7 +38,7 @@ public sealed class PublishedApplicationEndpoints : IAppEndPoints
             BuilderAuthorizationService authorization,
             CancellationToken token) =>
         {
-            if (!PublishedApplicationRuntimeAuthorization.MatchesApplication(user, applicationId)) return Results.Forbid();
+            if (!PublishedApplicationRuntimeAuthorization.MatchesApplication(user, tenantId, applicationId)) return Results.Forbid();
             var app = await db.Applications.AsNoTracking().SingleOrDefaultAsync(x => x.Id == applicationId &&
                 x.TenantId == tenantId && x.Status == Data.Enums.DefinitionStatus.Published &&
                 x.RecordState == RecordState.Active, token);
@@ -85,7 +85,7 @@ public sealed class PublishedApplicationEndpoints : IAppEndPoints
             BuilderDbContext db,
             CancellationToken token) =>
         {
-            if (!PublishedApplicationRuntimeAuthorization.MatchesApplication(user, applicationId)) return Results.Forbid();
+            if (!PublishedApplicationRuntimeAuthorization.MatchesApplication(user, tenantId, applicationId)) return Results.Forbid();
             var app = await db.Applications.AsNoTracking().SingleOrDefaultAsync(x => x.Id == applicationId &&
                 x.TenantId == tenantId && x.Status == Data.Enums.DefinitionStatus.Published &&
                 x.RecordState == RecordState.Active, token);

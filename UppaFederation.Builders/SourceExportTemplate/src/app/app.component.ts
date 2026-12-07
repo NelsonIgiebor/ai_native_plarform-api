@@ -57,8 +57,7 @@ export class AppComponent implements OnInit, OnDestroy {
             this.tenantId.set(String(manifest.TenantId ?? manifest.tenantId ?? ''));
             const navigation = this.navigationItems();
             const requestedPage = new URLSearchParams(location.search).get('page') || '';
-            const firstPage = navigation[0]?.key ?? '';
-            this.activePage.set(navigation.some(item => item.key === requestedPage) ? requestedPage : firstPage);
+            this.activePage.set(this.initialPageKey(navigation, requestedPage));
             if (this.token()) {
                 await this.loadRuntimeMenus();
                 await this.loadRecords();
@@ -94,6 +93,11 @@ export class AppComponent implements OnInit, OnDestroy {
             seen.add(key);
             return [{ key, title: this.menuTitle(menu) || this.screenTitle(screen), screen }];
         });
+    }
+    private initialPageKey(navigation: Array<{ key: string; title: string; screen: AnyRecord }>, requestedPage = ''): string {
+        if (navigation.some(item => item.key === requestedPage)) return requestedPage;
+        return navigation.find(item => item.key.toLocaleLowerCase() === 'dashboard' ||
+            this.screenKey(item.screen).toLocaleLowerCase() === 'dashboard')?.key ?? navigation[0]?.key ?? '';
     }
     currentScreen(): AnyRecord | undefined { return this.navigationItems().find(item => item.key === this.activePage())?.screen; }
     appName(): string { return this.manifest()?.Name ?? this.manifest()?.name ?? 'Application'; }
@@ -472,7 +476,7 @@ export class AppComponent implements OnInit, OnDestroy {
             this.authorizedMenus.set(menus);
             const navigation = this.navigationItems();
             if (!navigation.some(item => item.key === this.activePage())) {
-                const firstPage = navigation[0]?.key ?? '';
+                const firstPage = this.initialPageKey(navigation);
                 this.activePage.set(firstPage);
                 if (firstPage) history.replaceState(null, '', `?page=${encodeURIComponent(firstPage)}`);
                 else history.replaceState(null, '', location.pathname);

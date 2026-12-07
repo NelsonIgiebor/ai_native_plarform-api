@@ -137,6 +137,8 @@ public sealed class BuilderDbContext(DbContextOptions<BuilderDbContext> options,
         modelBuilder.Entity<TenantTableMapping>().HasOne(x => x.TenantIntegrationConfiguration).WithMany(x => x.TenantTableMappings)
             .HasForeignKey(x => x.TenantIntegrationConfigurationId).OnDelete(DeleteBehavior.Cascade);
         modelBuilder.Entity<TenantTableMapping>().HasIndex(x => new { x.TenantIntegrationConfigurationId, x.SourceFieldName, x.DestinationFieldName }).IsUnique();
+        modelBuilder.Entity<TenantTableMapping>().HasIndex(x => new { x.TenantIntegrationConfigurationId, x.CanonicalEntityKey, x.CanonicalFieldKey })
+            .IsUnique().HasFilter("\"CanonicalEntityKey\" IS NOT NULL AND \"CanonicalFieldKey\" IS NOT NULL");
         modelBuilder.Entity<TenantSmtpConfiguration>().Property(x => x.Host).HasMaxLength(255);
         modelBuilder.Entity<TenantSmtpConfiguration>().Property(x => x.From).HasMaxLength(320);
         modelBuilder.Entity<TenantSmtpConfiguration>().Property(x => x.DisplayName).HasMaxLength(160);
@@ -149,6 +151,9 @@ public sealed class BuilderDbContext(DbContextOptions<BuilderDbContext> options,
         modelBuilder.Entity<TenantTableMapping>().Property(x => x.SourceFieldName).HasMaxLength(160);
         modelBuilder.Entity<TenantTableMapping>().Property(x => x.DestinationFieldName).HasMaxLength(160);
         modelBuilder.Entity<TenantTableMapping>().Property(x => x.SourceFieldDescription).HasMaxLength(1000);
+        modelBuilder.Entity<TenantTableMapping>().Property(x => x.CanonicalEntityKey).HasMaxLength(80);
+        modelBuilder.Entity<TenantTableMapping>().Property(x => x.CanonicalFieldKey).HasMaxLength(120);
+        modelBuilder.Entity<TenantTableMapping>().Property(x => x.TransformationJson).HasColumnType("jsonb");
         modelBuilder.Entity<BuilderApplication>().Property(x => x.CreatedByUserId).HasMaxLength(200);
         modelBuilder.Entity<BuilderAiApplicationProposal>().ToTable("AiApplicationProposals");
         modelBuilder.Entity<BuilderAiApplicationProposal>().Property(x => x.OwnerUserId).HasMaxLength(200).IsRequired();

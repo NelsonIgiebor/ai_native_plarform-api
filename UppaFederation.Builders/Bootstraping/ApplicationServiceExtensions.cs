@@ -183,9 +183,9 @@ public static class ApplicationServiceExtensions
                 options.TokenValidationParameters = new TokenValidationParameters
                 {
                     ValidateIssuer = true,
-                    ValidIssuer = builderUsers["Issuer"] ?? "uppa.builder.users",
+                    ValidIssuer = builderUsers["Issuer"] ?? "sorte.builder.users",
                     ValidateAudience = true,
-                    ValidAudience = builderUsers["Audience"] ?? "uppa.builder.apps",
+                    ValidAudience = builderUsers["Audience"] ?? "sorte.builder.apps",
                     ValidateIssuerSigningKey = true,
                     IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey)),
                     ValidateLifetime = true,
@@ -231,9 +231,9 @@ public static class ApplicationServiceExtensions
             options.TokenValidationParameters = new TokenValidationParameters
             {
                 ValidateIssuer = true,
-                ValidIssuer = builder.Configuration["Auth:BuilderWorkspace:Issuer"] ?? "uppa.builder.workspace",
+                ValidIssuer = builder.Configuration["Auth:BuilderWorkspace:Issuer"] ?? "sorte.builder.workspace",
                 ValidateAudience = true,
-                ValidAudience = builder.Configuration["Auth:BuilderWorkspace:Audience"] ?? "uppa.builder.workspace",
+                ValidAudience = builder.Configuration["Auth:BuilderWorkspace:Audience"] ?? "antsoft.builder.workspace",
                 ValidateIssuerSigningKey = true,
                 IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey)),
                 ValidateLifetime = true,

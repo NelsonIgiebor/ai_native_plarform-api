@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
+using UppaFederation.Builders.Services;
 
 namespace UppaFederation.Builders.Endpoints;
 
@@ -13,8 +14,14 @@ internal static class PublishedApplicationRuntimeAuthorization
         .RequireAuthenticatedUser()
         .Build();
 
-    public static bool MatchesApplication(System.Security.Claims.ClaimsPrincipal user, Guid applicationId) =>
-        !user.HasClaim("builder_user", "true") ||
-        Guid.TryParse(user.FindFirst("builder_application_id")?.Value, out var tokenApplicationId) &&
-        tokenApplicationId == applicationId;
+    public static bool MatchesApplication(System.Security.Claims.ClaimsPrincipal user, Guid tenantId, Guid applicationId)
+    {
+        if (!MatchesTenant(user, tenantId)) return false;
+        return !user.HasClaim("builder_user", "true") ||
+            Guid.TryParse(user.FindFirst("builder_application_id")?.Value, out var tokenApplicationId) &&
+            tokenApplicationId == applicationId;
+    }
+
+    public static bool MatchesTenant(System.Security.Claims.ClaimsPrincipal user, Guid tenantId) =>
+        BuilderTenantIdentity.MatchesTenant(user, tenantId);
 }

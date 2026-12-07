@@ -3,6 +3,17 @@ using UppaFederation.Builders.Data.Domain;
 
 namespace UppaFederation.Builders.Services;
 
+internal static class BuilderTenantIdentity
+{
+    public static bool MatchesTenant(ClaimsPrincipal user, Guid tenantId)
+    {
+        if (BuilderRoleNames.IsSystemAdmin(user)) return true;
+        var claim = user.FindFirstValue("tenant_id") ?? user.FindFirstValue("tenantId") ??
+            user.FindFirstValue("company_id") ?? user.FindFirstValue("companyId");
+        return tenantId != Guid.Empty && Guid.TryParse(claim, out var tokenTenantId) && tokenTenantId == tenantId;
+    }
+}
+
 public sealed class BuilderAuthorizationService(BuilderDbContext db)
 {
     public async Task<object> ObjectCapabilities(Guid tenantId, Guid objectId, ClaimsPrincipal user, CancellationToken token)
@@ -21,6 +32,7 @@ public sealed class BuilderAuthorizationService(BuilderDbContext db)
     public async Task<bool> HasMenuPermission(Guid tenantId, Guid applicationId, string permissionKey,
         ClaimsPrincipal user, CancellationToken token)
     {
+        if (!PublishedApplicationRuntimeAuthorization.MatchesTenant(user, tenantId)) return false;
         if (IsTenantAdministrator(user, tenantId)) return true;
         if (IsBuilderApplicationUser(user) &&
             (!Guid.TryParse(user.FindFirstValue("tenant_id"), out var tokenTenantId) || tokenTenantId != tenantId ||
@@ -110,6 +122,8 @@ public sealed class BuilderAuthorizationService(BuilderDbContext db)
 
     private async Task<Guid> ResolveApplicationId(Guid tenantId, Guid objectId, ClaimsPrincipal user, CancellationToken token)
     {
+        if (!PublishedApplicationRuntimeAuthorization.MatchesTenant(user, tenantId))
+            throw new UnauthorizedAccessException("This session is not authorized for the requested tenant.");
         var applicationId = await db.Objects.Where(x => x.Id == objectId && x.TenantId == tenantId)
             .Select(x => (Guid?)x.ApplicationId).SingleOrDefaultAsync(token)
             ?? throw new KeyNotFoundException("Object was not found for this tenant.");

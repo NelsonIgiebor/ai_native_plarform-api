@@ -120,12 +120,32 @@ builder.Services.AddAuthentication(options =>
         ValidateIssuer = true,
         ValidIssuer = builderUsers["Issuer"] ?? "sorte.builder.users",
         ValidateAudience = true,
-        ValidAudience = builderUsers["Audience"] ?? "antsoft.builder.apps",
+        ValidAudience = builderUsers["Audience"] ?? "sorte.builder.apps",
         ValidateLifetime = true,
         ValidateIssuerSigningKey = true,
         IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secretKey)),
         ClockSkew = TimeSpan.FromMinutes(1),
         NameClaimType = ClaimTypes.NameIdentifier
+    };
+}).AddJwtBearer("BuilderWorkspace", options =>
+{
+    var workspace = builder.Configuration.GetSection("Auth:BuilderWorkspace");
+    var secretKey = builder.Configuration["Auth:Jwt:Key"] ?? builder.Configuration["JwtSettings:SecretKey"]
+        ?? throw new InvalidOperationException("Auth:Jwt:Key configuration is required.");
+    if (Encoding.UTF8.GetByteCount(secretKey) < 32)
+        throw new InvalidOperationException("Auth:Jwt:Key must be configured with at least 32 bytes.");
+
+    options.TokenValidationParameters = new TokenValidationParameters
+    {
+        ValidateIssuer = true,
+        ValidIssuer = workspace["Issuer"] ?? "sorte.builder.workspace",
+        ValidateAudience = true,
+        ValidAudience = workspace["Audience"] ?? "antsoft.builder.workspace",
+        ValidateLifetime = true,
+        ValidateIssuerSigningKey = true,
+        IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secretKey)),
+        ClockSkew = TimeSpan.FromMinutes(1),
+        RoleClaimType = ClaimTypes.Role
     };
 }).AddScheme<GatewayBasicAuthenticationOptions, GatewayBasicAuthenticationHandler>("GatewayBasic", options =>
 {

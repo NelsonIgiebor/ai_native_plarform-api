@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "entities": [
+    {
+      "key": "material",
+      "name": "Material",
+      "description": "A sellable, purchasable, or stocked item.",
+      "fields": [
+        { "key": "code", "name": "Material code", "dataType": "string", "required": true, "description": "Stable business identifier.", "providerFieldHints": { "logo.sqlserver": "LG_ITEMS.CODE", "sap.business-one": "MARA.MATNR" } },
+        { "key": "name", "name": "Material name", "dataType": "string", "required": true, "description": "Display name or description.", "providerFieldHints": { "logo.sqlserver": "LG_ITEMS.NAME", "sap.business-one": "MAKT.MAKTX" } },
+        { "key": "type", "name": "Material type", "dataType": "string", "required": false, "description": "ERP material classification.", "providerFieldHints": { "logo.sqlserver": "LG_ITEMS.CARDTYPE", "sap.business-one": "MARA.MTART" } },
+        { "key": "baseUnit", "name": "Base unit of measure", "dataType": "string", "required": false, "description": "Canonical unit code.", "providerFieldHints": { "logo.sqlserver": "LG_UNITSETL.CODE", "sap.business-one": "MARA.MEINS" } },
+        { "key": "group", "name": "Material group", "dataType": "string", "required": false, "description": "ERP item group or category code.", "providerFieldHints": { "logo.sqlserver": "LG_ITEMS.STGRPCODE", "sap.business-one": "MARA.MATKL" } }
+      ]
+    },
+    {
+      "key": "supplier",
+      "name": "Supplier",
+      "description": "A vendor organization that provides goods or services.",
+      "fields": [
+        { "key": "code", "name": "Supplier code", "dataType": "string", "required": true, "description": "Stable business identifier." },
+        { "key": "name", "name": "Supplier name", "dataType": "string", "required": true, "description": "Registered or display name." },
+        { "key": "email", "name": "Email", "dataType": "string", "required": false, "description": "Primary contact email." },
+        { "key": "phone", "name": "Phone", "dataType": "string", "required": false, "description": "Primary contact phone." },
+        { "key": "taxNumber", "name": "Tax number", "dataType": "string", "required": false, "description": "Tax or registration identifier." },
+        { "key": "currency", "name": "Currency", "dataType": "string", "required": false, "description": "ISO 4217 currency code." },
+        { "key": "paymentTerms", "name": "Payment terms", "dataType": "string", "required": false, "description": "Provider payment-terms code or label." },
+        { "key": "active", "name": "Active", "dataType": "boolean", "required": false, "description": "Whether the supplier is active." }
+      ]
+    }
+  ]
+}

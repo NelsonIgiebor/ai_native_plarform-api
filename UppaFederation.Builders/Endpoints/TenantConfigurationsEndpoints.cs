@@ -1,4 +1,5 @@
 using UppaFederation.Builders.Data.Domain;
+using UppaFederation.Integrations.Contracts;
 
 namespace UppaFederation.Builders.Endpoints;
 
@@ -7,6 +8,12 @@ public sealed class TenantConfigurationsEndpoints : IAppEndPoints
     public void MapEndpoint(IEndpointRouteBuilder endpoints)
     {
         var group = endpoints.MapGroup("/tenant-configurations").WithTags("Tenant Configurations").RequireAuthorization();
+
+        group.MapGet("/canonical-models", () => Results.Ok(new
+        {
+            version = CanonicalModelCatalogV1.Version,
+            entities = CanonicalModelCatalogV1.Entities
+        }));
 
         group.MapGet("/tenants", async (ClaimsPrincipal user, BuilderDbContext db, CancellationToken token) =>
         {
@@ -160,33 +167,79 @@ public sealed class TenantConfigurationsEndpoints : IAppEndPoints
             if (!await TenantIsActive(db, tenantId, token)) return Results.NotFound("Tenant not found.");
             if (!await db.TenantIntegrationConfigurations.AnyAsync(x => x.Id == integrationId && x.TenantId == tenantId, token)) return Results.NotFound();
             return Results.Ok(await db.TenantTableMappings.AsNoTracking().Where(x => x.TenantId == tenantId && x.TenantIntegrationConfigurationId == integrationId)
-                .OrderBy(x => x.SourceFieldName).Select(x => new MappingDto(x.Id, x.TenantIntegrationConfigurationId, x.SourceFieldName, x.SourceFieldDescription, x.DestinationFieldName)).ToListAsync(token));
+                .OrderBy(x => x.CanonicalEntityKey).ThenBy(x => x.CanonicalFieldKey).ThenBy(x => x.SourceFieldName)
+                .Select(x => new MappingDto(x.Id, x.TenantIntegrationConfigurationId, x.SourceFieldName,
+                    x.SourceFieldDescription, x.DestinationFieldName, x.CanonicalEntityKey, x.CanonicalFieldKey, x.TransformationJson)).ToListAsync(token));
         });
 
         group.MapPost("/tenants/{tenantId:guid}/integrations/{integrationId:guid}/mappings", async (Guid tenantId, Guid integrationId, SaveMappingRequest body, ClaimsPrincipal user, BuilderDbContext db, CancellationToken token) =>
         {
             if (!TryResolveTenantId(user, tenantId, out var currentTenantId)) return Results.Forbid();
             tenantId = currentTenantId;
-            if (string.IsNullOrWhiteSpace(body.SourceFieldName) || string.IsNullOrWhiteSpace(body.DestinationFieldName)) return Results.BadRequest("Source and destination field names are required.");
+            var validationError = ValidateMapping(body);
+            if (validationError is not null) return Results.BadRequest(validationError);
             if (!await db.TenantIntegrationConfigurations.AnyAsync(x => x.Id == integrationId && x.TenantId == tenantId, token)) return Results.NotFound("Integration not found.");
             var entity = new TenantTableMapping { TenantId = tenantId, TenantIntegrationConfigurationId = integrationId,
-                SourceFieldName = body.SourceFieldName.Trim(), SourceFieldDescription = body.SourceFieldDescription?.Trim(), DestinationFieldName = body.DestinationFieldName.Trim() };
+                SourceFieldName = body.SourceFieldName.Trim(), SourceFieldDescription = body.SourceFieldDescription?.Trim(),
+                DestinationFieldName = body.DestinationFieldName.Trim(), CanonicalEntityKey = NormalizeOptional(body.CanonicalEntityKey),
+                CanonicalFieldKey = NormalizeOptional(body.CanonicalFieldKey), TransformationJson = NormalizeOptional(body.TransformationJson) };
             db.TenantTableMappings.Add(entity);
-            await db.SaveChangesAsync(token);
-            return Results.Created($"/builder/tenant-configurations/tenants/{tenantId}/integrations/{integrationId}/mappings/{entity.Id}", new MappingDto(entity.Id, integrationId, entity.SourceFieldName, entity.SourceFieldDescription, entity.DestinationFieldName));
+            try { await db.SaveChangesAsync(token); }
+            catch (DbUpdateException exception) when (exception.InnerException is Npgsql.PostgresException
+                { SqlState: Npgsql.PostgresErrorCodes.UniqueViolation })
+            { return Results.Conflict("A mapping already exists for this canonical field or source/destination pair."); }
+            return Results.Created($"/builder/tenant-configurations/tenants/{tenantId}/integrations/{integrationId}/mappings/{entity.Id}",
+                new MappingDto(entity.Id, integrationId, entity.SourceFieldName, entity.SourceFieldDescription, entity.DestinationFieldName,
+                    entity.CanonicalEntityKey, entity.CanonicalFieldKey, entity.TransformationJson));
         });
 
         group.MapPut("/tenants/{tenantId:guid}/integrations/{integrationId:guid}/mappings/{mappingId:guid}", async (Guid tenantId, Guid integrationId, Guid mappingId, SaveMappingRequest body, ClaimsPrincipal user, BuilderDbContext db, CancellationToken token) =>
         {
             if (!TryResolveTenantId(user, tenantId, out var currentTenantId)) return Results.Forbid();
             tenantId = currentTenantId;
-            if (string.IsNullOrWhiteSpace(body.SourceFieldName) || string.IsNullOrWhiteSpace(body.DestinationFieldName)) return Results.BadRequest("Source and destination field names are required.");
+            var validationError = ValidateMapping(body);
+            if (validationError is not null) return Results.BadRequest(validationError);
             var entity = await db.TenantTableMappings.SingleOrDefaultAsync(x => x.Id == mappingId && x.TenantId == tenantId && x.TenantIntegrationConfigurationId == integrationId, token);
             if (entity is null) return Results.NotFound();
-            entity.SourceFieldName = body.SourceFieldName.Trim(); entity.SourceFieldDescription = body.SourceFieldDescription?.Trim(); entity.DestinationFieldName = body.DestinationFieldName.Trim(); entity.UpdatedAt = DateTimeOffset.UtcNow;
-            await db.SaveChangesAsync(token);
-            return Results.Ok(new MappingDto(entity.Id, integrationId, entity.SourceFieldName, entity.SourceFieldDescription, entity.DestinationFieldName));
+            entity.SourceFieldName = body.SourceFieldName.Trim(); entity.SourceFieldDescription = body.SourceFieldDescription?.Trim();
+            entity.DestinationFieldName = body.DestinationFieldName.Trim(); entity.CanonicalEntityKey = NormalizeOptional(body.CanonicalEntityKey);
+            entity.CanonicalFieldKey = NormalizeOptional(body.CanonicalFieldKey); entity.TransformationJson = NormalizeOptional(body.TransformationJson);
+            entity.UpdatedAt = DateTimeOffset.UtcNow;
+            try { await db.SaveChangesAsync(token); }
+            catch (DbUpdateException exception) when (exception.InnerException is Npgsql.PostgresException
+                { SqlState: Npgsql.PostgresErrorCodes.UniqueViolation })
+            { return Results.Conflict("A mapping already exists for this canonical field or source/destination pair."); }
+            return Results.Ok(new MappingDto(entity.Id, integrationId, entity.SourceFieldName, entity.SourceFieldDescription,
+                entity.DestinationFieldName, entity.CanonicalEntityKey, entity.CanonicalFieldKey, entity.TransformationJson));
         });
+
+        group.MapPost("/tenants/{tenantId:guid}/integrations/{integrationId:guid}/mappings/preview",
+            async (Guid tenantId, Guid integrationId, MappingPreviewRequest body, ClaimsPrincipal user, BuilderDbContext db, CancellationToken token) =>
+            {
+                if (!TryResolveTenantId(user, tenantId, out var currentTenantId)) return Results.Forbid();
+                tenantId = currentTenantId;
+                if (CanonicalModelCatalogV1.FindEntity(body.EntityKey) is not { } entityDefinition)
+                    return Results.BadRequest("Choose a supported canonical entity.");
+                if (string.IsNullOrWhiteSpace(body.SampleJson) || body.SampleJson.Length > 32768)
+                    return Results.BadRequest("Sample JSON is required and must be at most 32 KiB.");
+                if (!await db.TenantIntegrationConfigurations.AnyAsync(x => x.Id == integrationId && x.TenantId == tenantId, token))
+                    return Results.NotFound("Integration not found.");
+                JsonDocument sample;
+                try { sample = JsonDocument.Parse(body.SampleJson, new JsonDocumentOptions { MaxDepth = 16 }); }
+                catch (JsonException) { return Results.BadRequest("Sample must be valid JSON."); }
+                using (sample)
+                {
+                    if (sample.RootElement.ValueKind != JsonValueKind.Object)
+                        return Results.BadRequest("Sample must be a JSON object representing one ERP record.");
+                    var mappings = await db.TenantTableMappings.AsNoTracking()
+                        .Where(x => x.TenantId == tenantId && x.TenantIntegrationConfigurationId == integrationId &&
+                            x.CanonicalEntityKey == entityDefinition.Key && x.CanonicalFieldKey != null)
+                        .ToListAsync(token);
+                    var preview = CanonicalRecordMapperV1.Preview(entityDefinition.Key, sample.RootElement,
+                        mappings.Select(x => new CanonicalFieldMapV1(x.SourceFieldName, x.CanonicalFieldKey!, x.TransformationJson)).ToArray());
+                    return Results.Ok(preview);
+                }
+            });
 
         group.MapDelete("/tenants/{tenantId:guid}/integrations/{integrationId:guid}/mappings/{mappingId:guid}", async (Guid tenantId, Guid integrationId, Guid mappingId, ClaimsPrincipal user, BuilderDbContext db, CancellationToken token) =>
         {
@@ -200,6 +253,34 @@ public sealed class TenantConfigurationsEndpoints : IAppEndPoints
         });
     }
 
+    private static string? ValidateMapping(SaveMappingRequest body)
+    {
+        if (string.IsNullOrWhiteSpace(body.SourceFieldName) || body.SourceFieldName.Trim().Length > 160 ||
+            string.IsNullOrWhiteSpace(body.DestinationFieldName) || body.DestinationFieldName.Trim().Length > 160)
+            return "Source and destination field names are required and must be at most 160 characters.";
+        if (string.IsNullOrWhiteSpace(body.CanonicalEntityKey) != string.IsNullOrWhiteSpace(body.CanonicalFieldKey))
+            return "Choose both a canonical entity and field, or leave both empty for a legacy mapping.";
+        if (!string.IsNullOrWhiteSpace(body.CanonicalEntityKey) &&
+            CanonicalModelCatalogV1.FindField(body.CanonicalEntityKey, body.CanonicalFieldKey) is null)
+            return "The selected canonical entity or field is not supported.";
+        if (body.TransformationJson is { Length: > 4096 }) return "Transformation configuration must be at most 4 KiB.";
+        if (!string.IsNullOrWhiteSpace(body.TransformationJson))
+        {
+            try
+            {
+                using var transformation = JsonDocument.Parse(body.TransformationJson);
+                if (transformation.RootElement.ValueKind != JsonValueKind.Object ||
+                    transformation.RootElement.EnumerateObject().Any(x => !x.NameEquals("valueMap")) ||
+                    transformation.RootElement.TryGetProperty("valueMap", out var valueMap) && valueMap.ValueKind != JsonValueKind.Object)
+                    return "Transformation must be a JSON object containing only an optional valueMap object.";
+            }
+            catch (JsonException) { return "Transformation configuration must be valid JSON."; }
+        }
+        return null;
+    }
+
+    private static string? NormalizeOptional(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
     private static bool IsAdmin(ClaimsPrincipal user) => BuilderRoleNames.IsSystemAdmin(user) || user.IsInRole(BuilderRoleNames.TenantAdmin);
     private static async Task<bool> CanExecuteIntegration(Guid tenantId, Guid applicationId, ClaimsPrincipal user,
         BuilderDbContext db, BuilderAuthorizationService authorization, CancellationToken token)
@@ -208,7 +289,7 @@ public sealed class TenantConfigurationsEndpoints : IAppEndPoints
             .SingleOrDefaultAsync(x => x.Id == applicationId && x.TenantId == tenantId, token);
         if (application is null) return false;
         if (user.HasClaim("builder_user", "true"))
-            return PublishedApplicationRuntimeAuthorization.MatchesApplication(user, applicationId) &&
+            return PublishedApplicationRuntimeAuthorization.MatchesApplication(user, tenantId, applicationId) &&
                    await authorization.HasMenuPermission(tenantId, applicationId, "integrations.execute", user, token);
         return (BuilderRoleNames.IsSystemAdmin(user) || user.IsInRole(BuilderRoleNames.TenantAdmin) || user.HasClaim("permissions", "integrations.execute")) &&
                ApplicationEditingPolicy.CanView(user, application);
@@ -296,5 +377,8 @@ public sealed record IntegrationDto(Guid Id, Guid TenantId, Guid ApplicationId, 
 public sealed record IntegrationRuntimeDto(Guid Id, Guid TenantId, Guid ApplicationId, string Name, string ProviderKey, string ConfigurationJson, string? UserName, string? Password, string? Token, string? ConnectionString, string? DatabaseName);
 public sealed record IntegrationRuntimeDescriptor(Guid Id, Guid TenantId, Guid ApplicationId, string Name, string ProviderKey, string ConfigurationJson);
 public sealed record SaveIntegrationRequest(string Name, Guid ApplicationId, IntegrationType IntegrationType, int? Port, string? UserName, string? Password, string? Token, string? ConnectionString, string? DatabaseName, bool? EnableSsl, string ProviderKey = "database.postgresql", string ConfigurationJson = "{}", bool ClearPassword = false, bool ClearToken = false, bool ClearConnectionString = false);
-public sealed record MappingDto(Guid Id, Guid TenantIntegrationConfigurationId, string SourceFieldName, string? SourceFieldDescription, string DestinationFieldName);
-public sealed record SaveMappingRequest(string SourceFieldName, string? SourceFieldDescription, string DestinationFieldName);
+public sealed record MappingDto(Guid Id, Guid TenantIntegrationConfigurationId, string SourceFieldName, string? SourceFieldDescription,
+    string DestinationFieldName, string? CanonicalEntityKey, string? CanonicalFieldKey, string? TransformationJson);
+public sealed record SaveMappingRequest(string SourceFieldName, string? SourceFieldDescription, string DestinationFieldName,
+    string? CanonicalEntityKey = null, string? CanonicalFieldKey = null, string? TransformationJson = null);
+public sealed record MappingPreviewRequest(string EntityKey, string SampleJson);

@@ -992,9 +992,9 @@
     }
   },
   "ui": {
-    "antsoft": "Sorte",
+    "uppaPlatform": "Uppa",
     "builder": "BUILDER",
-    "appState": "Sorte Builder",
+    "appState": "Uppa Builder",
     "assistant": "Assistant",
     "ask_me_anything": "Ask me anything...",
     "ai_can_make_mistakes_check_important_info": "AI can make mistakes. Check important info.",
@@ -1002,7 +1002,7 @@
     "language_selector": "Language selector",
     "english": "English",
     "t_rk_e": "Türkçe",
-    "antsoft_builder_studio": "Sorte Builder Studio",
+    "uppaPlatform_builder_studio": "Uppa Builder Studio",
     "all_systems_operational": "All systems operational",
     "toggle_sidebar": "Toggle sidebar",
     "builder_studio": "Builder Studio",
@@ -1667,6 +1667,43 @@
     "helpDesk": "Help Desk",
     "unavailable": "Not available yet"
   },
+  "scheduledJobRuns": {
+    "nav": "Job history",
+    "title": "Scheduled job history",
+    "description": "Review recent scheduled job outcomes. This page is read-only.",
+    "refresh": "Refresh",
+    "tenant": "Tenant",
+    "allTenants": "All tenants",
+    "statusLabel": "Status",
+    "allStatuses": "All statuses",
+    "searchLabel": "Search runs",
+    "searchPlaceholder": "Job, app, tenant, or action",
+    "applyFilters": "Apply filters",
+    "tableCaption": "Scheduled job execution history",
+    "job": "Scheduled job",
+    "application": "Application",
+    "action": "Action",
+    "started": "Started",
+    "duration": "Duration",
+    "attempts": "Attempts",
+    "loading": "Loading job history…",
+    "empty": "No scheduled job runs match these filters.",
+    "range": "{{start}}–{{end}} of {{total}} runs",
+    "previous": "Previous",
+    "next": "Next",
+    "page": "Page {{page}} of {{totalPages}}",
+    "status": {
+      "running": "Running",
+      "succeeded": "Succeeded",
+      "failed": "Failed",
+      "interrupted": "Interrupted"
+    },
+    "values": { "inProgress": "In progress" },
+    "errors": {
+      "tenants": "Could not load the tenant list.",
+      "load": "Could not load scheduled job history."
+    }
+  },
   "scheduledJobs": {
     "backToDesigner": "Back to designer",
     "title": "Scheduled Jobs",
@@ -1788,6 +1825,9 @@
       "message": "Message",
       "notificationMessagePlaceholder": "Write the notification message",
       "emailPlaceholder": "name@example.com",
+      "recipientEmails": "Recipient email addresses",
+      "emailListPlaceholder": "name@example.com, another@example.com",
+      "emailListHelp": "Enter up to 25 email addresses, separated by commas, semicolons, or new lines.",
       "workflowId": "Workflow ID",
       "workflowGuidPlaceholder": "Workflow GUID",
       "recordId": "Record ID",
@@ -1821,7 +1861,7 @@
       "notificationRequired": "Notifications need a recipient, title, and message.",
       "workflowIdsInvalid": "Enter valid workflow and record IDs.",
       "reportEmailInvalid": "Enter a valid recipient email for the report copy.",
-      "emailRequired": "Email actions need a recipient, subject, and message.",
+      "emailRequired": "Enter 1 to 25 unique valid recipient emails, a subject, and a message.",
       "apiHttpsRequired": "API actions require an HTTPS URL and HTTP method.",
       "saveFailed": "The schedule could not be saved."
     },

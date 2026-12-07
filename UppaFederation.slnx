@@ -23,6 +23,7 @@
   <Project Path="UppaFederation.Execution.Contracts/UppaFederation.Execution.Contracts.csproj" Id="26aeaaf8-943e-4cb0-bed4-0be1b5d6d7e6" />
   <Project Path="UppaFederation.Identity.Api/UppaFederation.Identity.Api.csproj" />
   <Project Path="UppaFederation.Integrations.Logo/UppaFederation.Integrations.Logo.csproj" />
+  <Project Path="UppaFederation.Integrations.Contracts/UppaFederation.Integrations.Contracts.csproj" />
   <Project Path="UppaFederation.IntegrationsApi/UppaFederation.IntegrationsApi.csproj" />
   <Project Path="UppaFederation.Messaging/UppaFederation.Messaging.csproj" Id="4f1086e0-f15f-4c3a-ad11-b894e7a30dd5" />
   <Project Path="UppaFederation.Notifications/UppaFederation.Notifications.csproj" Id="cb335ae3-0a3e-40d5-8e99-53a2276d9edc" />

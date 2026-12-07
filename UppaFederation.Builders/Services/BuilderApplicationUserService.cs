@@ -46,7 +46,7 @@ public sealed class BuilderApplicationUserService(
         var signingKey = configuration["Auth:Jwt:Key"] ?? throw new InvalidOperationException("Auth:Jwt:Key is required to issue Builder application-user tokens.");
         if (Encoding.UTF8.GetByteCount(signingKey) < 32) throw new InvalidOperationException("Auth:Jwt:Key must contain at least 32 bytes.");
         var issuer = jwtSettings["Issuer"] ?? "sorte.builder.users";
-        var audience = jwtSettings["Audience"] ?? "antsoft.builder.apps";
+        var audience = jwtSettings["Audience"] ?? "sorte.builder.apps";
         var expires = DateTimeOffset.UtcNow.AddMinutes(45);
         var claims = new List<Claim>
         {

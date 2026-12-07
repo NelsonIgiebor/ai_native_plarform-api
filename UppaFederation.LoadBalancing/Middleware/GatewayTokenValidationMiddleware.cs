@@ -22,6 +22,8 @@ public sealed class GatewayTokenValidationMiddleware(RequestDelegate next)
         var result = await context.AuthenticateAsync(scheme);
         if (!result.Succeeded && scheme is null)
             result = await context.AuthenticateAsync("BuilderAppUser");
+        if (!result.Succeeded && scheme is null)
+            result = await context.AuthenticateAsync("BuilderWorkspace");
         if (!result.Succeeded)
         {
             await context.ChallengeAsync();

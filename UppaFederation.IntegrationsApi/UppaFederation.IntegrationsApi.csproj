@@ -25,6 +25,7 @@
 		<ProjectReference Include="..\UppaFederation.ApiDefaults\UppaFederation.ApiDefaults.csproj" />
 		<ProjectReference Include="..\UppaFederation.Connectors.Json\UppaFederation.Connectors.Json.csproj" />
 		<ProjectReference Include="..\UppaFederation.Execution.Contracts\UppaFederation.Execution.Contracts.csproj" />
+		<ProjectReference Include="..\UppaFederation.Integrations.Contracts\UppaFederation.Integrations.Contracts.csproj" />
 	</ItemGroup>
 
 </Project>

@@ -77,6 +77,10 @@
         "Auth__Jwt__Issuer": "uppa.portal",
         "Auth__Jwt__Audience": "uppa",
         "Auth__Jwt__Key": "$ref:jwt-signing-key",
+        "Auth__BuilderUsers__Issuer": "sorte.builder.users",
+        "Auth__BuilderUsers__Audience": "sorte.builder.apps",
+        "Auth__BuilderWorkspace__Issuer": "sorte.builder.workspace",
+        "Auth__BuilderWorkspace__Audience": "sorte.builder.workspace",
         "Encryption__Key": "$ref:builder-encryption-key",
         "POSTGRES_HOST": "$ref:postgres-host",
         "POSTGRES_PORT": "$ref:postgres-port",
@@ -162,25 +166,7 @@
         }
       ],
       "watchtower": true
-    },
-    {
-      "name": "integrations-logo",
-      "enabled": false,
-      "project": "../UppaFederation.Integrations.Logo/UppaFederation.Integrations.Logo.csproj",
-      "environment": {
-        "Auth__Jwt__Issuer": "uppa.portal",
-        "Auth__Jwt__Audience": "uppa",
-        "Auth__Jwt__Key": "$ref:jwt-signing-key"
-      },
-      "references": [ "cache" ],
-      "urls": [
-        {
-          "endpoint": "http",
-          "url": "/scalar",
-          "displayText": "uppa Integrations Logo API Docs."
-        }
-      ]
-    },
+    },   
     {
       "name": "integrations-service",
       "project": "../UppaFederation.IntegrationsApi/UppaFederation.IntegrationsApi.csproj",
@@ -189,7 +175,7 @@
         "Auth__Jwt__Audience": "uppa",
         "Auth__Jwt__Key": "$ref:jwt-signing-key",
         "Auth__BuilderUsers__Issuer": "sorte.builder.users",
-        "Auth__BuilderUsers__Audience": "antsoft.builder.apps"
+        "Auth__BuilderUsers__Audience": "sorte.builder.apps"
       },
       "references": [ "cache", "portal-builder" ],
       "waitFor": [ "portal-builder" ],
