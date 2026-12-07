@@ -21,10 +21,10 @@ public static class ApplicationServiceRegistrations
 
         static int GetPort(IConfiguration configuration, string key, int fallback) => int.TryParse(configuration[key], out var port) && port is > 0 and <= 65535 ? port : fallback;
 
-        var mailpit = builder.AddMailPit(name: "mailpit", httpPort: 8025, smtpPort: 1025)
+        /*var mailpit = builder.AddMailPit(name: "mailpit", httpPort: 8025, smtpPort: 1025)
                              .WithDataVolume("mailpit-data")
                              .ExcludeFromManifest()
-                             ;
+                             ;*/
 
         var dockerComposeEnvironment = builder.AddDockerComposeEnvironment("env");
 
@@ -226,7 +226,7 @@ public static class ApplicationServiceRegistrations
             ["ollama-chat"] = service => service.WithReference(ollamaChatModel),
             ["ollama-embeddings"] = service => service.WithReference(embeddingModel),
             ["seq"] = service => service.WithReference(seq),
-            ["mailpit"] = service => service.WithReference(mailpit)
+           // ["mailpit"] = service => service.WithReference(mailpit)
         };
 
         var connectionStringActionsCatalog = new Dictionary<string, Action<IResourceBuilder<DotnetProjectResource>>>(StringComparer.OrdinalIgnoreCase)
