@@ -1,1 +1,0 @@
-import{DJ as w}from"./main-56IQFP6A.js";var t;var p;w(()=>{t=[{path:``,loadComponent:()=>import(`./chunk-CGw-oaWp.js`),children:[{path:`:id`,loadComponent:()=>import(`./chunk-g8BfFizV.js`)}]}],p=t})();export{p as default};
