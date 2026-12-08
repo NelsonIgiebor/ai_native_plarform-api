@@ -217,8 +217,8 @@ With `tls internal` the browser shows a certificate warning. Accept it for now.
 From your machine, copy the files (step 1's key is now on `deploy`):
 ```powershell
 ssh -t deploy@<server-ip> "sudo install -d -o deploy -g deploy /opt/sorte"
-scp ANTSoftFederation.AppHost\aspire-output\docker-compose.yaml  deploy@<server-ip>:/opt/sorte/
-scp ANTSoftFederation.AppHost\aspire-output\.env.dev.example     deploy@<server-ip>:/opt/sorte/.env.dev
+scp UppaFederation.AppHost\aspire-output\docker-compose.yaml  deploy@<server-ip>:/opt/sorte/
+scp UppaFederation.AppHost\aspire-output\.env.dev.example     deploy@<server-ip>:/opt/sorte/.env.dev
 ```
 
 On the server, generate the secrets there, so they never pass through chat or email:
