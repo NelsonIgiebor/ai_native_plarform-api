@@ -12,30 +12,30 @@
 	</ItemGroup>
 
 	<ItemGroup>
-		<PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="11.0.0" />
-		<PackageReference Include="Scalar.AspNetCore" Version="3.4.3" />
+		<PackageReference Include="Microsoft.AspNetCore.OpenApi" />
+		<PackageReference Include="Scalar.AspNetCore" />
 
-		<PackageReference Include="Aspire.StackExchange.Redis" Version="17.1.0-preview.1.26603.3" />
-		<PackageReference Include="Microsoft.AspNetCore.SpaServices.Extensions" Version="11.0.0" />
+		<PackageReference Include="Aspire.StackExchange.Redis" />
+		<PackageReference Include="Microsoft.AspNetCore.SpaServices.Extensions" />
 
-		<PackageReference Include="Asp.Versioning.Http" Version="10.2.3" />
-		<PackageReference Include="Asp.Versioning.Mvc.ApiExplorer" Version="10.2.1" />
+		<PackageReference Include="Asp.Versioning.Http" />
+		<PackageReference Include="Asp.Versioning.Mvc.ApiExplorer" />
 
-		<PackageReference Include="Microsoft.EntityFrameworkCore" Version="11.0.0" />
-		<PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="11.0.0" />
-		<PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="11.0.0">
+		<PackageReference Include="Microsoft.EntityFrameworkCore" />
+		<PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
+		<PackageReference Include="Microsoft.EntityFrameworkCore.Design">
 			<PrivateAssets>all</PrivateAssets>
 			<IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
 		</PackageReference>
  
-		<PackageReference Include="Microsoft.EntityFrameworkCore.Tools" Version="11.0.0">
+		<PackageReference Include="Microsoft.EntityFrameworkCore.Tools">
 			<PrivateAssets>all</PrivateAssets>
 			<IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
 		</PackageReference>
 
-		<PackageReference Include="Figgle" Version="0.6.6" />
-		<PackageReference Include="Figgle.Fonts" Version="0.6.6" />
-		<PackageReference Include="Stripe.net" Version="53.2.0" />
+		<PackageReference Include="Figgle" />
+		<PackageReference Include="Figgle.Fonts" />
+		<PackageReference Include="Stripe.net" />
 
 	</ItemGroup>
 

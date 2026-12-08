@@ -7,23 +7,20 @@
 	</PropertyGroup>
 
 	<ItemGroup>
-		<PackageReference Include="Markdig" Version="1.6.0" />
-		<PackageReference Include="Microsoft.EntityFrameworkCore" Version="11.0.0" />
-		<PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="11.0.0" />
-		<PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="11.0.0">
+		<PackageReference Include="Markdig" />
+		<PackageReference Include="Microsoft.EntityFrameworkCore" />
+		<PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
+		<PackageReference Include="Microsoft.EntityFrameworkCore.Design">
 			<PrivateAssets>all</PrivateAssets>
 			<IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
 		</PackageReference>
 
-		<PackageReference Include="EntityFrameworkCore.Data.AutoHistory" Version="10.0.0" />
-		<PackageReference Include="Microsoft.Extensions.Http.Polly" Version="11.0.0" />
-		<PackageReference Include="Microsoft.Extensions.Http.Resilience" Version="11.0.1" />
-		<PackageReference Include="Microsoft.Extensions.Resilience" Version="11.0.1" />
-		<PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" Version="11.0.0" />
+		<PackageReference Include="EntityFrameworkCore.Data.AutoHistory" />
+		<PackageReference Include="Microsoft.Extensions.Http.Polly" />
+		<PackageReference Include="Microsoft.Extensions.Http.Resilience" />
+		<PackageReference Include="Microsoft.Extensions.Resilience" />
+		<PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" />
 
-		<PackageVersion Include="Aspire.Hosting.PostgreSQL" Version="9.1.0" />
-		<PackageVersion Include="Aspire.Hosting.RabbitMQ" Version="9.1.0" />
-		<PackageVersion Include="Aspire.RabbitMQ.Client" Version="9.1.0" />
 
 	</ItemGroup>
 

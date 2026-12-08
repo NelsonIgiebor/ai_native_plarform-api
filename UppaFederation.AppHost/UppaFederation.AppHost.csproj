@@ -11,36 +11,36 @@
 
 	<ItemGroup>
  
-		<PackageReference Include="Aspire.Hosting.Docker" Version="17.1.0-preview.1.26605.3" />
-		<PackageReference Include="Aspire.Hosting.AppHost" Version="17.1.0-preview.1.26605.3" />
-		<PackageReference Include="Aspire.Hosting.Dotnet" Version="17.1.0-preview.1.26605.3" />
-		<PackageReference Include="Aspire.Hosting.Redis" Version="17.1.0-preview.1.26605.3" />
-		<PackageReference Include="Aspire.Hosting.PostgreSQL" Version="17.1.0-preview.1.26605.3" />
-		<PackageReference Include="Aspire.Hosting.RabbitMQ" Version="17.1.0-preview.1.26605.3" />
-		<PackageReference Include="Aspire.Hosting.Yarp" Version="17.1.0-preview.1.26605.3" />
+		<PackageReference Include="Aspire.Hosting.Docker" />
+		<PackageReference Include="Aspire.Hosting.AppHost" />
+		<PackageReference Include="Aspire.Hosting.Dotnet" />
+		<PackageReference Include="Aspire.Hosting.Redis" />
+		<PackageReference Include="Aspire.Hosting.PostgreSQL" />
+		<PackageReference Include="Aspire.Hosting.RabbitMQ" />
+		<PackageReference Include="Aspire.Hosting.Yarp" />
 
-		<PackageReference Include="Aspire.Hosting.Qdrant" Version="17.1.0-preview.1.26605.3" />
-		<PackageReference Include="Aspire.Hosting.NodeJs" Version="9.5.2" />
-		<PackageReference Include="Aspire.Hosting.Seq" Version="17.1.0-preview.1.26605.3" />
+		<PackageReference Include="Aspire.Hosting.Qdrant" />
+		<PackageReference Include="Aspire.Hosting.NodeJs" />
+		<PackageReference Include="Aspire.Hosting.Seq" />
 
-		<PackageReference Include="Aspire.Hosting.JavaScript" Version="17.1.0-preview.1.26605.3" />
-		<PackageReference Include="Aspire.Npgsql.EntityFrameworkCore.PostgreSQL" Version="17.1.0-preview.1.26605.3" />
-		<PackageReference Include="Aspire.Seq" Version="17.1.0-preview.1.26605.3" />
+		<PackageReference Include="Aspire.Hosting.JavaScript" />
+		<PackageReference Include="Aspire.Npgsql.EntityFrameworkCore.PostgreSQL" />
+		<PackageReference Include="Aspire.Seq" />
 
-		<PackageReference Include="Scalar.Aspire" Version="1.4.3" />
-		<PackageReference Include="VaultSharp" Version="1.17.5.1" />
-		<PackageReference Include="VaultSharp.Extensions.Configuration" Version="1.1.6" />
-		<PackageReference Include="Pgvector" Version="0.3.2" />
-		<PackageReference Include="Pgvector.EntityFrameworkCore" Version="0.3.0" />
+		<PackageReference Include="Scalar.Aspire" />
+		<PackageReference Include="VaultSharp" />
+		<PackageReference Include="VaultSharp.Extensions.Configuration" />
+		<PackageReference Include="Pgvector" />
+		<PackageReference Include="Pgvector.EntityFrameworkCore" />
 
-		<PackageReference Include="CommunityToolkit.Aspire.Hosting.MailPit" Version="17.0.1-beta.1093" />
-		<PackageReference Include="CommunityToolkit.Aspire.Hosting.PostgreSQL.Extensions" Version="17.0.0" />
-		<PackageReference Include="CommunityToolkit.Aspire.Hosting.Stripe" Version="17.0.0" />
-		<PackageReference Include="CommunityToolkit.Aspire.Hosting.Ollama" Version="17.0.0" />
-		<PackageReference Include="CommunityToolkit.Aspire.Hosting.NodeJS.Extensions" Version="9.9.0" />
+		<PackageReference Include="CommunityToolkit.Aspire.Hosting.MailPit" />
+		<PackageReference Include="CommunityToolkit.Aspire.Hosting.PostgreSQL.Extensions" />
+		<PackageReference Include="CommunityToolkit.Aspire.Hosting.Stripe" />
+		<PackageReference Include="CommunityToolkit.Aspire.Hosting.Ollama" />
+		<PackageReference Include="CommunityToolkit.Aspire.Hosting.NodeJS.Extensions" />
 
-		<PackageReference Include="Azure.AI.OpenAI" Version="2.1.0" />
-		<PackageReference Include="Microsoft.Agents.AI.OpenAI" Version="1.28.0" />
+		<PackageReference Include="Azure.AI.OpenAI" />
+		<PackageReference Include="Microsoft.Agents.AI.OpenAI" />
 
 	</ItemGroup>
 

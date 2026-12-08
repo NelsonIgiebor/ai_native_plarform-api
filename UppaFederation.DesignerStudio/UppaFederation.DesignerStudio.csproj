@@ -12,58 +12,56 @@
 	</ItemGroup>
 
 	<ItemGroup>
-		<PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="11.0.0" />
-		<PackageReference Include="Microsoft.Extensions.AI" Version="11.0.1" />
-		<PackageReference Include="NAudio" Version="3.3.0" />
-		<PackageReference Include="Scalar.AspNetCore" Version="3.4.3" />
+		<PackageReference Include="Microsoft.AspNetCore.OpenApi" />
+		<PackageReference Include="Microsoft.Extensions.AI" />
+		<PackageReference Include="NAudio" />
+		<PackageReference Include="Scalar.AspNetCore" />
 
-		<PackageReference Include="Aspire.Hosting.AppHost" Version="17.0.1" />
-		<PackageReference Include="Aspire.Hosting.PostgreSQL" Version="17.1.0-preview.1.26603.3" />
-		<PackageReference Include="Aspire.Hosting.RabbitMQ" Version="17.1.0-preview.1.26603.3" />
+		<PackageReference Include="Aspire.Hosting.AppHost" />
+		<PackageReference Include="Aspire.Hosting.PostgreSQL" />
+		<PackageReference Include="Aspire.Hosting.RabbitMQ" />
 		
-		<PackageReference Include="Aspire.StackExchange.Redis.OutputCaching" Version="17.1.0-preview.1.26603.3" />
-		<PackageReference Include="Aspire.Hosting.Redis" Version="17.1.0-preview.1.26603.3" />
+		<PackageReference Include="Aspire.StackExchange.Redis.OutputCaching" />
+		<PackageReference Include="Aspire.Hosting.Redis" />
 		
-		<PackageReference Include="Aspire.Npgsql.EntityFrameworkCore.PostgreSQL" Version="17.1.0-preview.1.26603.3" />
+		<PackageReference Include="Aspire.Npgsql.EntityFrameworkCore.PostgreSQL" />
 
-		<PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="11.0.0" />
-		<PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="11.0.0" />
+		<PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
+		<PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" />
 
-		<PackageReference Include="Microsoft.EntityFrameworkCore" Version="11.0.0" />
-		<PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="11.0.0" />
+		<PackageReference Include="Microsoft.EntityFrameworkCore" />
+		<PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
 
-		<PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="11.0.0">
+		<PackageReference Include="Microsoft.EntityFrameworkCore.Design">
 			<PrivateAssets>all</PrivateAssets>
 			<IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
 		</PackageReference>
 
-		<PackageReference Include="Microsoft.EntityFrameworkCore.Tools" Version="11.0.0">
+		<PackageReference Include="Microsoft.EntityFrameworkCore.Tools">
 			<PrivateAssets>all</PrivateAssets>
 			<IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
 		</PackageReference>
 
-		<PackageReference Include="Microsoft.AspNetCore.SpaServices.Extensions" Version="11.0.0" />
+		<PackageReference Include="Microsoft.AspNetCore.SpaServices.Extensions" />
 
-		<PackageVersion Include="VaultSharp" Version="1.17.5.1" />
-		<PackageVersion Include="VaultSharp.Extensions.Configuration" Version="1.0.5" />
 
-		<PackageReference Include="EntityFrameworkCore.Data.AutoHistory" Version="10.0.0" />
-		<PackageReference Include="Microsoft.Extensions.Http.Polly" Version="11.0.0" />
+		<PackageReference Include="EntityFrameworkCore.Data.AutoHistory" />
+		<PackageReference Include="Microsoft.Extensions.Http.Polly" />
 
-		<PackageReference Include="Npgsql" Version="11.0.0" />
-		<PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="11.0.0" />
-		<PackageReference Include="MySql.EntityFrameworkCore" Version="10.0.12" />
+		<PackageReference Include="Npgsql" />
+		<PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
+		<PackageReference Include="MySql.EntityFrameworkCore" />
 
-		<PackageReference Include="System.IdentityModel.Tokens.Jwt" Version="8.25.0" />
+		<PackageReference Include="System.IdentityModel.Tokens.Jwt" />
 
-		<PackageReference Include="Asp.Versioning.Http" Version="10.2.3" />
-		<PackageReference Include="Asp.Versioning.Mvc.ApiExplorer" Version="10.2.1" />
-		<PackageReference Include="PdfPig" Version="0.1.16" />
+		<PackageReference Include="Asp.Versioning.Http" />
+		<PackageReference Include="Asp.Versioning.Mvc.ApiExplorer" />
+		<PackageReference Include="PdfPig" />
 
-		<PackageReference Include="ModelContextProtocol" Version="2.4.1" />
+		<PackageReference Include="ModelContextProtocol" />
 
-		<PackageReference Include="MailKit" Version="5.0.0" />
-		<PackageReference Include="MimeKit" Version="5.0.0" />
+		<PackageReference Include="MailKit" />
+		<PackageReference Include="MimeKit" />
 	</ItemGroup>
 
 	<ItemGroup>

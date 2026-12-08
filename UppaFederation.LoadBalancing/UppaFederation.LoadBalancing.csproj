@@ -13,19 +13,19 @@
 
 	<ItemGroup> 
  
-		<PackageReference Include="Asp.Versioning.Http" Version="10.2.3" />
-		<PackageReference Include="Asp.Versioning.Mvc" Version="10.2.1" />
-		<PackageReference Include="Asp.Versioning.Mvc.ApiExplorer" Version="10.2.1" />
-		<PackageReference Include="LettuceEncrypt" Version="1.3.3" />
-		<PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="11.0.0" />
-		<PackageReference Include="Microsoft.Extensions.ServiceDiscovery.Yarp" Version="11.0.1" />
+		<PackageReference Include="Asp.Versioning.Http" />
+		<PackageReference Include="Asp.Versioning.Mvc" />
+		<PackageReference Include="Asp.Versioning.Mvc.ApiExplorer" />
+		<PackageReference Include="LettuceEncrypt" />
+		<PackageReference Include="Microsoft.AspNetCore.OpenApi" />
+		<PackageReference Include="Microsoft.Extensions.ServiceDiscovery.Yarp" />
 		
-		<PackageReference Include="Yarp.ReverseProxy" Version="2.3.0" />
+		<PackageReference Include="Yarp.ReverseProxy" />
 
-		<PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="11.0.0" />
+		<PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
 
-		<PackageReference Include="Figgle" Version="0.6.6" />
-		<PackageReference Include="Figgle.Fonts" Version="0.6.6" />
+		<PackageReference Include="Figgle" />
+		<PackageReference Include="Figgle.Fonts" />
 
 	</ItemGroup>
 

@@ -8,16 +8,16 @@
 	</PropertyGroup>
 
 	<ItemGroup>
-		<PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="11.0.0" />
-		<PackageReference Include="Scalar.AspNetCore" Version="3.4.3" />
+		<PackageReference Include="Microsoft.AspNetCore.OpenApi" />
+		<PackageReference Include="Scalar.AspNetCore" />
 
-		<PackageReference Include="Npgsql" Version="11.0.0" />
-		<PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="11.0.0" />
-		<PackageReference Include="Microsoft.Data.SqlClient" Version="8.0.0" />
-		<PackageReference Include="MySql.EntityFrameworkCore" Version="10.0.12" />
+		<PackageReference Include="Npgsql" />
+		<PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
+		<PackageReference Include="Microsoft.Data.SqlClient" />
+		<PackageReference Include="MySql.EntityFrameworkCore" />
 
-		<PackageReference Include="Figgle" Version="0.6.6" />
-		<PackageReference Include="Figgle.Fonts" Version="0.6.6" />
+		<PackageReference Include="Figgle" />
+		<PackageReference Include="Figgle.Fonts" />
 	</ItemGroup>
 
 	<ItemGroup>

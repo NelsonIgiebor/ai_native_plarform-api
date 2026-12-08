@@ -12,10 +12,10 @@
 	</ItemGroup>
 
 	<ItemGroup>
-		<PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="11.0.0" />
+		<PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
 
-		<PackageReference Include="Figgle" Version="0.6.6" />
-		<PackageReference Include="Figgle.Fonts" Version="0.6.6" />
+		<PackageReference Include="Figgle" />
+		<PackageReference Include="Figgle.Fonts" />
 	</ItemGroup>
 
 	<ItemGroup>
