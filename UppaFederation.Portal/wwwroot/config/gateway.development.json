@@ -1,0 +1,4 @@
+{
+  "gatewayApiBaseUrl": "http://localhost:11000",
+  "portalWebUrl": "http://localhost:11000/portal/"
+}

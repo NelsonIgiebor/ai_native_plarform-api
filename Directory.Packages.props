@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <Project>
   <PropertyGroup>
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
@@ -9,20 +9,20 @@
     <PackageVersion Include="Asp.Versioning.Http" Version="10.2.3" />
     <PackageVersion Include="Asp.Versioning.Mvc" Version="10.2.1" />
     <PackageVersion Include="Asp.Versioning.Mvc.ApiExplorer" Version="10.2.1" />
-    <PackageVersion Include="Aspire.Hosting.AppHost" Version="17.0.1" />
-    <PackageVersion Include="Aspire.Hosting.Docker" Version="17.1.0-preview.1.26605.3" />
-    <PackageVersion Include="Aspire.Hosting.Dotnet" Version="17.1.0-preview.1.26605.3" />
-    <PackageVersion Include="Aspire.Hosting.JavaScript" Version="17.1.0-preview.1.26605.3" />
+    <PackageVersion Include="Aspire.Hosting.AppHost" Version="17.1.0-preview.1.26608.1" />
+    <PackageVersion Include="Aspire.Hosting.Docker" Version="17.1.0-preview.1.26608.1" />
+    <PackageVersion Include="Aspire.Hosting.Dotnet" Version="17.1.0-preview.1.26608.1" />
+    <PackageVersion Include="Aspire.Hosting.JavaScript" Version="17.1.0-preview.1.26608.1" />
     <PackageVersion Include="Aspire.Hosting.NodeJs" Version="9.5.2" />
-    <PackageVersion Include="Aspire.Hosting.PostgreSQL" Version="17.1.0-preview.1.26603.3" />
-    <PackageVersion Include="Aspire.Hosting.Qdrant" Version="17.1.0-preview.1.26603.3" />
-    <PackageVersion Include="Aspire.Hosting.RabbitMQ" Version="17.1.0-preview.1.26603.3" />
-    <PackageVersion Include="Aspire.Hosting.Redis" Version="17.1.0-preview.1.26603.3" />
-    <PackageVersion Include="Aspire.Hosting.Seq" Version="17.1.0-preview.1.26605.3" />
-    <PackageVersion Include="Aspire.Hosting.Yarp" Version="17.1.0-preview.1.26605.3" />
-    <PackageVersion Include="Aspire.Npgsql.EntityFrameworkCore.PostgreSQL" Version="17.1.0-preview.1.26603.3" />
+    <PackageVersion Include="Aspire.Hosting.PostgreSQL" Version="17.1.0-preview.1.26608.1" />
+    <PackageVersion Include="Aspire.Hosting.Qdrant" Version="17.1.0-preview.1.26608.1" />
+    <PackageVersion Include="Aspire.Hosting.RabbitMQ" Version="17.1.0-preview.1.26608.1" />
+    <PackageVersion Include="Aspire.Hosting.Redis" Version="17.1.0-preview.1.26608.1" />
+    <PackageVersion Include="Aspire.Hosting.Seq" Version="17.1.0-preview.1.26608.1" />
+    <PackageVersion Include="Aspire.Hosting.Yarp" Version="17.1.0-preview.1.26608.1" />
+    <PackageVersion Include="Aspire.Npgsql.EntityFrameworkCore.PostgreSQL" Version="17.1.0-preview.1.26608.1" />
     <PackageVersion Include="Aspire.RabbitMQ.Client" Version="17.1.0-preview.1.26603.3" />
-    <PackageVersion Include="Aspire.Seq" Version="17.1.0-preview.1.26605.3" />
+    <PackageVersion Include="Aspire.Seq" Version="17.1.0-preview.1.26608.1" />
     <PackageVersion Include="Aspire.StackExchange.Redis" Version="17.1.0-preview.1.26580.7" />
     <PackageVersion Include="Aspire.StackExchange.Redis.OutputCaching" Version="17.1.0-preview.1.26580.7" />
     <PackageVersion Include="Azure.AI.OpenAI" Version="2.1.0" />

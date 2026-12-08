@@ -1,0 +1,9 @@
+{
+  "appTitle": "Uppa Platform Portal",
+  "dashboard": {
+    "project": {
+      "title": "Resumen del Proyecto Alpha",
+      "description": "Resumen del rendimiento y estadísticas del proyecto"
+    }
+  }
+}
