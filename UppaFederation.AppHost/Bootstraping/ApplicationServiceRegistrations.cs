@@ -144,7 +144,7 @@ public static class ApplicationServiceRegistrations
                                 .WithEnvironment("GOTIFY_SERVER_SSL_ENABLED", "false")
                                 .WithEnvironment("GOTIFY_SERVER_SSL_LETSENCRYPT_ENABLED", "false")
                                 .WithEnvironment("GOTIFY_SERVER_SSL_LETSENCRYPT_ACCEPTTOS", "false")
-                                .WithEnvironment("GOTIFY_DEFAULTUSER_NAME", "sorte")
+                                .WithEnvironment("GOTIFY_DEFAULTUSER_NAME", "uppa")
                                 .WithEnvironment("GOTIFY_DEFAULTUSER_PASS", gotifyAdminPassword)
                                 .WithEnvironment("GOTIFY_LOCALAUTH_ENABLED", "true");
 
@@ -273,7 +273,7 @@ public static class ApplicationServiceRegistrations
 
         if (apiServices.Resources.TryGetValue("portal-service", out var portalService))
         {
-            builder.AddExecutable("builder-studio", npmCommand, "../../Clients/AntsoftBuilder", "run", "start:aspire")
+            builder.AddExecutable("builder-studio-ui", npmCommand, "../../Clients/AntsoftBuilder", "run", "start:aspire")
                 .WithReference(portalService).WaitFor(portalService)
                 .WithHttpEndpoint(port: 4202, targetPort: 4202, isProxied: false)
                 .WithExternalHttpEndpoints()
@@ -296,11 +296,8 @@ public static class ApplicationServiceRegistrations
         }
 
         dockerComposeEnvironment.ConfigureComposeFile(compose =>
-        {
-            // Fixed Compose project name: all containers are grouped as one "sorte" stack
-            // (Docker Desktop, Portainer, `docker compose ls`) no matter which folder the file is in.
-            // Changing it creates a new stack with new volume names on the server.
-            compose.Name = "sorte";
+        { 
+            compose.Name = "uppa";
 
             var watchtowerProjectNames = apiServices.WatchtowerResourceNames;
 
