@@ -1,6 +1,6 @@
 
 namespace UppaFederation.IntegrationsApi;
- 
+
 /// <summary>
 /// Connects to configured Logo API endpoints for authenticated reads and writes.
 /// </summary>
@@ -269,7 +269,11 @@ public sealed class LogoUnityConnector(IHttpClientFactory clients) : IDisposable
     {
         using var stream = await response.Content.ReadAsStreamAsync(ct); using var body = new MemoryStream(); var bytes = new byte[8192]; int read;
 
-        while ((read = await stream.ReadAsync(bytes, ct)) > 0) { if (body.Length + read > 262144) throw new ConnectorFailure(502, "Logo response exceeds 256 KiB."); body.Write(bytes, 0, read); }
+        while ((read = await stream.ReadAsync(bytes, ct)) > 0)
+        {
+            if (body.Length + read > 262144)
+                throw new ConnectorFailure(502, "Logo response exceeds 256 KiB."); body.Write(bytes, 0, read);
+        }
 
         using var json = JsonDocument.Parse(body.GetBuffer().AsMemory(0, (int)body.Length), new JsonDocumentOptions { MaxDepth = 32 }); return json.RootElement.Clone();
     }
