@@ -8,22 +8,54 @@ using UppaFederation.Designer.Contracts;
 
 namespace UppaFederation.Notifications;
 
+/// <summary>
+/// Represents a request to generate and send an email from a template.
+/// </summary>
+/// <param name="TemplateId">The identifier of the email template.</param>
+/// <param name="TemplateRevision">The revision number of the email template.</param>
+/// <param name="Template">The email template data.</param>
+/// <param name="Recipient">The primary recipient email address.</param>
+/// <param name="Variables">The values to substitute into the email template.</param>
 public sealed record EmailRequestV1(Guid TemplateId, int TemplateRevision, JsonElement Template, string Recipient, Dictionary<string, string> Variables)
 {
     public IReadOnlyList<string>? Recipients { get; init; }
     public IReadOnlyList<string> GetRecipients() => Recipients is { Count: > 0 } ? Recipients : [Recipient];
 }
 
+/// <summary>
+/// Represents a versioned email job submitted for dispatch.
+/// </summary>
+/// <param name="SchemaVersion">The email job schema version.</param>
+/// <param name="TenantId">The identifier of the tenant that owns the email job.</param>
+/// <param name="UserId">The identifier of the user associated with the email job.</param>
+/// <param name="Message">The email request to dispatch.</param>
+/// <param name="ScheduleId">The identifier of the schedule that produced the email job.</param>
+/// <param name="ScheduleRevision">The revision of the schedule that produced the email job.</param>
+/// <param name="DispatchId">The identifier assigned when the email job is dispatched.</param>
 public sealed record EmailJobV1(int SchemaVersion, Guid TenantId, Guid UserId, EmailRequestV1 Message, Guid? ScheduleId = null, int? ScheduleRevision = null, string? DispatchId = null);
 
+/// <summary>
+/// Represents a rendered email containing a subject and both HTML and plain-text bodies.
+/// </summary>
+/// <param name="Subject">The email subject.</param>
+/// <param name="Html">The HTML-formatted email body.</param>
+/// <param name="PlainText">The plain-text email body.</param>
 public sealed record RenderedEmail(string Subject, string Html, string PlainText);
 
+/// <summary>
+/// Sends rendered email messages to one or more recipients.
+/// </summary>
 public interface IEmailSender
 {
     Task SendAsync(IReadOnlyCollection<string> recipients, RenderedEmail email, string dispatchId, CancellationToken ct);
     Task SendAsync(string recipient, RenderedEmail email, string dispatchId, CancellationToken ct) => SendAsync([recipient], email, dispatchId, ct);
 }
 
+/// <summary>
+/// Renders email template snapshots into validated HTML and plain-text output.
+/// </summary>
+/// <remarks>Validates template snapshots, recipients, declared variables, links, subject constraints, and
+/// rendered size before producing the email.</remarks>
 public static partial class EmailRenderer
 {
     public static RenderedEmail Render(EmailRequestV1 request)
@@ -87,7 +119,10 @@ public static partial class EmailRenderer
 
 }
 
-// SMTP is an administrator-owned connection, never a host or credential supplied by designer JSON.
+/// <summary>
+/// Sends rendered email messages through a configured SMTP server.
+/// </summary>
+/// <param name="config">The application configuration containing SMTP delivery settings.</param>
 public sealed class SmtpEmailSender(IConfiguration config) : IEmailSender
 {
     public async Task SendAsync(IReadOnlyCollection<string> recipients, RenderedEmail email, string dispatchId, CancellationToken ct)

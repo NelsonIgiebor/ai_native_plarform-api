@@ -10,6 +10,13 @@ namespace UppaFederation.IntegrationsApi;
 /// <param name="accessor">The accessor used to read the current HTTP request context.</param>
 public sealed class CanonicalModelCatalogProxy(IHttpClientFactory clients, IHttpContextAccessor accessor)
 {
+    /// <summary>
+    /// Retrieves the active canonical model document from the tenant configuration catalog.
+    /// </summary>
+    /// <param name="token">The cancellation token used to cancel the request.</param>
+    /// <returns>The active canonical model document.</returns>
+    /// <exception cref="UnauthorizedAccessException">The request lacks an authorization header or the upstream service rejects the authorization.</exception>
+    /// <exception cref="HttpRequestException">The active catalog is unavailable or the response content is empty.</exception>
     public async Task<CanonicalModelDocumentV1> GetActiveAsync(CancellationToken token)
     {
         var authorization = accessor.HttpContext?.Request.Headers.Authorization.ToString();
