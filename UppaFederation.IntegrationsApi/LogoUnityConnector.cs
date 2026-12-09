@@ -7,10 +7,29 @@ namespace UppaFederation.IntegrationsApi;
 /// <param name="clients">Creates HTTP clients used to communicate with Logo API endpoints.</param>
 public sealed class LogoUnityConnector(IHttpClientFactory clients) : IDisposable
 {
+    /// <summary>
+    /// Represents a user session identified by an authentication token.
+    /// </summary>
+    /// <param name="Token">The authentication token associated with the session.</param>
     private sealed record Session(string Token);
+
+    /// <summary>
+    /// Stores active session data in memory with a maximum cache size of 1,024 entries.
+    /// </summary>
     private readonly MemoryCache sessions = new(new MemoryCacheOptions { SizeLimit = 1024 });
+
+    /// <summary>
+    /// Serializes login operations so only one can run at a time.
+    /// </summary>
     private readonly SemaphoreSlim loginGate = new(1, 1);
 
+    /// <summary>
+    /// Returns a required configuration value.
+    /// </summary>
+    /// <param name="config">The configuration provider containing the value.</param>
+    /// <param name="key">The configuration key whose value is required.</param>
+    /// <returns>The non-empty configuration value associated with the key.</returns>
+    /// <exception cref="ConnectorFailure">Thrown when the configuration value is missing or empty.</exception>
     private static string Required(IConfiguration config, string key) => config[key] is { Length: > 0 } value ? value :
         throw new ConnectorFailure(503, "Logo credentials are not configured.");
 
