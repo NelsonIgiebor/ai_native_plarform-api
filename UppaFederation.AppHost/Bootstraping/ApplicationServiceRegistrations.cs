@@ -273,20 +273,20 @@ public static class ApplicationServiceRegistrations
 
         if (apiServices.Resources.TryGetValue("portal-service", out var portalService))
         {
-            builder.AddExecutable("builder-studio-ui", npmCommand, "../../Clients/AntsoftBuilder", "run", "start:aspire")
+            builder.AddExecutable("uppa-builder-ui", npmCommand, "../../Clients/AntsoftBuilder", "run", "start:aspire")
                 .WithReference(portalService).WaitFor(portalService)
                 .WithHttpEndpoint(port: 4202, targetPort: 4202, isProxied: false)
                 .WithExternalHttpEndpoints()
                 .ExcludeFromManifest();
 
-            builder.AddExecutable("portal-ui", npmCommand, "../../Clients/SortePlatformPortal", "run", "start:aspire")
+            builder.AddExecutable("uppa-admin-portal-ui", npmCommand, "../../Clients/UppaPlatformPortal", "run", "start:aspire")
                 .WithReference(portalService).WaitFor(portalService)
                 .WithHttpEndpoint(port: 4204, targetPort: 4204, isProxied: false)
                 .WithExternalHttpEndpoints()
                 .ExcludeFromManifest();
         }
 
-        if (apiServices.Resources.TryGetValue("designer-studio-service", out var designStudioService))
+        if (apiServices.Resources.TryGetValue("uppa-designer-studio-ui", out var designStudioService))
         {
             builder.AddExecutable("design-studio-ui", npmCommand, "../../Clients/ANTSoftDesignStudio", "run", "start:aspire")
                 .WithReference(designStudioService).WaitFor(designStudioService)

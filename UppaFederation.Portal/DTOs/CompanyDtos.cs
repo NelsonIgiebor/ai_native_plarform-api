@@ -40,6 +40,8 @@ public class CompanyDto : BaseDto
     public string? Address { get; set; }
     public string? LogoUrl { get; set; }
     public bool? IsIntegrator { get; set; } = false;
+    public List<CompanyApplicationDetailDto> Applications { get; set; } = [];
+    public List<CompanySubscriptionDetailDto> Subscriptions { get; set; } = [];
 }
 
 public class CompanyListDto : BaseListDto
@@ -64,4 +66,28 @@ public sealed class CompanySubscriptionPlanDto
 {
     public required string Name { get; set; }
     public string? Description { get; set; }
+}
+
+public sealed class CompanyApplicationDetailDto
+{
+    public Guid Id { get; set; }
+    public Guid ApplicationId { get; set; }
+    public required string Name { get; set; }
+    public DateOnly? ContractDate { get; set; }
+    public DateOnly? InstallationDate { get; set; }
+    public int VersionCount { get; set; }
+    public int LicenceCount { get; set; }
+}
+
+public sealed class CompanySubscriptionDetailDto
+{
+    public Guid Id { get; set; }
+    public required string PlanName { get; set; }
+    public int Status { get; set; }
+    public DateOnly StartsOn { get; set; }
+    public DateOnly EndsOn { get; set; }
+    public int MaxApplications { get; set; }
+    public int MaxUsers { get; set; }
+    public decimal? PlanPrice { get; set; }
+    public string? PlanCurrency { get; set; }
 }

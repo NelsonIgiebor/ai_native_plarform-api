@@ -92,14 +92,27 @@ public static IEndpointRouteBuilder MapApplicationsEndpoints(IEndpointRouteBuild
             return Results.Ok(history);
         }).RequireAuthorization().WithName("ListBuilderApplicationVersions").WithTags("Applications");
 
-        endpoints.MapGet("/applications", async (Guid? tenantId, ClaimsPrincipal user, BuilderDbContext db, CancellationToken token) =>
+        endpoints.MapGet("/applications", async (Guid? tenantId, Guid? companyId, ClaimsPrincipal user, BuilderDbContext db, CancellationToken token) =>
         {
             var isSystemAdmin = BuilderRoleNames.IsSystemAdmin(user);
-            var isTenantAdmin = user.IsInRole(BuilderRoleNames.TenantAdmin);
+            var isTenantAdmin = BuilderRoleNames.IsTenantAdmin(user);
             var isWorkspace = user.HasClaim("builder_workspace_user", "true") && ApplicationEditingPolicy.HasWorkspaceRole(user, "BuilderAdmin", "BuilderEditor", "BuilderViewer");
             var currentUserId = ApplicationEditingPolicy.UserId(user);
 
-            if (!isSystemAdmin && tenantId is null) return Results.BadRequest("tenantId is required.");
+            if (!isSystemAdmin)
+            {
+                var tenantClaim = user.FindFirstValue("tenant_id") ?? user.FindFirstValue("company_id")
+                    ?? user.FindFirstValue("companyId") ?? user.FindFirstValue("tenantId");
+                if (!Guid.TryParse(tenantClaim, out var claimedTenantId) || !tenantId.HasValue || tenantId.Value != claimedTenantId)
+                    return Results.Forbid();
+            }
+            else if (tenantId == Guid.Empty)
+            {
+                tenantId = null;
+            }
+
+            if (companyId == Guid.Empty) companyId = null;
+            if (!isSystemAdmin && companyId.HasValue && companyId != tenantId) return Results.Forbid();
 
             // Passive apps must remain visible so their authorized owners/admins can reactivate them.
             // Ignore global filters here, then apply tenant/visibility and lifecycle boundaries explicitly.
@@ -108,6 +121,8 @@ public static IEndpointRouteBuilder MapApplicationsEndpoints(IEndpointRouteBuild
                 .AsQueryable();
 
             if (!isSystemAdmin) query = query.Where(x => x.TenantId == tenantId);
+            if (companyId.HasValue)
+                query = query.Where(x => x.CompanyId == companyId.Value || (!x.CompanyId.HasValue && x.TenantId == companyId.Value));
             if (!isSystemAdmin && !isTenantAdmin && !isWorkspace)
                 query = query.Where(x => x.Status == DefinitionStatus.Published ||
                     (x.CreatedByUserId != null && x.CreatedByUserId == currentUserId));

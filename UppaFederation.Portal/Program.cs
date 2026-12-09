@@ -80,6 +80,62 @@ else app.UseHsts();
 // Authorization boundaries are identical in development and production.
 app.MapEndpoints(versionedGrp);
 
+versionedGrp.MapGet("/dashboard/overview", async (ClaimsPrincipal user, UppaPortalDbContext db, CancellationToken token) =>
+{
+    if (!RoleNames.IsSuperAdmin(user)) return Results.Forbid();
+
+    var now = DateTimeOffset.UtcNow;
+    var firstMonth = new DateTimeOffset(now.Year, now.Month, 1, 0, 0, 0, TimeSpan.Zero).AddMonths(-5);
+    var companyQuery = db.Companies.AsNoTracking().Where(company => company.RecordState != RecordState.Deleted);
+    var userQuery = db.Users.AsNoTracking().Where(account => account.RecordState != RecordState.Deleted);
+    var applicationQuery = db.ProjectApplications.AsNoTracking().Where(application => application.RecordState != RecordState.Deleted);
+    var subscriptionQuery = db.TenantSubscriptions.AsNoTracking();
+
+    var companyDates = await companyQuery.Where(company => company.CreatedAt >= firstMonth)
+        .Select(company => company.CreatedAt).ToListAsync(token);
+    var userDates = await userQuery.Where(account => account.CreatedAt >= firstMonth)
+        .Select(account => account.CreatedAt).ToListAsync(token);
+    var applicationDates = await applicationQuery.Where(application => application.CreatedAt >= firstMonth)
+        .Select(application => application.CreatedAt).ToListAsync(token);
+
+    var months = Enumerable.Range(0, 6).Select(offset => firstMonth.AddMonths(offset)).ToArray();
+    static object ToMonthSeries(DateTimeOffset[] months, List<DateTimeOffset> dates) => months.Select(month => new
+    {
+        month = month.ToString("yyyy-MM", System.Globalization.CultureInfo.InvariantCulture),
+        count = dates.Count(date => date.Year == month.Year && date.Month == month.Month)
+    }).ToArray();
+
+    var subscriptionStatuses = await subscriptionQuery.GroupBy(subscription => subscription.Status)
+        .Select(group => new { status = group.Key.ToString(), count = group.Count() }).ToListAsync(token);
+    var recentCompanies = await companyQuery.OrderByDescending(company => company.CreatedAt).Take(6)
+        .Select(company => new { company.Id, company.Name, company.CreatedAt, company.RecordState })
+        .ToListAsync(token);
+
+    return Results.Ok(new
+    {
+        generatedAt = now,
+        totals = new
+        {
+            companies = await companyQuery.CountAsync(token),
+            activeCompanies = await companyQuery.CountAsync(company => company.RecordState == RecordState.Active, token),
+            users = await userQuery.CountAsync(token),
+            unlockedUsers = await userQuery.CountAsync(account => account.IsLockedOut != true, token),
+            applications = await applicationQuery.CountAsync(token),
+            activeApplications = await applicationQuery.CountAsync(application => application.RecordState == RecordState.Active, token),
+            subscriptions = await subscriptionQuery.CountAsync(token),
+            activeSubscriptions = await subscriptionQuery.CountAsync(subscription => subscription.Status == TenantSubscriptionStatus.Active, token)
+        },
+        subscriptionStatuses,
+        trends = new
+        {
+            companies = ToMonthSeries(months, companyDates),
+            users = ToMonthSeries(months, userDates),
+            applications = ToMonthSeries(months, applicationDates)
+        },
+        recentCompanies
+    });
+}).RequireAuthorization().WithName("GetPortalDashboardOverview").WithTags("Dashboard");
+
 var scalarApi = app.MapScalarApiReference(o =>
 {
     o.DarkMode = true;

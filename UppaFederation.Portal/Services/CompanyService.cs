@@ -102,6 +102,40 @@ public class CompanyService : BaseService, ICompanyService
             })
             .FirstOrDefaultAsync();
 
+        if (company is null) return null;
+
+        company.Applications = await _context.CompanyApplications.AsNoTracking()
+            .Where(item => item.CompanyId == id)
+            .OrderBy(item => item.Application.Name)
+            .Select(item => new CompanyApplicationDetailDto
+            {
+                Id = item.Id,
+                ApplicationId = item.ApplicationId,
+                Name = item.Application.Name,
+                ContractDate = item.ContractDate,
+                InstallationDate = item.InstallationDate,
+                VersionCount = _context.CompanyAppVersions.Count(version => version.CompanyAppId == item.Id),
+                LicenceCount = _context.CompanyApplicationLicences.Count(licence => licence.CompanyId == id && licence.ApplicationId == item.ApplicationId)
+            })
+            .ToListAsync();
+
+        company.Subscriptions = await _context.TenantSubscriptions.AsNoTracking()
+            .Where(subscription => subscription.PortalTenantId == id)
+            .OrderByDescending(subscription => subscription.StartsOn)
+            .Select(subscription => new CompanySubscriptionDetailDto
+            {
+                Id = subscription.Id,
+                PlanName = subscription.PlanName,
+                Status = (int)subscription.Status,
+                StartsOn = subscription.StartsOn,
+                EndsOn = subscription.EndsOn,
+                MaxApplications = subscription.MaxApplications,
+                MaxUsers = subscription.MaxUsers,
+                PlanPrice = subscription.PlanPrice,
+                PlanCurrency = subscription.PlanCurrency
+            })
+            .ToListAsync();
+
         return company;
     }
 

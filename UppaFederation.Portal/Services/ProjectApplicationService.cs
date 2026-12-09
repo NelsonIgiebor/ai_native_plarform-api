@@ -61,12 +61,9 @@ public class ProjectApplicationService : BaseService, IProjectApplicationService
                 Descriptions = pa.Descriptions,
                 AppKey = pa.AppKey,
                 RealmKey = pa.RealmKey,
-                SecretKey = pa.SecretKey,
                 DbVersion = pa.DbVersion,
                 AppLogo = pa.AppLogo,
-                KeySalt = pa.KeySalt,
                 AllowCrossOrigin = pa.AllowCrossOrigin,
-                ConnectionString = pa.ConnectionString,
                 DatabaseType = pa.DatabaseType,
                 CreatedAt = pa.CreatedAt,
                 UpdatedAt = pa.UpdatedAt,
@@ -75,6 +72,61 @@ public class ProjectApplicationService : BaseService, IProjectApplicationService
                 IsActive = pa.RecordState == RecordState.Active
             })
             .FirstOrDefaultAsync();
+
+        if (projectApplication is null) return null;
+
+        projectApplication.Modules = await _context.ApplicationModules.AsNoTracking()
+            .Where(module => module.ApplicationId == id)
+            .OrderBy(module => module.Name)
+            .Select(module => new ProjectApplicationModuleDto
+            {
+                Id = module.Id,
+                Name = module.Name,
+                Descriptions = module.Descriptions,
+                IsActive = module.RecordState == RecordState.Active
+            })
+            .ToListAsync();
+
+        projectApplication.Menus = await _context.ApplicationMenus.AsNoTracking()
+            .Where(menu => menu.ApplicationId == id && menu.RecordState == RecordState.Active)
+            .OrderBy(menu => menu.Order)
+            .Select(menu => new ProjectApplicationMenuDto
+            {
+                Id = menu.Id,
+                Title = menu.Title,
+                SubTitle = menu.SubTitle,
+                Link = menu.Link,
+                Icon = menu.Icon,
+                Order = menu.Order
+            })
+            .ToListAsync();
+
+        // Never return integration key material in the application detail response.
+        projectApplication.Integrations = await _context.ApplicationIntegratorKeys.AsNoTracking()
+            .Where(key => key.ApplicationId == id)
+            .OrderBy(key => key.Company.Name)
+            .Select(key => new ProjectApplicationIntegrationDto
+            {
+                Id = key.Id,
+                CompanyId = key.CompanyId,
+                CompanyName = key.Company.Name,
+                HasApplicationKey = !string.IsNullOrEmpty(key.ApplicationKey),
+                HasSecretKey = !string.IsNullOrEmpty(key.SecretKey),
+                IsActive = key.RecordState == RecordState.Active
+            })
+            .ToListAsync();
+
+        projectApplication.Versions = await _context.Set<ApplicationVersioning>().AsNoTracking()
+            .Where(version => version.ApplicationId == id)
+            .OrderByDescending(version => version.CreatedAt)
+            .Select(version => new ProjectApplicationVersionDto
+            {
+                Id = version.Id,
+                Version = version.Version,
+                Note = version.Note,
+                CreatedAt = version.CreatedAt
+            })
+            .ToListAsync();
 
         return projectApplication;
     }
@@ -120,14 +172,15 @@ public class ProjectApplicationService : BaseService, IProjectApplicationService
         projectApplication.GlobalFontSize = updateDto.GlobalFontSize;
         projectApplication.ThemeColors = updateDto.ThemeColors;
         projectApplication.Descriptions = updateDto.Descriptions;
-        projectApplication.AppKey = updateDto.AppKey;
-        projectApplication.RealmKey = updateDto.RealmKey;
-        projectApplication.SecretKey = updateDto.SecretKey;
+        // These values are omitted from the edit form and must not be cleared by a normal metadata update.
+        if (!string.IsNullOrWhiteSpace(updateDto.AppKey)) projectApplication.AppKey = updateDto.AppKey;
+        if (!string.IsNullOrWhiteSpace(updateDto.RealmKey)) projectApplication.RealmKey = updateDto.RealmKey;
+        if (!string.IsNullOrWhiteSpace(updateDto.SecretKey)) projectApplication.SecretKey = updateDto.SecretKey;
         projectApplication.DbVersion = updateDto.DbVersion;
-        projectApplication.AppLogo = updateDto.AppLogo;
-        projectApplication.KeySalt = updateDto.KeySalt;
-        projectApplication.AllowCrossOrigin = updateDto.AllowCrossOrigin;
-        projectApplication.ConnectionString = updateDto.ConnectionString;
+        if (!string.IsNullOrWhiteSpace(updateDto.AppLogo)) projectApplication.AppLogo = updateDto.AppLogo;
+        if (!string.IsNullOrWhiteSpace(updateDto.KeySalt)) projectApplication.KeySalt = updateDto.KeySalt;
+        if (!string.IsNullOrWhiteSpace(updateDto.AllowCrossOrigin)) projectApplication.AllowCrossOrigin = updateDto.AllowCrossOrigin;
+        if (!string.IsNullOrWhiteSpace(updateDto.ConnectionString)) projectApplication.ConnectionString = updateDto.ConnectionString;
         projectApplication.DatabaseType = updateDto.DatabaseType;
         projectApplication.UpdatedBy = updateDto.UpdatedBy;
         projectApplication.UpdatedAt = DateTime.UtcNow;
