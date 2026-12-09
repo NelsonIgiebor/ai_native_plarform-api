@@ -1,17 +1,63 @@
 
 namespace UppaFederation.IntegrationsApi;
 
+/// <summary>
+/// Represents the parameters for a connector invocation.
+/// </summary>
+/// <param name="Parameters">The parameters supplied to the connector.</param>
 public sealed record ConnectorInvocation(JsonElement Parameters);
 
+/// <summary>
+/// Describes a tenant integration configured for an application.
+/// </summary>
+/// <param name="Id">The unique identifier of the tenant integration.</param>
+/// <param name="TenantId">The identifier of the tenant that owns the integration.</param>
+/// <param name="ApplicationId">The identifier of the application using the integration.</param>
+/// <param name="Name">The display name of the integration.</param>
+/// <param name="ProviderKey">The key identifying the integration provider.</param>
+/// <param name="ConfigurationJson">The provider-specific integration configuration encoded as JSON.</param>
 public sealed record TenantIntegrationDescriptor(Guid Id, Guid TenantId, Guid ApplicationId, string Name, string ProviderKey, string ConfigurationJson);
 
+/// <summary>
+/// Represents the runtime configuration of a tenant integration.
+/// </summary>
+/// <param name="Id">The unique identifier of the tenant integration runtime.</param>
+/// <param name="TenantId">The identifier of the tenant that owns the integration.</param>
+/// <param name="ApplicationId">The identifier of the application associated with the integration.</param>
+/// <param name="Name">The display name of the tenant integration.</param>
+/// <param name="ProviderKey">The key identifying the integration provider.</param>
+/// <param name="ConfigurationJson">The JSON configuration for the integration.</param>
+/// <param name="UserName">The optional user name used to access the integration.</param>
+/// <param name="Password">The optional password used to access the integration.</param>
+/// <param name="Token">The optional authentication token used by the integration.</param>
+/// <param name="ConnectionString">The optional connection string used to access the integration resource.</param>
+/// <param name="DatabaseName">The optional name of the database used by the integration.</param>
 public sealed record TenantIntegrationRuntime(Guid Id, Guid TenantId, Guid ApplicationId, string Name, string ProviderKey,
     string ConfigurationJson, string? UserName, string? Password, string? Token, string? ConnectionString, string? DatabaseName);
 
+/// <summary>
+/// Represents an error returned by a connector.
+/// </summary>
+/// <param name="status">The HTTP status code associated with the connector failure.</param>
+/// <param name="message">The error message that describes the connector failure.</param>
 public sealed class ConnectorFailure(int status, string message) : Exception(message) { public int Status { get; } = status; }
 
+/// <summary>
+/// Provides tenant-configured connector discovery and operation invocation.
+/// </summary>
+/// <param name="clients">Creates HTTP clients and sends connector configuration and operation requests.</param>
+/// <param name="logo">Invokes Logo Unity connector operations.</param>
+/// <param name="accessor">Provides access to the current HTTP context and authorization information.</param>
+/// <param name="providers">Resolves provider keys to connector transport configurations.</param>
 public sealed class ConfiguredConnectors(IHttpClientFactory clients, LogoUnityConnector logo, IHttpContextAccessor accessor, ErpConnectorProviderRegistry providers)
 {
+    /// <summary>
+    /// Lists the configured integrations for a tenant and application.
+    /// </summary>
+    /// <param name="tenant">The unique identifier of the tenant.</param>
+    /// <param name="applicationId">The unique identifier of the application.</param>
+    /// <param name="ct">A cancellation token that can be used to cancel the asynchronous operation.</param>
+    /// <returns>An array containing integration identifiers, names, provider kinds, and operation names.</returns>
     public async Task<object[]> ListAsync(Guid tenant, Guid applicationId, CancellationToken ct)
     {
         var integrations = await GetIntegrationsAsync(tenant, applicationId, ct);
@@ -22,6 +68,20 @@ public sealed class ConfiguredConnectors(IHttpClientFactory clients, LogoUnityCo
         }).ToArray();
     }
 
+    /// <summary>
+    /// Invokes a configured connector operation for a tenant.
+    /// </summary>
+    /// <param name="tenant">The tenant identifier.</param>
+    /// <param name="applicationId">The application identifier.</param>
+    /// <param name="actor">The identifier of the actor initiating the invocation.</param>
+    /// <param name="connectorId">The connector identifier.</param>
+    /// <param name="operationId">The identifier of the connector operation.</param>
+    /// <param name="input">The connector operation parameters.</param>
+    /// <param name="idempotencyKey">An optional key used to reconcile an ambiguous write outcome.</param>
+    /// <param name="ct">A token that cancels the operation.</param>
+    /// <returns>The connector operation result.</returns>
+    /// <exception cref="ConnectorFailure">Thrown when the invocation or operation parameters are invalid, the connector or operation is unavailable, or
+    /// the connector protocol is not registered.</exception>
     public async Task<JsonElement> InvokeAsync(Guid tenant, Guid applicationId, Guid actor, Guid connectorId, string operationId, ConnectorInvocation input, string? idempotencyKey, CancellationToken ct)
     {
         if (connectorId == Guid.Empty || !ValidId(operationId) || input.Parameters.ValueKind != JsonValueKind.Object || input.Parameters.GetRawText().Length > 32768)
@@ -56,6 +116,14 @@ public sealed class ConfiguredConnectors(IHttpClientFactory clients, LogoUnityCo
         { throw new ConnectorFailure(503, "Connector operation is unavailable. A write outcome may be ambiguous; reconcile using the same idempotency key."); }
     }
 
+    /// <summary>
+    /// Retrieves the runtime integration descriptors configured for a tenant and application.
+    /// </summary>
+    /// <param name="tenant">The tenant identifier.</param>
+    /// <param name="applicationId">The application identifier.</param>
+    /// <param name="ct">The cancellation token.</param>
+    /// <returns>The tenant integration descriptors; otherwise an empty array.</returns>
+    /// <exception cref="ConnectorFailure">The tenant integration configuration is unavailable or access is not permitted.</exception>
     private async Task<TenantIntegrationDescriptor[]> GetIntegrationsAsync(Guid tenant, Guid applicationId, CancellationToken ct)
     {
         using var request = CreateBuilderRequest($"api/v1/tenant-configurations/tenants/{tenant:D}/integrations/runtime?applicationId={applicationId:D}");
@@ -66,6 +134,16 @@ public sealed class ConfiguredConnectors(IHttpClientFactory clients, LogoUnityCo
         return await response.Content.ReadFromJsonAsync<TenantIntegrationDescriptor[]>(cancellationToken: ct) ?? [];
     }
 
+    /// <summary>
+    /// Retrieves the runtime configuration for a tenant integration.
+    /// </summary>
+    /// <param name="tenant">The unique identifier of the tenant.</param>
+    /// <param name="applicationId">The unique identifier of the application.</param>
+    /// <param name="integrationId">The unique identifier of the tenant integration.</param>
+    /// <param name="ct">The cancellation token.</param>
+    /// <returns>The tenant integration runtime configuration.</returns>
+    /// <exception cref="ConnectorFailure">Thrown when access is forbidden, authentication is required, the integration is not found, the configuration is
+    /// unavailable or invalid.</exception>
     private async Task<TenantIntegrationRuntime> GetIntegrationAsync(Guid tenant, Guid applicationId, Guid integrationId, CancellationToken ct)
     {
         using var request = CreateBuilderRequest($"api/v1/tenant-configurations/tenants/{tenant:D}/integrations/{integrationId:D}/runtime?applicationId={applicationId:D}");
@@ -78,6 +156,12 @@ public sealed class ConfiguredConnectors(IHttpClientFactory clients, LogoUnityCo
             ?? throw new ConnectorFailure(503, "Tenant integration configuration is invalid.");
     }
 
+    /// <summary>
+    /// Creates an HTTP GET request for the specified path and adds the current authorization header.
+    /// </summary>
+    /// <param name="path">The relative or absolute path for the HTTP request.</param>
+    /// <returns>An <see cref="HttpRequestMessage"/> configured for the specified path.</returns>
+    /// <exception cref="ConnectorFailure">Thrown when the current HTTP request has no authorization header.</exception>
     private HttpRequestMessage CreateBuilderRequest(string path)
     {
         var request = new HttpRequestMessage(HttpMethod.Get, path);
@@ -91,6 +175,12 @@ public sealed class ConfiguredConnectors(IHttpClientFactory clients, LogoUnityCo
         return request;
     }
 
+    /// <summary>
+    /// Builds the configuration root for the tenant integration provider.
+    /// </summary>
+    /// <param name="integration">The tenant integration runtime containing provider and connection settings.</param>
+    /// <returns>A configuration root containing the provider connector settings.</returns>
+    /// <exception cref="ConnectorFailure">The provider configuration JSON is not a JSON object.</exception>
     private IConfigurationRoot BuildProviderConfiguration(TenantIntegrationRuntime integration)
     {
         var kind = providers.Resolve(integration.ProviderKey).TransportKey;
@@ -116,6 +206,12 @@ public sealed class ConfiguredConnectors(IHttpClientFactory clients, LogoUnityCo
         return new ConfigurationBuilder().AddJsonStream(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(json))).Build();
     }
 
+    /// <summary>
+    /// Gets the names of the operations defined in the provider configuration.
+    /// </summary>
+    /// <param name="configurationJson">The provider configuration JSON.</param>
+    /// <returns>The names of the configured operations.</returns>
+    /// <exception cref="ConnectorFailure">The configuration does not define an operations object.</exception>
     private static string[] OperationNames(string configurationJson)
     {
         using var document = JsonDocument.Parse(configurationJson);
@@ -124,6 +220,11 @@ public sealed class ConfiguredConnectors(IHttpClientFactory clients, LogoUnityCo
         return operations.EnumerateObject().Select(operation => operation.Name).ToArray();
     }
 
+    /// <summary>
+    /// Gets the operations element from a configuration.
+    /// </summary>
+    /// <param name="configuration">The JSON configuration to inspect.</param>
+    /// <returns>A cloned operations element if present; otherwise, a cloned empty JSON object.</returns>
     private static JsonElement GetOperationsElement(JsonElement configuration)
     {
         if (TryGetPropertyIgnoreCase(configuration, "operations", out var operations)) return operations.Clone();
@@ -131,6 +232,14 @@ public sealed class ConfiguredConnectors(IHttpClientFactory clients, LogoUnityCo
         return empty.RootElement.Clone();
     }
 
+    /// <summary>
+    /// Attempts to find an object property using a case-insensitive name comparison.
+    /// </summary>
+    /// <remarks>Property names are compared using ordinal case-insensitive matching.</remarks>
+    /// <param name="element">The JSON object to search.</param>
+    /// <param name="name">The property name to match.</param>
+    /// <param name="value">When successful, the matched property's value; otherwise, the default value.</param>
+    /// <returns><see langword="true"/> when a matching property is found; otherwise, <see langword="false"/>.</returns>
     private static bool TryGetPropertyIgnoreCase(JsonElement element, string name, out JsonElement value)
     {
         foreach (var property in element.EnumerateObject())
@@ -143,6 +252,19 @@ public sealed class ConfiguredConnectors(IHttpClientFactory clients, LogoUnityCo
         return false;
     }
 
+    /// <summary>
+    /// Sends a configured connector REST operation and returns its JSON response.
+    /// </summary>
+    /// <param name="tenant">The tenant identifier.</param>
+    /// <param name="actor">The actor identifier.</param>
+    /// <param name="connector">The connector configuration section.</param>
+    /// <param name="operation">The REST operation configuration section.</param>
+    /// <param name="parameters">The operation parameters.</param>
+    /// <param name="key">The stable idempotency key for write operations.</param>
+    /// <param name="ct">The cancellation token.</param>
+    /// <returns>The connector response as a JSON element.</returns>
+    /// <exception cref="ConnectorFailure">Thrown when the connector configuration or operation parameters are invalid, an idempotency key is invalid, the
+    /// connector rejects the operation, or the response exceeds the size limit.</exception>
     private async Task<JsonElement> RestAsync(Guid tenant, Guid actor, IConfigurationSection connector, IConfigurationSection operation, JsonElement parameters, string? key, CancellationToken ct)
     {
         if (!Uri.TryCreate(connector["BaseAddress"], UriKind.Absolute, out var root) || root.Scheme != "https" || root.UserInfo.Length > 0 || root.Query.Length > 0 || root.Fragment.Length > 0)
@@ -206,6 +328,19 @@ public sealed class ConfiguredConnectors(IHttpClientFactory clients, LogoUnityCo
         return json.RootElement.Clone();
     }
 
+    /// <summary>
+    /// Executes a tenant-scoped read-only SQL query and returns the resulting rows.
+    /// </summary>
+    /// <remarks>Enforces read-only transaction behavior and sets the tenant identifier for row-level
+    /// security.</remarks>
+    /// <param name="tenant">Identifies the tenant for database access and transaction context.</param>
+    /// <param name="connector">Contains the PostgreSQL connection configuration.</param>
+    /// <param name="operation">Contains the SQL query configuration.</param>
+    /// <param name="parameters">Contains scalar query parameter values.</param>
+    /// <param name="ct">Propagates notification that database operations should be canceled.</param>
+    /// <returns>A <see cref="T:System.Text.Json.JsonElement"/> containing the query rows.</returns>
+    /// <exception cref="ConnectorFailure">Thrown when the connection or query configuration is missing, prohibited SQL is detected, or query parameters
+    /// are reserved or invalid.</exception>
     private static async Task<JsonElement> SqlAsync(Guid tenant, IConfigurationSection connector, IConfigurationSection operation, JsonElement parameters, CancellationToken ct)
     {
         var connectionString = connector["ConnectionString"] ?? throw new ConnectorFailure(503, "Connector connection is not configured.");
@@ -246,6 +381,17 @@ public sealed class ConfiguredConnectors(IHttpClientFactory clients, LogoUnityCo
         return await ReadRowsAsync(command, ct);
     }
 
+    /// <summary>
+    /// Executes a validated read-only SQL Server query for a tenant.
+    /// </summary>
+    /// <param name="tenant">The tenant identifier used for session context and query parameters.</param>
+    /// <param name="connector">The connector configuration containing the SQL Server connection string.</param>
+    /// <param name="operation">The operation configuration containing the SQL query.</param>
+    /// <param name="parameters">The named scalar parameters to bind to the SQL query.</param>
+    /// <param name="ct">The cancellation token for the asynchronous operation.</param>
+    /// <returns>A JSON element containing the query result rows.</returns>
+    /// <exception cref="ConnectorFailure">Thrown when the connection or query is not configured, the query is unsafe or reserved, or a parameter name is
+    /// reserved or invalid.</exception>
     private static async Task<JsonElement> SqlServerAsync(Guid tenant, IConfigurationSection connector, IConfigurationSection operation, JsonElement parameters, CancellationToken ct)
     {
         var rawConnectionString = connector["ConnectionString"] ?? throw new ConnectorFailure(503, "Connector connection is not configured.");
@@ -278,6 +424,12 @@ public sealed class ConfiguredConnectors(IHttpClientFactory clients, LogoUnityCo
         return await ReadRowsAsync(command, ct);
     }
 
+    /// <summary>
+    /// Validates that a query is a tenant-bound, read-only SELECT or WITH statement.
+    /// </summary>
+    /// <param name="query">The database query to validate.</param>
+    /// <param name="providerBlockedKeywords">The provider-specific keywords that are prohibited in the query.</param>
+    /// <exception cref="ConnectorFailure">Thrown when the query exceeds 16,000 characters or is not a tenant-bound, read-only SELECT or WITH statement.</exception>
     private static void ValidateReadQuery(string query, string providerBlockedKeywords)
     {
         var trimmed = query.TrimStart();
@@ -290,6 +442,12 @@ public sealed class ConfiguredConnectors(IHttpClientFactory clients, LogoUnityCo
             throw new ConnectorFailure(503, "Database operations must be one tenant-bound read-only SELECT or WITH query.");
     }
 
+    /// <summary>
+    /// Converts a JSON scalar value to a scalar .NET object.
+    /// </summary>
+    /// <param name="value">The JSON element to convert.</param>
+    /// <returns>The string, decimal, or Boolean value represented by the JSON element.</returns>
+    /// <exception cref="ConnectorFailure">Thrown when the JSON element is null or is not a string, number, or Boolean.</exception>
     private static object ScalarValue(JsonElement value) => value.ValueKind switch
     {
         JsonValueKind.String => value.GetString()!,
@@ -299,6 +457,13 @@ public sealed class ConfiguredConnectors(IHttpClientFactory clients, LogoUnityCo
         _ => throw new ConnectorFailure(422, "SQL parameters must be scalar and non-null.")
     };
 
+    /// <summary>
+    /// Executes the command and reads its result rows as a JSON element.
+    /// </summary>
+    /// <param name="command">The database command to execute.</param>
+    /// <param name="ct">The cancellation token to observe while executing and reading the command.</param>
+    /// <returns>A JSON element containing the command result rows.</returns>
+    /// <exception cref="ConnectorFailure">The query returns more than 100 rows or exceeds the 262,144-byte response limit.</exception>
     private static async Task<JsonElement> ReadRowsAsync(System.Data.Common.DbCommand command, CancellationToken ct)
     {
         await using var reader = await command.ExecuteReaderAsync(ct);
@@ -317,9 +482,23 @@ public sealed class ConfiguredConnectors(IHttpClientFactory clients, LogoUnityCo
         return JsonSerializer.SerializeToElement(rows);
     }
 
+    /// <summary>
+    /// Determines whether a string is a valid identifier.
+    /// </summary>
+    /// <remarks>The identifier must contain at least one character and may contain only ASCII letters, ASCII
+    /// digits, and underscores.</remarks>
+    /// <param name="value">The string to validate.</param>
+    /// <returns><see langword="true"/> if the string is between 1 and 64 ASCII letters, digits, or underscores; otherwise, <see
+    /// langword="false"/>.</returns>
     private static bool ValidId(string value) => value.Length is > 0 and <= 64 && value.All(c => char.IsAsciiLetterOrDigit(c) || c == '_');
+
 }
 
+/// <summary>
+/// Provides endpoint mappings for listing configured connectors and invoking connector operations.
+/// </summary>
+/// <remarks>Routes require an authenticated Builder application user and derive the tenant identifier from
+/// supported identity claims.</remarks>
 public static class ConnectorEndpoints
 {
     private static readonly AuthorizationPolicy CallerPolicy = new AuthorizationPolicyBuilder(
@@ -371,6 +550,12 @@ public static class ConnectorEndpoints
         }).RequireAuthorization(CallerPolicy).WithMetadata(new OperationBudget("connector-invoke", 30)).WithTags("Integrations");
     }
 
+    /// <summary>
+    /// Attempts to retrieve a non-empty tenant identifier from the supported claims.
+    /// </summary>
+    /// <param name="user">The claims principal containing tenant or company identifier claims.</param>
+    /// <param name="tenantId">When this method returns, contains the first valid tenant identifier found; otherwise, Guid.Empty.</param>
+    /// <returns>true if a valid tenant identifier is found; otherwise, false.</returns>
     private static bool TryTenantId(ClaimsPrincipal user, out Guid tenantId)
     {
         foreach (var claimType in new[] { "tenant_id", "tenantId", "company_id", "companyId" })

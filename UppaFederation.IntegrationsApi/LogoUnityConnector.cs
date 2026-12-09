@@ -1,6 +1,10 @@
 
 namespace UppaFederation.IntegrationsApi;
  
+/// <summary>
+/// Connects to configured Logo API endpoints for authenticated reads and writes.
+/// </summary>
+/// <param name="clients">Creates HTTP clients used to communicate with Logo API endpoints.</param>
 public sealed class LogoUnityConnector(IHttpClientFactory clients) : IDisposable
 {
     private sealed record Session(string Token);
@@ -10,18 +14,40 @@ public sealed class LogoUnityConnector(IHttpClientFactory clients) : IDisposable
     private static string Required(IConfiguration config, string key) => config[key] is { Length: > 0 } value ? value :
         throw new ConnectorFailure(503, "Logo credentials are not configured.");
 
+    /// <summary>
+    /// Returns the trusted base address for the Logo Unity API.
+    /// </summary>
+    /// <param name="config">The application configuration containing the Logo base address.</param>
+    /// <returns>The validated absolute HTTPS URI ending in <c>/api/v1/</c>.</returns>
+    /// <exception cref="ConnectorFailure">Thrown when the configured base address is not an absolute HTTPS URI or is not a trusted <c>/api/v1/</c>
+    /// endpoint.</exception>
     private static Uri Root(IConfiguration config)
     {
         if (!Uri.TryCreate(config["BaseAddress"], UriKind.Absolute, out var root) || root.Scheme != "https" || root.UserInfo.Length > 0 || root.Query.Length > 0 || root.Fragment.Length > 0 || !root.AbsolutePath.EndsWith("/api/v1/", StringComparison.OrdinalIgnoreCase))
             throw new ConnectorFailure(503, "Logo BaseAddress must be a trusted HTTPS /api/v1/ endpoint."); return root;
     }
 
+    /// <summary>
+    /// Creates a cache key for a tenant and configuration connection.
+    /// </summary>
+    /// <param name="tenant">The tenant identifier included in the cache key.</param>
+    /// <param name="connection">The configuration section containing connection values.</param>
+    /// <returns>A cache key containing the tenant identifier, configuration key, and a SHA-256 hash of the connection values.</returns>
     private static string CacheKey(Guid tenant, IConfigurationSection connection)
     {
         var secret = string.Join('\n', connection["BaseAddress"], connection["Username"], connection["Password"], connection["FirmNo"], connection["ClientId"], connection["ClientSecret"]);
         return $"{tenant:N}:{connection.Key}:" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(secret)));
     }
 
+    /// <summary>
+    /// Authenticates with Logo and returns a cached or newly created session.
+    /// </summary>
+    /// <param name="tenant">The tenant identifier used to isolate the session cache.</param>
+    /// <param name="connection">The configuration section containing the Logo connection and credential settings.</param>
+    /// <param name="ct">The cancellation token used to cancel authentication operations.</param>
+    /// <returns>A task whose result is the authenticated Logo session.</returns>
+    /// <exception cref="ConnectorFailure">Thrown when login capacity is reached, the firm number or access token is invalid, authentication is rejected,
+    /// or a required authentication setting cannot be obtained.</exception>
     private async Task<Session> AuthenticateAsync(Guid tenant, IConfigurationSection connection, CancellationToken ct)
     {
         var key = CacheKey(tenant, connection); if (sessions.TryGetValue<Session>(key, out var cached)) return cached!;
@@ -59,6 +85,18 @@ public sealed class LogoUnityConnector(IHttpClientFactory clients) : IDisposable
         }
     }
 
+    /// <summary>
+    /// Invokes a configured Logo operation using the tenant connection and operation parameters.
+    /// </summary>
+    /// <param name="tenant">The tenant identifier associated with the Logo connection.</param>
+    /// <param name="connection">The configuration section describing the Logo connection.</param>
+    /// <param name="operation">The configuration section describing the Logo operation to invoke.</param>
+    /// <param name="parameters">The request parameters, including path placeholders and operation payload values.</param>
+    /// <param name="key">The stable idempotency key required for write operations.</param>
+    /// <param name="ct">The cancellation token for the operation.</param>
+    /// <returns>A JSON result representing the response or an existing duplicate record.</returns>
+    /// <exception cref="ConnectorFailure">Thrown when configuration or request validation fails, authentication or duplicate lookup fails, write
+    /// operations are disabled or conflict, or the Logo service returns an unsuccessful response.</exception>
     public async Task<JsonElement> InvokeAsync(Guid tenant, IConfigurationSection connection, IConfigurationSection operation, JsonElement parameters, string? key, CancellationToken ct)
     {
         var root = Root(connection); var method = operation["Method"] ?? "GET";
@@ -165,6 +203,14 @@ public sealed class LogoUnityConnector(IHttpClientFactory clients) : IDisposable
         return await ResultAsync(first, ct);
     }
 
+    /// <summary>
+    /// Validates and resolves a Logo operation destination.
+    /// </summary>
+    /// <param name="root">The root HTTPS URI.</param>
+    /// <param name="path">The relative destination path.</param>
+    /// <returns>The validated absolute destination URI.</returns>
+    /// <exception cref="ConnectorFailure">Thrown when the destination is malformed or outside the permitted HTTPS root; also thrown when the destination
+    /// targets authentication or arbitrary SQL operations.</exception>
     private static Uri Destination(Uri root, string path)
     {
         if (path.Contains('{') || path.Contains('}') || !Uri.TryCreate(root, path, out var target) || target.Authority != root.Authority || target.Scheme != "https" || !target.AbsolutePath.StartsWith(root.AbsolutePath, StringComparison.OrdinalIgnoreCase)) throw new ConnectorFailure(503, "Invalid Logo operation target.");
@@ -174,6 +220,13 @@ public sealed class LogoUnityConnector(IHttpClientFactory clients) : IDisposable
         if (relative.Equals("token", StringComparison.OrdinalIgnoreCase) || relative.StartsWith("queries", StringComparison.OrdinalIgnoreCase)) throw new ConnectorFailure(403, "Logo authentication and arbitrary SQL endpoints are not callable operations."); return target;
     }
 
+    /// <summary>
+    /// Reads the Logo HTTP response and returns its JSON result.
+    /// </summary>
+    /// <param name="response">The HTTP response to evaluate.</param>
+    /// <param name="ct">A cancellation token for reading the response.</param>
+    /// <returns>A JSON element containing the response result or a completed status for no-content responses.</returns>
+    /// <exception cref="ConnectorFailure">Thrown when Logo rejects the operation with an unsuccessful HTTP response.</exception>
     private static async Task<JsonElement> ResultAsync(HttpResponseMessage response, CancellationToken ct)
     {
         if (!response.IsSuccessStatusCode) throw new ConnectorFailure(response.StatusCode
@@ -186,6 +239,13 @@ public sealed class LogoUnityConnector(IHttpClientFactory clients) : IDisposable
         return await ReadJsonAsync(response, ct);
     }
 
+    /// <summary>
+    /// Reads and parses the HTTP response content as a JSON element.
+    /// </summary>
+    /// <param name="response">The HTTP response containing the JSON content.</param>
+    /// <param name="ct">A cancellation token that can cancel the read operation.</param>
+    /// <returns>A cloned JSON element representing the response body.</returns>
+    /// <exception cref="ConnectorFailure">The response exceeds the maximum supported size of 256 KiB.</exception>
     private static async Task<JsonElement> ReadJsonAsync(HttpResponseMessage response, CancellationToken ct)
     {
         using var stream = await response.Content.ReadAsStreamAsync(ct); using var body = new MemoryStream(); var bytes = new byte[8192]; int read;
@@ -195,5 +255,8 @@ public sealed class LogoUnityConnector(IHttpClientFactory clients) : IDisposable
         using var json = JsonDocument.Parse(body.GetBuffer().AsMemory(0, (int)body.Length), new JsonDocumentOptions { MaxDepth = 32 }); return json.RootElement.Clone();
     }
 
+    /// <summary>
+    /// Releases resources used by the sessions and login gate.
+    /// </summary>
     public void Dispose() { sessions.Dispose(); loginGate.Dispose(); }
 }
