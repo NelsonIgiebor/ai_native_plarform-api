@@ -87,18 +87,37 @@ public static class ApplicationServiceRegistrations
                .WithExternalHttpEndpoints()
                .WithEnvironment("TZ", "Europe/Istanbul")
                .WithEnvironment("DISABLE_IPV6", "true")
-               .WithLifetime(ContainerLifetime.Persistent)
-               .ExcludeFromManifest()
+               .WithLifetime(ContainerLifetime.Persistent) 
                ;
 
         var seq = builder.AddSeq("seq")
                       //   .WithDataVolume("seq-data")
                          .WithExternalHttpEndpoints()
                          .WithEnvironment("ACCEPT_EULA", "Y")
-                         .WithLifetime(ContainerLifetime.Persistent)
-                         // Local runs only: Seq starts without authentication.
-                         .ExcludeFromManifest()
+                         .WithLifetime(ContainerLifetime.Persistent) 
                          ;
+
+        var dbRootPassword = builder.AddParameter("db-root-password", secret: true);
+        var dbPassword = builder.AddParameter("db-password", secret: true);
+
+        var mariaDb = builder.AddContainer("mariadb", "mariadb:10.11")
+                             .WithEnvironment("MARIADB_ROOT_PASSWORD", dbRootPassword)
+                             .WithEnvironment("MARIADB_DATABASE", "redmine")
+                             .WithEnvironment("MARIADB_USER", "redmine")
+                             .WithEnvironment("MARIADB_PASSWORD", dbPassword)
+                             .WithVolume(name: "db_data", target: "/var/lib/mysql")
+                             .WithLifetime(ContainerLifetime.Persistent);
+
+        var redmine = builder.AddContainer("redmine", "redmine:5.0.3")
+                             .WithEndpoint(port: GetPort(builder.Configuration, "Redmine:HttpPort", 18080), targetPort: 3000, scheme: "http", name: "http", isProxied: false, isExternal: true)
+                             .WithExternalHttpEndpoints()
+                             .WithEnvironment("REDMINE_DB_MYSQL", "mariadb")
+                             .WithEnvironment("REDMINE_DB_DATABASE", "redmine")
+                             .WithEnvironment("REDMINE_DB_USERNAME", "redmine")
+                             .WithEnvironment("REDMINE_DB_PASSWORD", dbPassword)
+                             .WithVolume(name: "redmine_files", target: "/usr/src/redmine/files")
+                             .WaitFor(mariaDb)
+                             .WithLifetime(ContainerLifetime.Persistent);
 
         var vault = builder.AddContainer("vault", "hashicorp/vault:latest")
                             .WithEndpoint(port: GetPort(builder.Configuration, "Vault:HttpPort", 8200), targetPort: 8200, scheme: "http", name: "http", isProxied: false, isExternal: true)
@@ -106,8 +125,7 @@ public static class ApplicationServiceRegistrations
                             .WithEnvironment("VAULT_DEV_ROOT_TOKEN_ID", "dev-root")  
                             .WithHttpHealthCheck("/v1/sys/health")                            
                             .WithExternalHttpEndpoints()
-                            .WithLifetime(ContainerLifetime.Persistent)
-                            .ExcludeFromManifest()
+                            .WithLifetime(ContainerLifetime.Persistent) 
                            ;
 
         if (builder.ExecutionContext.IsPublishMode)
@@ -296,6 +314,18 @@ public static class ApplicationServiceRegistrations
 
                 service.Labels ??= new Dictionary<string, string>();
                 service.Labels["com.centurylinklabs.watchtower.enable"] = "true";
+            }
+
+            foreach (var name in new[] { "mariadb", "redmine" })
+            {
+                if (!compose.Services.TryGetValue(name, out var service))
+                {
+                    throw new InvalidOperationException(
+                        $"Expected Aspire Docker Compose service '{name}' was not generated; Watchtower labels could not be applied.");
+                }
+
+                service.Labels ??= new Dictionary<string, string>();
+                service.Labels["com.centurylinklabs.watchtower.enable"] = "false";
             }
         });
 
