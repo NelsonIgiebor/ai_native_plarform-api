@@ -1,5 +1,9 @@
 namespace UppaFederation.Builders;
 
+/// <summary>
+/// Provides configuration options for job runner behavior.
+/// </summary>
+/// <remarks>Bound to the JobRunnerOptions configuration section.</remarks>
 public class JobRunnerOptions
 {
     public const string SectionName = "JobRunnerOptions";

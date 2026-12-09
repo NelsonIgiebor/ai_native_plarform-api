@@ -2,6 +2,15 @@ namespace UppaFederation.Builders.Services;
 
 public sealed record AiGatewayResponse(string Provider, string? Content, IReadOnlyList<object> Sources);
 
+/// <summary>
+/// Provides tenant-aware AI gateway operations for knowledge retrieval, policy evaluation, inference, and audit
+/// recording.
+/// </summary>
+/// <param name="knowledge">The knowledge service used to retrieve tenant knowledge sources.</param>
+/// <param name="policies">The service used to resolve AI policies for a tenant.</param>
+/// <param name="inference">The service used to perform AI inference requests.</param>
+/// <param name="audit">The service used to record AI gateway audit events.</param>
+/// <param name="accessor">The HTTP context accessor used to associate requests with audit events.</param>
 public sealed class AiGatewayService(
     KnowledgeService knowledge,
     TenantAiPolicyService policies,

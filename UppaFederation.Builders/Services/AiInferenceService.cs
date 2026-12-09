@@ -6,13 +6,37 @@ using OllamaSharp.Models;
 
 namespace UppaFederation.Builders.Services;
 
+/// <summary>
+/// Represents the result of an AI completion request.
+/// </summary>
+/// <param name="Provider">The name of the AI provider.</param>
+/// <param name="Model">The identifier of the AI model used.</param>
+/// <param name="Content">The generated completion content, if available.</param>
+/// <param name="InputTokens">The number of input tokens.</param>
+/// <param name="OutputTokens">The number of output tokens.</param>
+/// <param name="IsEstimated"><c>true</c> when token counts are estimated; otherwise, <c>false</c>. </param>
 public sealed record AiCompletionResult(string Provider, string Model, string? Content, long InputTokens, long OutputTokens, bool IsEstimated);
 
+/// <summary>
+/// Represents an error that occurs when an AI request violates an applicable policy.
+/// </summary>
+/// <param name="message">The message that describes the policy violation.</param>
 public sealed class AiRequestPolicyException(string message) : InvalidOperationException(message);
 
+/// <summary>
+/// The exception thrown when AI inference exceeds its configured timeout.
+/// </summary>
+/// <remarks>The timeout is reported in minutes and includes guidance to increase the configured request timeout
+/// or reduce the prompt or model size.</remarks>
+/// <param name="timeout">The duration after which AI inference is considered timed out.</param>
+/// <param name="innerException">The exception that caused or is associated with the timeout.</param>
+/// <param name="provider">The name of the AI provider that exceeded the timeout.</param>
 public sealed class AiInferenceTimeoutException(TimeSpan timeout, Exception? innerException = null, string provider = "Local AI")
     : TimeoutException($"{provider} generation exceeded its {timeout.TotalMinutes:0}-minute timeout. Increase the configured AI request timeout or use a smaller prompt/model.", innerException);
 
+/// <summary>
+/// Provides timeout configuration values for local AI requests.
+/// </summary>
 public static class LocalAiTimeoutOptions
 {
     public static TimeSpan GetRequestTimeout(IConfiguration configuration)
@@ -24,6 +48,19 @@ public static class LocalAiTimeoutOptions
     }
 }
 
+/// <summary>
+/// Provides policy-aware AI inference for tenants across local and cloud providers.
+/// </summary>
+/// <remarks>Enforces tenant AI policies, provider and model selections, output limits, public cloud endpoint
+/// requirements, usage reservations, and usage recording.</remarks>
+/// <param name="policies">The service that resolves AI policies for tenants and features.</param>
+/// <param name="usage">The meter that reserves and records AI usage.</param>
+/// <param name="clients">The factory that creates HTTP clients for cloud AI providers.</param>
+/// <param name="secrets">The resolver that retrieves API keys from secret references.</param>
+/// <param name="configuration">The application configuration used for default models, endpoints, credentials, and timeouts.</param>
+/// <param name="localChat">The local chat client used for Ollama inference.</param>
+/// <param name="httpContextAccessor">The accessor used to determine the current user for policy resolution.</param>
+/// <param name="logger">The logger used to record inference warnings and usage errors.</param>
 public sealed class AiInferenceService(
     TenantAiPolicyService policies,
     AiUsageMeter usage,
@@ -118,6 +155,19 @@ public sealed class AiInferenceService(
         }
     }
 
+    /// <summary>
+    /// Completes an AI inference request through the local Ollama chat provider.
+    /// </summary>
+    /// <remarks>JSON responses disable Ollama reasoning mode to reduce the risk of output-budget
+    /// exhaustion.</remarks>
+    /// <param name="policy">The resolved AI policy that supplies the model configuration.</param>
+    /// <param name="systemPrompt">The system instructions used for the inference request.</param>
+    /// <param name="userPrompt">The user prompt used for the inference request.</param>
+    /// <param name="maxOutputTokens">The maximum number of tokens available for the generated response.</param>
+    /// <param name="jsonResponse"><see langword="true"/> to request a JSON-formatted response; otherwise, <see langword="false"/>.</param>
+    /// <param name="token">The cancellation token for the inference request.</param>
+    /// <returns>An <see cref="AiCompletionResult"/> containing the generated text and token usage.</returns>
+    /// <exception cref="AiInferenceTimeoutException">Thrown when local Ollama inference exceeds the configured request timeout.</exception>
     private async Task<AiCompletionResult> CompleteLocalAsync(ResolvedAiPolicy policy, string systemPrompt,
         string userPrompt, int maxOutputTokens, bool jsonResponse, CancellationToken token)
     {
@@ -156,6 +206,18 @@ public sealed class AiInferenceService(
         }
     }
 
+    /// <summary>
+    /// Sends a completion request to the configured cloud AI provider.
+    /// </summary>
+    /// <param name="policy">The resolved AI policy that provides provider configuration.</param>
+    /// <param name="systemPrompt">The system instructions supplied to the AI provider.</param>
+    /// <param name="userPrompt">The user prompt supplied to the AI provider.</param>
+    /// <param name="maxOutputTokens">The maximum number of tokens requested for the completion.</param>
+    /// <param name="jsonResponse">Whether the provider should return a JSON-formatted response.</param>
+    /// <param name="token">A cancellation token for the completion request.</param>
+    /// <returns>The completion result returned by the cloud AI provider.</returns>
+    /// <exception cref="InvalidOperationException">The endpoint is not an HTTPS URI or the model is not configured.</exception>
+    /// <exception cref="AiInferenceTimeoutException">The cloud request exceeds its configured timeout.</exception>
     private async Task<AiCompletionResult> CompleteCloudAsync(ResolvedAiPolicy policy, string systemPrompt,
         string userPrompt, int maxOutputTokens, bool jsonResponse, CancellationToken token)
     {
@@ -222,14 +284,29 @@ public sealed class AiInferenceService(
         }
     }
 
+    /// <summary>
+    /// Reads a 64-bit usage count from a JSON usage property.
+    /// </summary>
+    /// <param name="root">The JSON element containing the usage properties.</param>
+    /// <param name="primary">The preferred usage property name.</param>
+    /// <param name="fallback">The fallback usage property name.</param>
+    /// <returns>The usage count, or 0 when the property is missing or is not a valid 64-bit integer.</returns>
     private static long ReadUsage(JsonElement root, string primary, string fallback) =>
         root.TryGetProperty("usage", out var usage) &&
         (usage.TryGetProperty(primary, out var count) || usage.TryGetProperty(fallback, out count)) &&
         count.TryGetInt64(out var value) ? value : 0;
 
+    /// <summary>
+    /// Ensures that the AI endpoint resolves to a publicly routable network address.
+    /// </summary>
+    /// <param name="uri">The AI endpoint URI.</param>
+    /// <param name="token">The token used to cancel the network address check.</param>
+    /// <returns>A task that completes after the endpoint address has been validated.</returns>
+    /// <exception cref="InvalidOperationException">Thrown when the endpoint does not resolve to a public network address.</exception>
     private static async Task EnsurePublicEndpointAsync(Uri uri, CancellationToken token)
     {
         if (!await PublicOutboundSockets.HasPublicAddressAsync(uri.DnsSafeHost, token))
             throw new InvalidOperationException("The AI endpoint must resolve to a public network address.");
     }
+
 }

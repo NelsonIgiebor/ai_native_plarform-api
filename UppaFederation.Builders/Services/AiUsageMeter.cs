@@ -8,8 +8,21 @@ public sealed record AiUsageReservation(Guid TenantId, DateOnly PeriodStart, lon
 
 public sealed class AiQuotaExceededException(string message) : InvalidOperationException(message);
 
+/// <summary>
+/// Tracks and reserves AI usage for tenants.
+/// </summary>
+/// <param name="db">The database context used to manage usage periods and records.</param>
+/// <param name="accessor">The HTTP context accessor used to identify the current user.</param>
 public sealed class AiUsageMeter(BuilderDbContext db, IHttpContextAccessor accessor)
 {
+    /// <summary>
+    /// Reserves the estimated AI usage for the tenant's current monthly period.
+    /// </summary>
+    /// <param name="policy">The resolved AI usage policy for the tenant.</param>
+    /// <param name="inputEstimate">The estimated number of input tokens.</param>
+    /// <param name="token">The cancellation token.</param>
+    /// <returns>A reservation containing the tenant, period, and reserved token count.</returns>
+    /// <exception cref="AiQuotaExceededException">Thrown when the tenant has reached its monthly AI token or request limit.</exception>
     public async Task<AiUsageReservation> ReserveAsync(ResolvedAiPolicy policy, long inputEstimate, CancellationToken token)
     {
         var periodStart = new DateOnly(DateTime.UtcNow.Year, DateTime.UtcNow.Month, 1);
@@ -31,6 +44,26 @@ public sealed class AiUsageMeter(BuilderDbContext db, IHttpContextAccessor acces
         return new AiUsageReservation(policy.TenantId, periodStart, reserved);
     }
 
+    /// <summary>
+    /// Records AI usage and settles the associated quota reservation.
+    /// </summary>
+    /// <remarks>Negative token counts and durations are normalized to zero. Retries use a stable request
+    /// identifier to prevent usage from being recorded more than once.</remarks>
+    /// <param name="policy">The resolved AI policy containing the tenant context.</param>
+    /// <param name="reservation">The quota reservation to settle, or null when no reservation exists.</param>
+    /// <param name="applicationId">The application identifier associated with the usage.</param>
+    /// <param name="feature">The feature that made the AI request.</param>
+    /// <param name="provider">The AI provider that handled the request.</param>
+    /// <param name="model">The AI model used by the request.</param>
+    /// <param name="inputTokens">The number of input tokens used.</param>
+    /// <param name="outputTokens">The number of output tokens generated.</param>
+    /// <param name="estimated">true if the token usage is estimated; otherwise, false.</param>
+    /// <param name="outcome">The outcome of the AI request.</param>
+    /// <param name="failureCode">The failure code when the request failed, or null.</param>
+    /// <param name="durationMilliseconds">The request duration in milliseconds.</param>
+    /// <param name="token">The cancellation token for the operation.</param>
+    /// <returns>A task that represents the asynchronous operation.</returns>
+    /// <exception cref="InvalidOperationException">The quota reservation could not be settled.</exception>
     public async Task RecordAsync(ResolvedAiPolicy policy, AiUsageReservation? reservation, Guid? applicationId,
         string feature, string provider, string model, long inputTokens, long outputTokens, bool estimated, string outcome,
         string? failureCode, long durationMilliseconds, CancellationToken token)
@@ -87,5 +120,12 @@ public sealed class AiUsageMeter(BuilderDbContext db, IHttpContextAccessor acces
         });
     }
 
+    /// <summary>
+    /// Estimates the number of tokens in a text string.
+    /// </summary>
+    /// <remarks>The estimate uses an average of 3.5 characters per token and rounds up to the nearest
+    /// integer.</remarks>
+    /// <param name="text">The text for which to estimate the token count.</param>
+    /// <returns>The estimated token count.</returns>
     public static long EstimateTokens(string text) => (long)Math.Ceiling(text.Length / 3.5d);
 }
