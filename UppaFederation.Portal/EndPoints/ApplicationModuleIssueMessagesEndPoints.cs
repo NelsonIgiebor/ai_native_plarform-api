@@ -1,7 +1,15 @@
 namespace UppaFederation.ANTApplications.EndPoints;
 
+/// <summary>
+/// Defines the endpoints for managing application module issue messages.
+/// </summary>
+/// <remarks>Requires SystemAdmin authorization.</remarks>
 public class ApplicationModuleIssueMessagesEndPoints : IAppEndPoints
 {
+    /// <summary>
+    /// Maps endpoints for listing, retrieving, creating, updating, and soft-deleting application module issue messages.
+    /// </summary>
+    /// <param name="group">The endpoint route builder used to register the application module issue message endpoints.</param>
     public void MapEndpoint(IEndpointRouteBuilder group)
     {
         group = group.MapGroup(string.Empty).RequireAuthorization("SystemAdmin");

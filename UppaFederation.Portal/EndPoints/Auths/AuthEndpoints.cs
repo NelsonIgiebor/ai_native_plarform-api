@@ -1,8 +1,19 @@
 
 namespace UppaFederation.Portal.EndPoints.Auths;
 
+/// <summary>
+/// Provides authentication endpoints for user login, profile retrieval, password changes, token refresh, logout, and
+/// OTP verification.
+/// </summary>
 public static class AuthEndpoints
 {
+    /// <summary>
+    /// Maps authentication-related endpoints onto the specified endpoint route builder.
+    /// </summary>
+    /// <remarks>Maps login, current-user, password-change, OTP verification, token refresh, and logout
+    /// operations.</remarks>
+    /// <param name="app">The endpoint route builder where authentication endpoints are mapped.</param>
+    /// <returns>The endpoint route builder with authentication endpoints mapped.</returns>
     public static IEndpointRouteBuilder MapAuthEndpoints(this IEndpointRouteBuilder app)
     {
         app.MapPost("/auth/login", async (
@@ -152,17 +163,45 @@ public static class AuthEndpoints
 
     }
 
+    /// <summary>
+    /// Represents the credentials and confirmation required to change a password.
+    /// </summary>
+    /// <param name="NewPassword">The new password.</param>
+    /// <param name="ConfirmPassword">The confirmation of the new password.</param>
+    /// <param name="CurrentPassword">The user's current password.</param>
     private sealed record ChangePasswordRequest(string NewPassword, string ConfirmPassword, string? CurrentPassword = null);
 
+    /// <summary>
+    /// Determines whether the specified roles include a system administrator role.
+    /// </summary>
+    /// <param name="roles">The roles to evaluate.</param>
+    /// <returns><see langword="true"/> if a role is a system administrator role; otherwise, <see langword="false"/>.</returns>
     private static bool IsSystemAdmin(IEnumerable<UserRole> roles) =>
         roles.Any(item => item.Role is not null && RoleNames.IsSuperAdminRole(item.Role.Name));
 
+    /// <summary>
+    /// Determines whether a company is active.
+    /// </summary>
+    /// <remarks>Query filters are ignored, and query tracking is disabled.</remarks>
+    /// <param name="db">The portal database context used to query companies.</param>
+    /// <param name="companyId">The identifier of the company to check.</param>
+    /// <param name="cancellationToken">The token that cancels the operation.</param>
+    /// <returns>A task that represents the asynchronous operation. The task result is <see langword="true"/> when the company
+    /// exists and is active; otherwise, <see langword="false"/>.</returns>
     private static Task<bool> HasActiveCompanyAsync(UppaPortalDbContext db, Guid? companyId, CancellationToken cancellationToken) =>
         companyId.HasValue && companyId.Value != Guid.Empty
             ? db.Companies.IgnoreQueryFilters().AsNoTracking()
                 .AnyAsync(company => company.Id == companyId.Value && company.RecordState == UppaFederation.GlobalEnums.RecordState.Active, cancellationToken)
             : Task.FromResult(false);
 
+    /// <summary>
+    /// Writes the SSO authentication token and CSRF token cookies for the current HTTP response.
+    /// </summary>
+    /// <remarks>The XSRF cookie is readable by client-side scripts; the SSO cookie is HTTP-only.</remarks>
+    /// <param name="context">The HTTP context containing the response and request.</param>
+    /// <param name="token">The SSO authentication token.</param>
+    /// <param name="expiresAt">The expiration time for both cookies.</param>
+    /// <param name="environment">The web hosting environment used to determine cookie security settings.</param>
     private static void WriteSsoCookie(HttpContext context, string token, DateTimeOffset expiresAt, IWebHostEnvironment environment)
     {
         context.Response.Cookies.Append(SsoTokenCookie.Name, token, new CookieOptions

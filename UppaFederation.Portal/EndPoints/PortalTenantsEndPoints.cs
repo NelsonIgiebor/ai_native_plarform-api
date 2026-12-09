@@ -1,8 +1,16 @@
 
 namespace UppaFederation.ANTApplications.EndPoints;
 
+/// <summary>
+/// Maps endpoints for creating portal tenants.
+/// </summary>
 public sealed class PortalTenantsEndPoints : IAppEndPoints
 {
+
+    /// <summary>
+    /// Maps the portal tenant creation endpoint.
+    /// </summary>
+    /// <param name="group">The endpoint route builder used to map the portal tenant endpoint.</param>
     public void MapEndpoint(IEndpointRouteBuilder group)
     {
         group = group.MapGroup(string.Empty).RequireAuthorization("SystemAdmin");

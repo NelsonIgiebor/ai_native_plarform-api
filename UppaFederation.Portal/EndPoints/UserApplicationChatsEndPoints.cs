@@ -1,11 +1,19 @@
 namespace UppaFederation.ANTApplications.EndPoints;
 
+/// <summary>
+/// Maps endpoints for creating, retrieving, updating, and deleting user application chats.
+/// </summary>
+/// <remarks>Requires SystemAdmin authorization.</remarks>
 public class UserApplicationChatsEndPoints : IAppEndPoints
 {
+    /// <summary>
+    /// Maps the user application chat endpoints to the route builder.
+    /// </summary>
+    /// <remarks>Requires SystemAdmin authorization for the mapped endpoints.</remarks>
+    /// <param name="group">The endpoint route builder used to register the user application chat routes.</param>
     public void MapEndpoint(IEndpointRouteBuilder group)
     {
-        group = group.MapGroup(string.Empty).RequireAuthorization("SystemAdmin");
-        // GET: Get all user application chats with pagination
+        group = group.MapGroup(string.Empty).RequireAuthorization("SystemAdmin"); 
         group.MapGet("/user-application-chats", async (
             IUserApplicationChatService userApplicationChatService,
             int page = 1,
@@ -102,7 +110,6 @@ public class UserApplicationChatsEndPoints : IAppEndPoints
         .WithTags("UserApplicationChats")
         .WithName("UpdateUserApplicationChat");
 
-        // DELETE: Delete user application chat (soft delete)
         group.MapDelete("/user-application-chats/{id:guid}", async (
             Guid id,
             IUserApplicationChatService userApplicationChatService
@@ -125,4 +132,5 @@ public class UserApplicationChatsEndPoints : IAppEndPoints
         .WithTags("UserApplicationChats")
         .WithName("DeleteUserApplicationChat");
     }
+
 }

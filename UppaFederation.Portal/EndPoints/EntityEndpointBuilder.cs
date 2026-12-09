@@ -1,6 +1,12 @@
-using System.Text.Json;
+ 
 using System.Linq.Expressions;
 namespace UppaFederation.Portal.EndPoints;
+
+/// <summary>
+/// Provides tenant-aware CRUD endpoint mapping for entity types.
+/// </summary>
+/// <remarks>Maps GET, POST, PUT, and DELETE routes while enforcing tenant isolation and system administrator
+/// authorization for privileged resources.</remarks>
 internal static class EntityEndpointBuilder
 {
     public static void MapCrud(IEndpointRouteBuilder group, Type type, string route, string tag)
@@ -80,6 +86,14 @@ internal static class EntityEndpointBuilder
         }).WithTags(tag);
 
     }
+
+    /// <summary>
+    /// 
+    /// </summary>
+    /// <param name="db"></param>
+    /// <param name="type"></param>
+    /// <param name="tenantId"></param>
+    /// <returns></returns>
     private static List<object> Query(UppaPortalDbContext db, Type type, Guid? tenantId)
     {
         var set = (IQueryable)typeof(DbContext).GetMethod(nameof(DbContext.Set), Type.EmptyTypes)!.MakeGenericMethod(type).Invoke(db, null)!;
@@ -103,22 +117,56 @@ internal static class EntityEndpointBuilder
         return set.Cast<object>().ToList();
     }
 
+    /// <summary>
+    /// 
+    /// </summary>
+    /// <param name="user"></param>
+    /// <returns></returns>
     private static bool IsSystemAdmin(ClaimsPrincipal user) =>
         user.FindAll(ClaimTypes.Role).Any(role => UppaFederation.ANTApplications.Services.RoleNames.IsSuperAdminRole(role.Value));
 
+    /// <summary>
+    /// 
+    /// </summary>
+    /// <param name="type"></param>
+    /// <returns></returns>
     private static bool IsPrivilegedResource(Type type) =>
         type == typeof(User) || type == typeof(Role) || type == typeof(Permission)
         || type == typeof(UserRole) || type == typeof(UserPermission) || type == typeof(UserGroup)
         || type == typeof(Group) || type == typeof(GroupRole) || type == typeof(GroupPermission)
         || type == typeof(RolePermission) || type == typeof(UserSession) || type == typeof(UserDataGridProperty);
 
+    /// <summary>
+    /// 
+    /// </summary>
+    /// <param name="user"></param>
+    /// <param name="tenantId"></param>
+    /// <returns></returns>
     private static bool TryGetTenantId(ClaimsPrincipal user, out Guid tenantId) =>
         Guid.TryParse(user.FindFirstValue("company_id") ?? user.FindFirstValue("companyId") ?? user.FindFirstValue("tenant_id") ?? user.FindFirstValue("tenantId"), out tenantId)
         && tenantId != Guid.Empty;
 
+    /// <summary>
+    /// 
+    /// </summary>
+    /// <param name="user"></param>
+    /// <returns></returns>
     private static Guid? GetTenantIdOrNull(ClaimsPrincipal user) => TryGetTenantId(user, out var id) ? id : null;
+
+    /// <summary>
+    /// 
+    /// </summary>
+    /// <param name="user"></param>
+    /// <returns></returns>
     private static Guid GetTenantId(ClaimsPrincipal user) => GetTenantIdOrNull(user)!.Value;
 
+    /// <summary>
+    /// 
+    /// </summary>
+    /// <param name="entity"></param>
+    /// <param name="property"></param>
+    /// <param name="tenantId"></param>
+    /// <returns></returns>
     private static bool BelongsToTenant(object entity, System.Reflection.PropertyInfo property, Guid tenantId)
     {
         var value = property.GetValue(entity);

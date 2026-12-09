@@ -1,7 +1,16 @@
 namespace UppaFederation.ANTApplications.EndPoints;
 
+/// <summary>
+/// Maps endpoints for retrieving, creating, updating, and deleting company application licences.
+/// </summary>
 public class CompanyApplicationLicencesEndPoints : IAppEndPoints
 {
+    /// <summary>
+    /// Maps the company application licence endpoints.
+    /// </summary>
+    /// <remarks>Maps the operations to list, retrieve, create, update, and delete company application
+    /// licences. The routes require the SystemAdmin authorization policy.</remarks>
+    /// <param name="group">The endpoint route builder used to map the company application licence routes.</param>
     public void MapEndpoint(IEndpointRouteBuilder group)
     { 
         group = group.MapGroup(string.Empty).RequireAuthorization("SystemAdmin");
@@ -125,4 +134,5 @@ public class CompanyApplicationLicencesEndPoints : IAppEndPoints
         .WithName("DeleteCompanyApplicationLicence")
         ;
     }
+
 }

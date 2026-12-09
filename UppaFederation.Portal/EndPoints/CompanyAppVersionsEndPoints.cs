@@ -1,7 +1,14 @@
 namespace UppaFederation.ANTApplications.EndPoints;
 
+/// <summary>
+/// Maps HTTP endpoints for retrieving, creating, updating, and deleting company application versions.
+/// </summary>
 public class CompanyAppVersionsEndPoints : IAppEndPoints
 {
+    /// <summary>
+    /// Maps the company app version endpoints.
+    /// </summary>
+    /// <param name="group">The endpoint route builder.</param>
     public void MapEndpoint(IEndpointRouteBuilder group)
     {
         group = group.MapGroup(string.Empty).RequireAuthorization("SystemAdmin");

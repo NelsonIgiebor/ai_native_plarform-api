@@ -1,7 +1,15 @@
 namespace UppaFederation.ANTApplications.EndPoints;
 
+/// <summary>
+/// Maps HTTP endpoints for managing project applications.
+/// </summary>
+/// <remarks>Requires system administrator authorization.</remarks>
 public class ProjectApplicationsEndPoints : IAppEndPoints
 {
+    /// <summary>
+    /// Maps project application endpoints.
+    /// </summary>
+    /// <param name="group">The endpoint route builder.</param>
     public void MapEndpoint(IEndpointRouteBuilder group)
     {
         group = group.MapGroup(string.Empty).RequireAuthorization("SystemAdmin");

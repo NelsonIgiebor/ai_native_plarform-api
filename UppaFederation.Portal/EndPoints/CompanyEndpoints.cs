@@ -1,7 +1,16 @@
 namespace UppaFederation.Portal.EndPoints;
 
+/// <summary>
+/// Maps HTTP endpoints for company management and company logo operations.
+/// </summary>
 public class CompaniesEndPoints : IAppEndPoints
 {
+    /// <summary>
+    /// Maps company management endpoints onto the route builder.
+    /// </summary>
+    /// <remarks>Registers routes for listing, retrieving, creating, updating, deleting, and managing company
+    /// logos. Super-admin and tenant access rules are enforced by the endpoints.</remarks>
+    /// <param name="group">The route builder used to register the company endpoints.</param>
     public void MapEndpoint(IEndpointRouteBuilder group)
     { 
         group.MapGet("/companies", async (
@@ -166,17 +175,23 @@ public class CompaniesEndPoints : IAppEndPoints
         .RequireAuthorization();
     }
 
+    /// <summary>
+    /// Gets the tenant identifier from the specified claims principal.
+    /// </summary>
+    /// <remarks>Checks the company_id, companyId, tenant_id, and tenantId claims in that order.</remarks>
+    /// <param name="user">The claims principal containing the tenant or company identifier.</param>
+    /// <returns>The parsed tenant identifier, or <see langword="null"/> when no valid, non-empty identifier is found.</returns>
     private static Guid? GetTenantId(ClaimsPrincipal user) =>
         Guid.TryParse(user.FindFirstValue("company_id") ?? user.FindFirstValue("companyId") ?? user.FindFirstValue("tenant_id") ?? user.FindFirstValue("tenantId"), out var id)
             && id != Guid.Empty ? id : null;
 
+    /// <summary>
+    /// Determines whether the user can access the specified company.
+    /// </summary>
+    /// <param name="user">The user whose role and tenant context are evaluated.</param>
+    /// <param name="companyId">The identifier of the company to access.</param>
+    /// <returns><see langword="true"/> when the user is a super administrator or belongs to the specified company; otherwise,
+    /// <see langword="false"/>.</returns>
     private static bool CanAccessCompany(ClaimsPrincipal user, Guid companyId) =>
         RoleNames.IsSuperAdmin(user) || GetTenantId(user) == companyId;
 }
-
-
-/*public sealed class CompanyEndpoints : IAppEndPoints
-{
-    public void MapEndpoint(IEndpointRouteBuilder group) => EntityEndpointBuilder.MapCrud(group, typeof(Company), "/companies", "Company");
-}*/
- 

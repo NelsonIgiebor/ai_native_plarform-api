@@ -1,6 +1,10 @@
 
 namespace UppaFederation.Portal.DataDbContext;
 
+/// <summary>
+/// Provides the platform's initial database data, including default companies, applications, permissions, roles, users,
+/// and countries.
+/// </summary>
 public static class MasterSeed
 {
     private const string UserName = "sysadmin";
@@ -11,6 +15,18 @@ public static class MasterSeed
 
     private static readonly string[] PermissionNames = ["Dashboard.View", "Security.Manage"];
 
+    /// <summary>
+    /// Seeds the portal database with default companies, applications, modules, permissions, roles, users, and country
+    /// data.
+    /// </summary>
+    /// <remarks>Publishes the default company creation event to the realtime event bus when
+    /// available.</remarks>
+    /// <param name="db">The portal database context used to create and update seed data.</param>
+    /// <param name="securityService">The security service used to generate credentials for the default system administrator.</param>
+    /// <param name="services">The service provider used to resolve infrastructure services.</param>
+    /// <param name="logger">The logger used to report errors while publishing seed events.</param>
+    /// <param name="cancellationToken">The token that cancels the seeding operation.</param>
+    /// <returns>A task that represents the asynchronous seeding operation.</returns>
     public static async Task SeedAsync(UppaPortalDbContext db,
         ISecurityService securityService,
         IServiceProvider services,
@@ -151,6 +167,14 @@ public static class MasterSeed
 
     }
 
+    /// <summary>
+    /// Ensures that a role with the specified name exists and grants it the specified permissions.
+    /// </summary>
+    /// <param name="db">The database context used to query and update roles and role permissions.</param>
+    /// <param name="name">The unique name of the role.</param>
+    /// <param name="description">The description assigned when the role is created.</param>
+    /// <param name="permissions">The permissions that the role must include.</param>
+    /// <returns>The role matching the specified name.</returns>
     private static async Task<Role> EnsureRoleAsync(UppaPortalDbContext db, string name, string description, IEnumerable<Permission> permissions)
     {
         var role = await db.Roles.SingleOrDefaultAsync(x => x.Name == name);
@@ -170,6 +194,13 @@ public static class MasterSeed
         return role;
     }
 
+    /// <summary>
+    /// Ensures the default Uppa Platform Runner company exists and is active.
+    /// </summary>
+    /// <remarks>Ignores query filters when locating the default company and reactivates an inactive company
+    /// if found.</remarks>
+    /// <param name="db">The portal database context used to query and update the company.</param>
+    /// <returns>The existing or newly created default company.</returns>
     private static async Task<Company> EnsureDefaultCompanyAsync(UppaPortalDbContext db)
     {
         var checkIfCompanyExists = await db.Companies.IgnoreQueryFilters()

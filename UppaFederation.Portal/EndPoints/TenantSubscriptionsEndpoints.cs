@@ -1,10 +1,15 @@
-using System.Security.Claims;
-using UppaFederation.ANTApplications.Services;
 
 namespace UppaFederation.ANTApplications.EndPoints;
 
+/// <summary>
+/// Maps API endpoints for managing tenant subscription plans, subscriptions, and payments.
+/// </summary>
 public sealed class TenantSubscriptionsEndpoints : IAppEndPoints
 {
+    /// <summary>
+    /// Maps tenant subscription administration and tenant-facing endpoints.
+    /// </summary>
+    /// <param name="group">The route builder used to map the tenant subscription endpoints.</param>
     public void MapEndpoint(IEndpointRouteBuilder group)
     {
         var routes = group.MapGroup("/tenant-subscriptions").WithTags("Tenant subscriptions");
@@ -162,17 +167,130 @@ public sealed class TenantSubscriptionsEndpoints : IAppEndPoints
         });
     }
 
+    /// <summary>
+    /// Determines whether the specified principal has a system administrator role.
+    /// </summary>
+    /// <param name="user">The claims principal to examine for system administrator roles.</param>
+    /// <returns><see langword="true"/> if the principal has a system administrator role; otherwise, <see langword="false"/>.</returns>
     private static bool IsSystemAdmin(ClaimsPrincipal user) => user.FindAll(ClaimTypes.Role).Any(role => RoleNames.IsSuperAdminRole(role.Value));
+
+    /// <summary>
+    /// Determines whether a plan request satisfies the required plan constraints.
+    /// </summary>
+    /// <remarks>A valid plan requires a non-blank name of 120 characters or fewer, positive maximum
+    /// application and user counts, a duration of 1, 3, or 12 months, and a null or non-negative price.</remarks>
+    /// <param name="request">The plan request to validate.</param>
+    /// <returns><see langword="true"/> when the plan request is valid; otherwise, <see langword="false"/>.</returns>
     private static bool ValidPlan(SavePlanRequest request) => !string.IsNullOrWhiteSpace(request.Name) && request.Name.Trim().Length <= 120 && request.MaxApplications > 0 && request.MaxUsers > 0 && request.DurationMonths is 1 or 3 or 12 && request.Price is null or >= 0;
+
+    /// <summary>
+    /// Normalizes a currency code to uppercase, trimming whitespace and limiting it to three characters.
+    /// </summary>
+    /// <remarks>Returns a currency code with a maximum length of three characters.</remarks>
+    /// <param name="currency">The currency code to normalize.</param>
+    /// <returns>The normalized currency code, or "USD" when the supplied value is null, empty, or whitespace.</returns>
     private static string NormalizeCurrency(string? currency) => string.IsNullOrWhiteSpace(currency) ? "USD" : currency.Trim().ToUpperInvariant()[..Math.Min(3, currency.Trim().Length)];
+
+    /// <summary>
+    /// Creates a plan response from a subscription plan.
+    /// </summary>
+    /// <param name="plan">The subscription plan to convert.</param>
+    /// <returns>A plan response containing the subscription plan details.</returns>
     private static PlanResponse ToResponse(SubscriptionPlan plan) => new(plan.Id, plan.Name, plan.Description, plan.MaxApplications, plan.MaxUsers, plan.DurationMonths, plan.Price, plan.Currency, plan.IsAvailable);
 
+    /// <summary>
+    /// 
+    /// </summary>
+    /// <param name="Name"></param>
+    /// <param name="Description"></param>
+    /// <param name="MaxApplications"></param>
+    /// <param name="MaxUsers"></param>
+    /// <param name="DurationMonths"></param>
+    /// <param name="Price"></param>
+    /// <param name="Currency"></param>
+    /// <param name="IsAvailable"></param>
     public sealed record SavePlanRequest(string Name, string? Description, int MaxApplications, int MaxUsers, int DurationMonths, decimal? Price, string? Currency, bool IsAvailable = true);
+
+    /// <summary>
+    /// 
+    /// </summary>
+    /// <param name="PlanId"></param>
+    /// <param name="StartsOn"></param>
+    /// <param name="EndsOn"></param>
+    /// <param name="Status"></param>
+    /// <param name="Notes"></param>
     public sealed record AssignSubscriptionRequest(Guid PlanId, DateOnly? StartsOn, DateOnly? EndsOn, TenantSubscriptionStatus Status = TenantSubscriptionStatus.Active, string? Notes = null);
+
+    /// <summary>
+    /// 
+    /// </summary>
+    /// <param name="Amount"></param>
+    /// <param name="Currency"></param>
+    /// <param name="Status"></param>
+    /// <param name="PaidAt"></param>
+    /// <param name="PaymentMethod"></param>
+    /// <param name="ProviderReference"></param>
+    /// <param name="Notes"></param>
     public sealed record SavePaymentRequest(decimal Amount, string? Currency, TenantSubscriptionPaymentStatus Status, DateTimeOffset? PaidAt, string? PaymentMethod, string? ProviderReference, string? Notes);
+
+    /// <summary>
+    /// 
+    /// </summary>
+    /// <param name="Id"></param>
+    /// <param name="Name"></param>
+    /// <param name="Description"></param>
+    /// <param name="MaxApplications"></param>
+    /// <param name="MaxUsers"></param>
+    /// <param name="DurationMonths"></param>
+    /// <param name="Price"></param>
+    /// <param name="Currency"></param>
+    /// <param name="IsAvailable"></param>
     public sealed record PlanResponse(Guid Id, string Name, string? Description, int MaxApplications, int MaxUsers, int DurationMonths, decimal? Price, string Currency, bool IsAvailable);
+
+    /// <summary>
+    /// 
+    /// </summary>
+    /// <param name="Id"></param>
+    /// <param name="PlanName"></param>
+    /// <param name="MaxApplications"></param>
+    /// <param name="MaxUsers"></param>
+    /// <param name="DurationMonths"></param>
+    /// <param name="Price"></param>
+    /// <param name="Currency"></param>
+    /// <param name="StartsOn"></param>
+    /// <param name="EndsOn"></param>
+    /// <param name="Status"></param>
     public sealed record CurrentSubscriptionResponse(Guid Id, string PlanName, int MaxApplications, int MaxUsers, int DurationMonths, decimal? Price, string Currency, DateOnly StartsOn, DateOnly EndsOn, string Status);
+
+    /// <summary>
+    /// 
+    /// </summary>
+    /// <param name="TenantId"></param>
+    /// <param name="Code"></param>
+    /// <param name="Name"></param>
+    /// <param name="IsTenantActive"></param>
+    /// <param name="SubscriptionId"></param>
+    /// <param name="PlanId"></param>
+    /// <param name="PlanName"></param>
+    /// <param name="StartsOn"></param>
+    /// <param name="EndsOn"></param>
     public sealed record TenantSubscriptionResponse(Guid TenantId, string Code, string Name, bool IsTenantActive, Guid? SubscriptionId, Guid? PlanId, string? PlanName, DateOnly? StartsOn, DateOnly? EndsOn);
+
+
     public sealed record SubscriptionHistoryResponse(Guid Id, string PlanName, int MaxApplications, int MaxUsers, int DurationMonths, decimal? PlanPrice, string PlanCurrency, DateOnly StartsOn, DateOnly EndsOn, TenantSubscriptionStatus Status, string? Notes, List<PaymentResponse> Payments);
+
+    /// <summary>
+    /// 
+    /// </summary>
+    /// <param name="Id"></param>
+    /// <param name="SubscriptionId"></param>
+    /// <param name="Amount"></param>
+    /// <param name="Currency"></param>
+    /// <param name="Status"></param>
+    /// <param name="PaidAt"></param>
+    /// <param name="PaymentMethod"></param>
+    /// <param name="ProviderReference"></param>
+    /// <param name="Notes"></param>
+    /// <param name="CreatedAt"></param>
     public sealed record PaymentResponse(Guid Id, Guid SubscriptionId, decimal Amount, string Currency, TenantSubscriptionPaymentStatus Status, DateTimeOffset? PaidAt, string? PaymentMethod, string? ProviderReference, string? Notes, DateTimeOffset CreatedAt);
 }

@@ -1,8 +1,21 @@
 
 namespace UppaFederation.ANTApplications.Helpers;
 
+/// <summary>
+/// Validates the active license for a company application.
+/// </summary>
 public class LicenseValidator
 {
+    /// <summary>
+    /// Validates the active application license for a company.
+    /// </summary>
+    /// <remarks>The license is invalid when no active record exists, the installed license does not match, or
+    /// the license or expiration data is malformed or expired.</remarks>
+    /// <param name="companyId">The identifier of the company.</param>
+    /// <param name="applicationId">The identifier of the application.</param>
+    /// <param name="db">The database context used to retrieve the active license.</param>
+    /// <returns>A tuple containing whether the license is valid, the endpoint response, license type, module name, and allowed
+    /// user or device count.</returns>
     public static async Task<(bool IsValid, EndPointRespondDto Response, string LicenseType, string ModuleName, int? UserDeviceCount)> ValidateLicenseAsync(
         Guid companyId,
         Guid applicationId,
