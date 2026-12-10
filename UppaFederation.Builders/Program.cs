@@ -2,6 +2,7 @@
 using UppaFederation.Builders;
 using Hangfire.PostgreSql;
 using ModelContextProtocol.AspNetCore;
+using UppaFederation.Builders.Services.Published;
 
 var builder = WebApplication.CreateBuilder(args);
 var gatewayPublicUrl = builder.Configuration["Gateway:PublicUrl"];
@@ -108,13 +109,13 @@ app.Use(async (context, next) =>
         var baseDomain = (builder.Configuration["Builder:Hosting:BaseDomain"] ?? "uppaplatform.com")
             .Trim().Trim('.').ToLowerInvariant();
         var publishedHost = context.Request.Headers["X-Uppa-Published-Host"].FirstOrDefault()?.Trim().TrimEnd('.').ToLowerInvariant();
-        var validBaseDomain = System.Text.RegularExpressions.Regex.IsMatch(baseDomain,
+        var validBaseDomain = Regex.IsMatch(baseDomain,
             @"\A(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}\z");
         if (validBaseDomain && !string.IsNullOrWhiteSpace(publishedHost) &&
             publishedHost.EndsWith("." + baseDomain, StringComparison.Ordinal) &&
             publishedHost[..^(baseDomain.Length + 1)].Length is > 0 and <= 63 &&
             !publishedHost[..^(baseDomain.Length + 1)].Contains('.') &&
-            System.Text.RegularExpressions.Regex.IsMatch(publishedHost[..^(baseDomain.Length + 1)],
+            Regex.IsMatch(publishedHost[..^(baseDomain.Length + 1)],
                 @"\A[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\z"))
         {
             var slug = publishedHost[..^(baseDomain.Length + 1)];
@@ -178,6 +179,8 @@ app.Use(async (context, next) =>
         Guid.TryParse(context.Request.RouteValues["applicationId"]?.ToString(), out var applicationId) &&
         !(HttpMethods.IsGet(context.Request.Method) && context.Request.Path.Value!.EndsWith("/published", StringComparison.OrdinalIgnoreCase)))
     {
+        var isReadOnlyPublishedAgentQuery = HttpMethods.IsPost(context.Request.Method) &&
+            context.Request.Path.Value?.EndsWith("/published-runtime/assistant/" + applicationId + "/agent-query", StringComparison.OrdinalIgnoreCase) == true;
         var db = context.RequestServices.GetRequiredService<BuilderDbContext>();
         var application = await db.Applications.AsNoTracking().SingleOrDefaultAsync(x => x.Id == applicationId, context.RequestAborted);
 
@@ -190,9 +193,11 @@ app.Use(async (context, next) =>
             await context.Response.WriteAsync("This application is locked while its deletion request is pending approval.", context.RequestAborted);
             return;
         }
-        var allowed = HttpMethods.IsGet(context.Request.Method)
-            ? ApplicationEditingPolicy.CanView(context.User, application)
-            : ApplicationEditingPolicy.CanEdit(context.User, application);
+        var allowed = isReadOnlyPublishedAgentQuery
+            ? true // The endpoint's published-runtime service performs tenant, publication, and row/field checks.
+            : HttpMethods.IsGet(context.Request.Method)
+                ? ApplicationEditingPolicy.CanView(context.User, application)
+                : ApplicationEditingPolicy.CanEdit(context.User, application);
         if (ApplicationEditingPolicy.HasWorkspaceRole(context.User, "BuilderViewer") && !HttpMethods.IsGet(context.Request.Method))
             allowed = false;
         if (!allowed) { context.Response.StatusCode = 403; return; }
@@ -241,9 +246,7 @@ app.MapScalarApiReference(o =>
 });
 
 if (app.Environment.IsDevelopment())
-{
-    // Aspire polls /health frequently. Keep that liveness probe independent of
-    // dependency-check cancellation; use /ready for the registered health checks.
+{ 
     app.MapGet("/health", () => Results.Ok()).AllowAnonymous();
     app.MapGet("/alive", () => Results.Ok()).AllowAnonymous();
     app.MapHealthChecks("/ready").AllowAnonymous();
@@ -251,13 +254,7 @@ if (app.Environment.IsDevelopment())
 
 var endpoint = Environment.GetEnvironmentVariable("OLLAMA_LLAMA3_URI");
 var modelName = Environment.GetEnvironmentVariable("OLLAMA_LLAMA3_MODEL");
-
-/*app.MapPost("/chat", async (Microsoft.Extensions.AI.IChatClient chatClient, string prompt) =>
-{
-    var response = await chatClient. (prompt);
-    return Results.Ok(response.Message.Text);
-});*/
-
+ 
 var buildersApi = app.MapGroup("/api/v1")
                      .WithTags("Builders")
                      .RequireAuthorization()

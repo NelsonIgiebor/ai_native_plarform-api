@@ -1,4 +1,6 @@
 
+using UppaFederation.Builders.Services.AI;
+
 namespace UppaFederation.Builders.Endpoints.AI;
 
 public sealed record AiRuleProposalRequest(Guid TenantId, Guid ObjectId, string Prompt);

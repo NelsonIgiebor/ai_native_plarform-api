@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Npgsql;
@@ -57,11 +58,11 @@ public static class MessagingDatabase
     }
 }
 
-public sealed class OutboxDispatcher<TContext>(IDbContextFactory<TContext> contexts,IRealtimeEventBus bus,ILogger<OutboxDispatcher<TContext>> logger):BackgroundService where TContext:DbContext
+public sealed class OutboxDispatcher<TContext>(IServiceScopeFactory scopes,IRealtimeEventBus bus,ILogger<OutboxDispatcher<TContext>> logger):BackgroundService where TContext:DbContext
 {
     public async Task<bool> DispatchOneAsync(CancellationToken ct)
     {
-        await using var db=await contexts.CreateDbContextAsync(ct);await using var tx=await db.Database.BeginTransactionAsync(ct);
+        await using var scope=scopes.CreateAsyncScope();var db=scope.ServiceProvider.GetRequiredService<TContext>();await using var tx=await db.Database.BeginTransactionAsync(ct);
         var rows=await db.Set<OutboxMessage>().FromSqlInterpolated($"SELECT * FROM messaging.outbox WHERE published_at IS NULL AND next_attempt<={DateTime.UtcNow} ORDER BY next_attempt FOR UPDATE SKIP LOCKED LIMIT 1").ToListAsync(ct);
         if(rows.Count==0)return false;var row=rows[0];row.Attempts++;
         try

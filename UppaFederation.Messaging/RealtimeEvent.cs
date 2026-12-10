@@ -15,3 +15,15 @@ public sealed record RealtimeEvent
     public DateTimeOffset OccurredAtUtc { get; init; } = DateTimeOffset.UtcNow;
     public JsonElement? Data { get; init; }
 }
+
+/// <summary>Count-only tenant metrics sent from Builder to Portal. Values are signed deltas.</summary>
+public sealed record BuilderTenantMetricsDelta(
+    int ApplicationsTotal,
+    int ApplicationsActive,
+    int ApplicationsPassive,
+    int ApplicationsPublished,
+    int ApplicationsDraft,
+    int ApplicationsArchived,
+    int UsersTotal,
+    int UsersActive,
+    int UsersInactive);

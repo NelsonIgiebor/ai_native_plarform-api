@@ -29,6 +29,7 @@
 		<PackageReference Include="Cronos" />
 		<PackageReference Include="Microsoft.AspNetCore.OpenApi" />
 		<PackageReference Include="Microsoft.Extensions.AI" />
+		<PackageReference Include="Microsoft.Agents.AI.OpenAI" />
 		<PackageReference Include="NAudio" />
 		<PackageReference Include="Scalar.AspNetCore" />
 
@@ -101,6 +102,7 @@
 		<ProjectReference Include="..\UppaFederation.Messaging\UppaFederation.Messaging.csproj" />
 		<ProjectReference Include="..\UppaFederation.Integrations.Contracts\UppaFederation.Integrations.Contracts.csproj" />
 		<ProjectReference Include="..\UppaFederation.BusinessVocabulary\UppaFederation.BusinessVocabulary.csproj" />
+		<ProjectReference Include="..\UppaFederation.Assistant\UppaFederation.Assistant.csproj" />
 	</ItemGroup>
 
 	<ItemGroup>

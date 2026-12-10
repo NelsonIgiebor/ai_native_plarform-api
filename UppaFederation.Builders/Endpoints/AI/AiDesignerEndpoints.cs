@@ -1,3 +1,5 @@
+using UppaFederation.Builders.Services.AI;
+
 namespace UppaFederation.Builders.Endpoints.AI;
 
 public sealed record AiDesignerRequest(

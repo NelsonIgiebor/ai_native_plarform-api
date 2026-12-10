@@ -1,5 +1,6 @@
 
 using UppaFederation.Models;
+using UppaFederation.Messaging;
 using DefinitionStatus = UppaFederation.Builders.Data.Enums.DefinitionStatus;
 
 namespace UppaFederation.Builders.Data;
@@ -121,6 +122,7 @@ public sealed class BuilderDbContext(DbContextOptions<BuilderDbContext> options,
         modelBuilder.ApplyConfiguration(new CronTickerOccurrenceConfigurations<CronTickerEntity>("ticker"));*/
 
         modelBuilder.HasDefaultSchema("builders");
+        modelBuilder.AddPlatformOutbox();
         modelBuilder.Entity<Tenant>().ToTable("Tenant").HasKey(x => x.TenantId);
         modelBuilder.Entity<Tenant>().Property(x => x.Name).HasMaxLength(160).IsRequired();
         modelBuilder.Entity<Tenant>().Property(x => x.SubscriptionEndsOn).HasColumnType("date");
@@ -502,6 +504,7 @@ public sealed class BuilderDbContext(DbContextOptions<BuilderDbContext> options,
         EnsureRuleVersionsAreAppendOnly();
         EnsureTenantWrites();
         EnsureApplicationWritesAsync(CancellationToken.None).GetAwaiter().GetResult();
+        AddTenantMetricsOutboxEntries();
         return base.SaveChanges(acceptAllChangesOnSuccess);
     }
 
@@ -513,7 +516,68 @@ public sealed class BuilderDbContext(DbContextOptions<BuilderDbContext> options,
         EnsureRuleVersionsAreAppendOnly();
         EnsureTenantWrites();
         await EnsureApplicationWritesAsync(cancellationToken);
+        AddTenantMetricsOutboxEntries();
         return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
+
+    private void AddTenantMetricsOutboxEntries()
+    {
+        var deltas = new Dictionary<Guid, int[]>();
+        foreach (var entry in ChangeTracker.Entries<BuilderApplication>().Where(e => e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted))
+        {
+            var before = entry.State == EntityState.Added ? null : ApplicationCounts(entry.OriginalValues.GetValue<RecordState>(nameof(BuilderEntity.RecordState)), entry.OriginalValues.GetValue<DefinitionStatus>(nameof(BuilderApplication.Status)));
+            var after = entry.State == EntityState.Deleted ? null : ApplicationCounts(entry.Entity.RecordState, entry.Entity.Status);
+            Add(before, -1);
+            Add(after, 1);
+            void Add(int[]? values, int sign)
+            {
+                if (values is null) return;
+                if (!deltas.TryGetValue(entry.Entity.TenantId, out var total)) deltas[entry.Entity.TenantId] = total = new int[9];
+                for (var i = 0; i < values.Length; i++) total[i] += values[i] * sign;
+            }
+        }
+        foreach (var entry in ChangeTracker.Entries<BuilderApplicationUser>().Where(e => e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted))
+        {
+            var before = entry.State == EntityState.Added ? null : UserCounts(
+                entry.OriginalValues.GetValue<RecordState>(nameof(BuilderEntity.RecordState)),
+                entry.OriginalValues.GetValue<bool>(nameof(BuilderApplicationUser.IsActive)),
+                entry.OriginalValues.GetValue<DateTimeOffset?>(nameof(BuilderApplicationUser.DisabledAt)));
+            var after = entry.State == EntityState.Deleted ? null : UserCounts(entry.Entity.RecordState, entry.Entity.IsActive, entry.Entity.DisabledAt);
+            Add(before, -1);
+            Add(after, 1);
+            void Add(int[]? values, int sign)
+            {
+                if (values is null) return;
+                if (!deltas.TryGetValue(entry.Entity.TenantId, out var total)) deltas[entry.Entity.TenantId] = total = new int[9];
+                for (var i = 0; i < values.Length; i++) total[i] += values[i] * sign;
+            }
+        }
+
+        foreach (var (tenantId, d) in deltas.Where(x => x.Value.Any(v => v != 0)))
+        {
+            if (tenantId == Guid.Empty) continue;
+            var delta = new BuilderTenantMetricsDelta(d[0], d[1], d[2], d[3], d[4], d[5], d[6], d[7], d[8]);
+            Set<OutboxMessage>().Add(OutboxMessage.Create(tenantId, "builder.tenant-metrics.delta.v1", delta, userFacing: false));
+        }
+
+        static int[] ApplicationCounts(RecordState state, DefinitionStatus status)
+        {
+            if (state == RecordState.Deleted) return new int[9];
+            var values = new int[9];
+            values[0] = 1;
+            values[state == RecordState.Active ? 1 : 2] = 1;
+            values[status switch { DefinitionStatus.Published => 3, DefinitionStatus.Draft => 4, _ => 5 }] = 1;
+            return values;
+        }
+
+        static int[] UserCounts(RecordState state, bool active, DateTimeOffset? disabledAt)
+        {
+            if (state == RecordState.Deleted) return new int[9];
+            var values = new int[9];
+            values[6] = 1;
+            values[active && disabledAt is null && state == RecordState.Active ? 7 : 8] = 1;
+            return values;
+        }
     }
 
     private void EnsureRuleVersionsAreAppendOnly()

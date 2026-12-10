@@ -1,5 +1,8 @@
 ﻿
 using Microsoft.AspNetCore.Authorization;
+using UppaFederation.Assistant;
+using UppaFederation.Builders.Services.AI;
+using UppaFederation.Builders.Services.Published;
 
 namespace UppaFederation.Builders;
 
@@ -102,9 +105,7 @@ public static class ApplicationServiceExtensions
         });
         builder.Services.AddHttpClient("blob-documents", client => client.Timeout = TimeSpan.FromMinutes(2));
 
-        builder.Services.AddDbContext<BuilderDbContext>(options =>
-            options.UseNpgsql(builderDatabaseConnection,
-                npgsql => npgsql.UseQuerySplittingBehavior(QuerySplittingBehavior.SplitQuery)));
+        builder.Services.AddPlatformOutboxDispatcher<BuilderDbContext>();
 
         builder.Services.AddDbContext<TenantRuntimeDbContext>(options =>
             options.UseNpgsql(builderDatabaseConnection,
@@ -334,6 +335,10 @@ public static class ApplicationServiceExtensions
         builder.Services.AddScoped<AiUsageMeter>();
         builder.Services.AddScoped<AiInferenceService>();
         builder.Services.AddScoped<PublishedApplicationAiService>();
+        builder.Services.AddUppaAssistantHarness();
+        builder.Services.AddScoped<IAssistantToolProvider, PublishedApplicationAssistantToolProvider>();
+        builder.Services.AddScoped<PolicyAwareAgentChatClientFactory>();
+        builder.Services.AddScoped<PublishedApplicationAgentService>();
         builder.Services.AddScoped<BusinessVocabularyStore>();
         builder.Services.AddScoped<FeatureFlagService>();
         builder.Services.AddScoped<RulesRuntimeService>();

@@ -1,10 +1,15 @@
-
-using UppaFederation.Builders.Data.Domain;
-
 namespace UppaFederation.Builders.Services;
 
 public sealed class PlatformRuntimeService(BuilderDbContext db)
 {
+    /// <summary>
+    /// Adds a workflow transition.
+    /// </summary>
+    /// <param name="r">The workflow transition details.</param>
+    /// <param name="t">The cancellation token.</param>
+    /// <returns>The created workflow transition.</returns>
+    /// <exception cref="KeyNotFoundException">The workflow does not exist for the specified tenant.</exception>
+    /// <exception cref="ArgumentException">Required transition fields are missing or the condition JSON is invalid.</exception>
     public async Task<BuilderWorkflowTransition> AddTransition(CreateWorkflowTransitionRequest r, CancellationToken t)
     {
         if (!await db.Workflows.AnyAsync(x => x.Id == r.WorkflowId && x.TenantId == r.TenantId, t)) throw new KeyNotFoundException("Workflow was not found.");
@@ -13,6 +18,16 @@ public sealed class PlatformRuntimeService(BuilderDbContext db)
         var e = new BuilderWorkflowTransition { TenantId = r.TenantId, WorkflowId = r.WorkflowId, FromState = r.FromState.Trim(), ToState = r.ToState.Trim(), Action = r.Action.Trim(), ConditionJson = r.ConditionJson };
         db.WorkflowTransitions.Add(e); await db.SaveChangesAsync(t); return e;
     }
+
+    /// <summary>
+    /// Creates a report for an application and tenant.
+    /// </summary>
+    /// <param name="r">The report creation request.</param>
+    /// <param name="t">The cancellation token.</param>
+    /// <returns>The created builder report.</returns>
+    /// <exception cref="KeyNotFoundException">The application or data object was not found for the specified tenant and application.</exception>
+    /// <exception cref="ArgumentException">The report key or name is missing or exceeds its supported length.</exception>
+    /// <exception cref="InvalidOperationException">A report with the same key already exists in the application.</exception>
     public async Task<BuilderReport> AddReport(CreateReportRequest r, CancellationToken t)
     {
         if (!await db.Applications.AnyAsync(x => x.Id == r.ApplicationId && x.TenantId == r.TenantId, t))
@@ -35,6 +50,17 @@ public sealed class PlatformRuntimeService(BuilderDbContext db)
         return e;
     }
 
+    /// <summary>
+    /// Adds a dashboard to an application.
+    /// </summary>
+    /// <param name="r">The dashboard creation details.</param>
+    /// <param name="user">The principal requesting the dashboard creation.</param>
+    /// <param name="t">The cancellation token.</param>
+    /// <returns>The newly created dashboard.</returns>
+    /// <exception cref="KeyNotFoundException">The application was not found for the tenant.</exception>
+    /// <exception cref="UnauthorizedAccessException">The principal cannot edit dashboards in the application.</exception>
+    /// <exception cref="ArgumentException">The dashboard key, name, or layout is invalid.</exception>
+    /// <exception cref="InvalidOperationException">A dashboard with the specified key already exists in the application.</exception>
     public async Task<BuilderDashboard> AddDashboard(CreateDashboardRequest r, ClaimsPrincipal user, CancellationToken t)
     {
         var app = await db.Applications.SingleOrDefaultAsync(x => x.Id == r.ApplicationId && x.TenantId == r.TenantId, t)
@@ -53,6 +79,17 @@ public sealed class PlatformRuntimeService(BuilderDbContext db)
         db.Dashboards.Add(dashboard); await db.SaveChangesAsync(t); return dashboard;
     }
 
+    /// <summary>
+    /// Adds a widget to a dashboard.
+    /// </summary>
+    /// <param name="r">The dashboard widget creation request.</param>
+    /// <param name="user">The principal requesting the widget creation.</param>
+    /// <param name="t">The token to monitor for cancellation requests.</param>
+    /// <returns>The created dashboard widget.</returns>
+    /// <exception cref="KeyNotFoundException">The dashboard or its application was not found.</exception>
+    /// <exception cref="UnauthorizedAccessException">The principal is not authorized to edit dashboards in the application.</exception>
+    /// <exception cref="ArgumentException">The widget key, configuration, type, data object, field, or sort order is invalid.</exception>
+    /// <exception cref="InvalidOperationException">A widget with the same key already exists in the dashboard.</exception>
     public async Task<BuilderDashboardWidget> AddWidget(CreateDashboardWidgetRequest r, ClaimsPrincipal user, CancellationToken t)
     {
         var dashboard = await db.Dashboards.SingleOrDefaultAsync(x => x.Id == r.DashboardId && x.TenantId == r.TenantId, t)
@@ -110,6 +147,15 @@ public sealed class PlatformRuntimeService(BuilderDbContext db)
         db.DashboardWidgets.Add(widget); await db.SaveChangesAsync(t); return widget;
     }
 
+    /// <summary>
+    /// Deletes a dashboard owned by the specified tenant.
+    /// </summary>
+    /// <param name="dashboardId">The identifier of the dashboard to delete.</param>
+    /// <param name="tenantId">The identifier of the tenant that owns the dashboard.</param>
+    /// <param name="user">The principal requesting the deletion.</param>
+    /// <param name="t">The cancellation token.</param>
+    /// <returns><see langword="true"/> if the dashboard is deleted; otherwise, <see langword="false"/>.</returns>
+    /// <exception cref="UnauthorizedAccessException">The principal is not authorized to edit dashboards in the dashboard's application.</exception>
     public async Task<bool> DeleteDashboard(Guid dashboardId, Guid tenantId, ClaimsPrincipal user, CancellationToken t)
     {
         var dashboard = await db.Dashboards.SingleOrDefaultAsync(x => x.Id == dashboardId && x.TenantId == tenantId, t);
@@ -122,6 +168,18 @@ public sealed class PlatformRuntimeService(BuilderDbContext db)
         return true;
     }
 
+    /// <summary>
+    /// Updates an existing dashboard.
+    /// </summary>
+    /// <param name="dashboardId">The dashboard identifier.</param>
+    /// <param name="request">The dashboard update values.</param>
+    /// <param name="user">The principal requesting the update.</param>
+    /// <param name="t">The cancellation token.</param>
+    /// <returns>The updated dashboard.</returns>
+    /// <exception cref="KeyNotFoundException">The dashboard or its application was not found.</exception>
+    /// <exception cref="UnauthorizedAccessException">The user cannot edit dashboards in the application.</exception>
+    /// <exception cref="ArgumentException">The key, name, or layout is invalid or exceeds supported limits.</exception>
+    /// <exception cref="InvalidOperationException">A dashboard with the specified key already exists in the application.</exception>
     public async Task<BuilderDashboard> UpdateDashboard(Guid dashboardId, UpdateDashboardRequest request,
         ClaimsPrincipal user, CancellationToken t)
     {
@@ -145,6 +203,16 @@ public sealed class PlatformRuntimeService(BuilderDbContext db)
         return dashboard;
     }
 
+    /// <summary>
+    /// Deletes a dashboard widget for the specified tenant.
+    /// </summary>
+    /// <param name="widgetId">The identifier of the dashboard widget to delete.</param>
+    /// <param name="tenantId">The identifier of the tenant that owns the widget.</param>
+    /// <param name="user">The user requesting the deletion.</param>
+    /// <param name="t">A cancellation token that can be used to cancel the operation.</param>
+    /// <returns><see langword="true"/> when the widget is deleted; otherwise, <see langword="false"/> when the widget,
+    /// dashboard, or application does not exist.</returns>
+    /// <exception cref="UnauthorizedAccessException">The user cannot edit dashboards in the widget's application.</exception>
     public async Task<bool> DeleteDashboardWidget(Guid widgetId, Guid tenantId, ClaimsPrincipal user, CancellationToken t)
     {
         var widget = await db.DashboardWidgets.SingleOrDefaultAsync(x => x.Id == widgetId && x.TenantId == tenantId, t);
@@ -159,6 +227,17 @@ public sealed class PlatformRuntimeService(BuilderDbContext db)
         return true;
     }
 
+    /// <summary>
+    /// Updates the sort order of a dashboard widget and normalizes the dashboard's widget order.
+    /// </summary>
+    /// <param name="widgetId">The identifier of the dashboard widget to reorder.</param>
+    /// <param name="request">The tenant and requested sort order for the widget.</param>
+    /// <param name="user">The principal used to verify permission to edit the dashboard's application.</param>
+    /// <param name="token">A token to observe while waiting for the operation to complete.</param>
+    /// <returns>The reordered dashboard widget.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when the requested sort order is outside the supported range of 0 through 500.</exception>
+    /// <exception cref="KeyNotFoundException">Thrown when the dashboard widget, dashboard, or application cannot be found.</exception>
+    /// <exception cref="UnauthorizedAccessException">Thrown when the user cannot edit dashboards in the application.</exception>
     public async Task<BuilderDashboardWidget> UpdateDashboardWidgetOrder(Guid widgetId, UpdateDashboardWidgetOrderRequest request,
         ClaimsPrincipal user, CancellationToken token)
     {
@@ -181,6 +260,17 @@ public sealed class PlatformRuntimeService(BuilderDbContext db)
         return widget;
     }
 
+    /// <summary>
+    /// Creates or updates a credential for a connector.
+    /// </summary>
+    /// <remarks>Existing credentials for the connector and scheme are activated and updated.</remarks>
+    /// <param name="r">The credential creation request.</param>
+    /// <param name="user">The principal requesting the credential configuration.</param>
+    /// <param name="t">The cancellation token.</param>
+    /// <returns>The created or updated connector credential.</returns>
+    /// <exception cref="KeyNotFoundException">The connector or its application was not found for the tenant.</exception>
+    /// <exception cref="UnauthorizedAccessException">The user cannot edit the application.</exception>
+    /// <exception cref="ArgumentException">The secret reference or credential scheme is invalid, or the scheme is incompatible with the connector type.</exception>
     public async Task<BuilderConnectorCredential> AddCredential(CreateCredentialRequest r, ClaimsPrincipal user, CancellationToken t)
     {
         var connector = await db.Connectors.SingleOrDefaultAsync(x => x.Id == r.ConnectorId && x.TenantId == r.TenantId, t)
@@ -210,6 +300,16 @@ public sealed class PlatformRuntimeService(BuilderDbContext db)
         }
         await db.SaveChangesAsync(t); return credential;
     }
+
+    /// <summary>
+    /// Revokes a connector credential for an application.
+    /// </summary>
+    /// <param name="tenantId">The identifier of the tenant.</param>
+    /// <param name="credentialId">The identifier of the credential.</param>
+    /// <param name="user">The user requesting credential revocation.</param>
+    /// <param name="t">A token that cancels the operation.</param>
+    /// <returns><see langword="true"/> if the credential was revoked; otherwise, <see langword="false"/>.</returns>
+    /// <exception cref="UnauthorizedAccessException">The user is not authorized to edit the application.</exception>
     public async Task<bool> RevokeCredential(Guid tenantId, Guid credentialId, ClaimsPrincipal user, CancellationToken t)
     {
         var credential = await db.ConnectorCredentials.SingleOrDefaultAsync(x => x.Id == credentialId && x.TenantId == tenantId, t);
@@ -224,6 +324,18 @@ public sealed class PlatformRuntimeService(BuilderDbContext db)
         await db.SaveChangesAsync(t);
         return true;
     }
+
+    /// <summary>
+    /// Adds a feature flag to an application.
+    /// </summary>
+    /// <remarks>The key is trimmed and compared case-insensitively with existing feature flag keys.</remarks>
+    /// <param name="r">The feature flag creation details.</param>
+    /// <param name="user">The principal requesting the feature flag.</param>
+    /// <param name="t">The cancellation token.</param>
+    /// <returns>The newly created feature flag.</returns>
+    /// <exception cref="KeyNotFoundException">Thrown when the application does not exist for the specified tenant.</exception>
+    /// <exception cref="UnauthorizedAccessException">Thrown when the principal cannot edit the application.</exception>
+    /// <exception cref="ArgumentException">Thrown when a feature flag with the same key already exists in the application.</exception>
     public async Task<BuilderFeatureFlag> AddFeatureFlag(CreateFeatureFlagRequest r, ClaimsPrincipal user, CancellationToken t)
     {
         var app = await db.Applications.SingleOrDefaultAsync(x => x.Id == r.ApplicationId && x.TenantId == r.TenantId, t)
@@ -247,6 +359,17 @@ public sealed class PlatformRuntimeService(BuilderDbContext db)
         await db.SaveChangesAsync(t);
         return entity;
     }
+
+    /// <summary>
+    /// Returns the most recently updated records for a tenant and object.
+    /// </summary>
+    /// <remarks>The field and value filters are applied only when both contain non-whitespace text.</remarks>
+    /// <param name="tenantId">The tenant identifier.</param>
+    /// <param name="objectId">The object identifier.</param>
+    /// <param name="field">An optional field name to match in the record data.</param>
+    /// <param name="value">An optional value to match in the record data.</param>
+    /// <param name="t">The cancellation token.</param>
+    /// <returns>A task containing up to 1,000 matching builder records, ordered by update time descending.</returns>
     public async Task<IReadOnlyList<BuilderRecord>> Report(Guid tenantId, Guid objectId, string? field, string? value, CancellationToken t)
     {
         var q = db.Records.AsNoTracking().Where(x => x.TenantId == tenantId && x.ObjectId == objectId);

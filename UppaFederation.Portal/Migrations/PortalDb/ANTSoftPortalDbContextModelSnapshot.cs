@@ -17,6 +17,31 @@ namespace UppaFederation.Portal.Migrations.PortalDb
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
+            modelBuilder.Entity("UppaFederation.ANTApplications.DataDbContext.BuilderTenantMetricsProjection", b =>
+            {
+                b.Property<Guid>("TenantId").ValueGeneratedOnAdd().HasColumnType("uuid");
+                b.Property<int>("ApplicationsActive").HasColumnType("integer");
+                b.Property<int>("ApplicationsArchived").HasColumnType("integer");
+                b.Property<int>("ApplicationsDraft").HasColumnType("integer");
+                b.Property<int>("ApplicationsPassive").HasColumnType("integer");
+                b.Property<int>("ApplicationsPublished").HasColumnType("integer");
+                b.Property<int>("ApplicationsTotal").HasColumnType("integer");
+                b.Property<int>("UsersActive").HasColumnType("integer");
+                b.Property<int>("UsersInactive").HasColumnType("integer");
+                b.Property<int>("UsersTotal").HasColumnType("integer");
+                b.Property<DateTimeOffset>("UpdatedAt").HasColumnType("timestamp with time zone");
+                b.HasKey("TenantId");
+                b.ToTable("BuilderTenantMetricsProjections");
+            });
+            modelBuilder.Entity("UppaFederation.ANTApplications.DataDbContext.BuilderTenantMetricsEventReceipt", b =>
+            {
+                b.Property<Guid>("EventId").ValueGeneratedOnAdd().HasColumnType("uuid");
+                b.Property<Guid>("TenantId").HasColumnType("uuid");
+                b.Property<DateTimeOffset>("ProcessedAt").HasColumnType("timestamp with time zone");
+                b.HasKey("EventId");
+                b.HasIndex("TenantId");
+                b.ToTable("BuilderTenantMetricsEventReceipts");
+            });
             modelBuilder
                 .HasAnnotation("ProductVersion", "10.0.12")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);

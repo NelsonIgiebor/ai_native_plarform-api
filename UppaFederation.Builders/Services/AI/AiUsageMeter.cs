@@ -1,8 +1,4 @@
-using System.Security.Claims;
-using UppaFederation.Builders.Data.Domain;
-using Microsoft.EntityFrameworkCore;
-
-namespace UppaFederation.Builders.Services;
+namespace UppaFederation.Builders.Services.AI;
 
 public sealed record AiUsageReservation(Guid TenantId, DateOnly PeriodStart, long ReservedTokens);
 

@@ -3,6 +3,11 @@ using UppaFederation.BusinessVocabulary.Contracts;
 
 namespace UppaFederation.BusinessVocabulary.Validation;
 
+/// <summary>
+/// Provides parsing and validation operations for shared and tenant business vocabularies.
+/// </summary>
+/// <remarks>Enforces document, concept, field, rule, calculation, size, depth, and expression
+/// constraints.</remarks>
 public static class BusinessVocabularyValidator
 {
     private const int MaxDocumentBytes = 2_000_000;
@@ -19,6 +24,13 @@ public static class BusinessVocabularyValidator
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
         { PropertyNameCaseInsensitive = true, MaxDepth = MaxExpressionDepth + 4 };
 
+    /// <summary>
+    /// Parses a JSON vocabulary document and validates it against the available business fields.
+    /// </summary>
+    /// <param name="json">The vocabulary JSON to parse and validate.</param>
+    /// <param name="canonicalFields">The canonical business fields used to validate field references, or null to validate without them.</param>
+    /// <returns>The parsed and validated business vocabulary document.</returns>
+    /// <exception cref="ArgumentException">Vocabulary JSON is missing, exceeds 2 MB, is empty, or fails validation.</exception>
     public static BusinessVocabularyDocument ParseAndValidate(string json,
         IReadOnlyCollection<CanonicalBusinessField>? canonicalFields = null)
     {
@@ -33,6 +45,12 @@ public static class BusinessVocabularyValidator
         return document;
     }
 
+    /// <summary>
+    /// Validates a business vocabulary document and reports all validation errors.
+    /// </summary>
+    /// <param name="document">The business vocabulary document to validate.</param>
+    /// <param name="canonicalFields">The canonical fields that concept field references may be validated against.</param>
+    /// <returns>A validation result containing the vocabulary document errors.</returns>
     public static BusinessVocabularyValidationResult Validate(BusinessVocabularyDocument? document,
         IReadOnlyCollection<CanonicalBusinessField>? canonicalFields = null)
     {
@@ -87,6 +105,15 @@ public static class BusinessVocabularyValidator
         return new(errors);
     }
 
+    /// <summary>
+    /// Validates a tenant business vocabulary against the active shared vocabulary and optional canonical fields.
+    /// </summary>
+    /// <remarks>Reports the tenant document as invalid when it is missing or is based on a different shared
+    /// vocabulary version.</remarks>
+    /// <param name="tenantDocument">The tenant business vocabulary document to validate.</param>
+    /// <param name="sharedDocument">The active shared business vocabulary document.</param>
+    /// <param name="canonicalFields">The canonical business fields used during validation.</param>
+    /// <returns>The validation result containing distinct tenant vocabulary validation errors.</returns>
     public static BusinessVocabularyValidationResult Validate(TenantBusinessVocabularyDocument? tenantDocument,
         BusinessVocabularyDocument sharedDocument, IReadOnlyCollection<CanonicalBusinessField>? canonicalFields = null)
     {
@@ -99,6 +126,17 @@ public static class BusinessVocabularyValidator
         return new(errors.Distinct(StringComparer.Ordinal).ToArray());
     }
 
+    /// <summary>
+    /// Validates a business rule expression and records validation errors.
+    /// </summary>
+    /// <remarks>Recursively validates nested expressions and limits traversal depth.</remarks>
+    /// <param name="conceptKey">The key of the concept containing the rule.</param>
+    /// <param name="expression">The business rule expression to validate.</param>
+    /// <param name="declaredFields">The fields declared for the concept.</param>
+    /// <param name="knownFields">The canonical fields available to the rule.</param>
+    /// <param name="depth">The current nesting depth of the expression.</param>
+    /// <param name="count">The number of expression nodes entered during validation.</param>
+    /// <param name="errors">The list that receives validation errors.</param>
     private static void ValidateRule(string conceptKey, BusinessRuleExpression expression,
         HashSet<string> declaredFields, Dictionary<string, CanonicalBusinessField>? knownFields,
         int depth, ref int count, List<string> errors)
@@ -132,7 +170,18 @@ public static class BusinessVocabularyValidator
                 break;
         }
     }
-
+     
+    /// <summary>
+    /// Validates a business rule comparison expression and adds validation errors for unsupported operators or invalid
+    /// field and value configurations.
+    /// </summary>
+    /// <remarks>Checks operator support, field references, comparison-value requirements, value shape, and
+    /// value size.</remarks>
+    /// <param name="conceptKey">The key of the concept containing the comparison.</param>
+    /// <param name="expression">The business rule comparison expression to validate.</param>
+    /// <param name="declaredFields">The fields declared for the concept.</param>
+    /// <param name="knownFields">The canonical fields known in the concept's vocabulary.</param>
+    /// <param name="errors">The collection that receives comparison validation errors.</param>
     private static void ValidateComparison(string conceptKey, BusinessRuleExpression expression,
         HashSet<string> declaredFields, Dictionary<string, CanonicalBusinessField>? knownFields, List<string> errors)
     {
@@ -171,6 +220,16 @@ public static class BusinessVocabularyValidator
         }
     }
 
+    /// <summary>
+    /// Validates a business value expression and records any validation errors.
+    /// </summary>
+    /// <param name="conceptKey">The key of the concept containing the expression.</param>
+    /// <param name="expression">The business value expression to validate.</param>
+    /// <param name="declaredFields">The set of fields declared within the concept.</param>
+    /// <param name="knownFields">The canonical fields available as references.</param>
+    /// <param name="depth">The nesting depth of the expression.</param>
+    /// <param name="count">The expression entry count used to track recursion.</param>
+    /// <param name="errors">The collection that receives validation errors.</param>
     private static void ValidateValue(string conceptKey, BusinessValueExpression expression,
         HashSet<string> declaredFields, Dictionary<string, CanonicalBusinessField>? knownFields,
         int depth, ref int count, List<string> errors)
@@ -208,6 +267,16 @@ public static class BusinessVocabularyValidator
         }
     }
 
+    /// <summary>
+    /// Validates business value expressions associated with a concept.
+    /// </summary>
+    /// <param name="conceptKey">The key identifying the business concept.</param>
+    /// <param name="args">The argument expressions to validate.</param>
+    /// <param name="declaredFields">The fields declared in the business vocabulary.</param>
+    /// <param name="knownFields">The canonical fields available for validation.</param>
+    /// <param name="depth">The nesting depth of the expressions.</param>
+    /// <param name="count">The validation traversal count.</param>
+    /// <param name="errors">The collection that receives validation errors.</param>
     private static void ValidateArguments(string conceptKey, IReadOnlyList<BusinessValueExpression>? args,
         HashSet<string> declaredFields, Dictionary<string, CanonicalBusinessField>? knownFields,
         int depth, ref int count, List<string> errors)
@@ -216,6 +285,15 @@ public static class BusinessVocabularyValidator
         foreach (var arg in args) ValidateValue(conceptKey, arg, declaredFields, knownFields, depth + 1, ref count, errors);
     }
 
+    /// <summary>
+    /// Validates that a business value expression has the required argument arity and contains no field or literal
+    /// value.
+    /// </summary>
+    /// <param name="conceptKey">The key of the concept containing the expression.</param>
+    /// <param name="expression">The business value expression to validate.</param>
+    /// <param name="minimum">The minimum number of arguments required.</param>
+    /// <param name="maximum">The maximum number of arguments allowed.</param>
+    /// <param name="errors">The collection that receives validation errors.</param>
     private static void ValidateArity(string conceptKey, BusinessValueExpression expression, int minimum, int maximum,
         List<string> errors)
     {
@@ -225,6 +303,16 @@ public static class BusinessVocabularyValidator
                 (minimum == maximum ? "" : $"–{maximum}") + " arguments and no field or literal value.");
     }
 
+    /// <summary>
+    /// Validates an expression against configured depth, node, kind, and support limits.
+    /// </summary>
+    /// <param name="conceptKey">The concept containing the expression.</param>
+    /// <param name="kind">The expression kind to validate.</param>
+    /// <param name="depth">The expression depth.</param>
+    /// <param name="count">The cumulative expression node count; incremented before validation.</param>
+    /// <param name="errors">The collection that receives a validation error when the expression is invalid.</param>
+    /// <param name="supported">The optional set of supported expression kinds.</param>
+    /// <returns><see langword="true"/> when the expression is valid; otherwise, <see langword="false"/>.</returns>
     private static bool EnterExpression(string conceptKey, string? kind, int depth, ref int count,
         List<string> errors, HashSet<string>? supported = null)
     {
@@ -242,6 +330,15 @@ public static class BusinessVocabularyValidator
         return true;
     }
 
+    /// <summary>
+    /// Validates a field reference used in a concept expression.
+    /// </summary>
+    /// <param name="conceptKey">The key of the concept containing the expression.</param>
+    /// <param name="reference">The business field reference to validate.</param>
+    /// <param name="declaredFields">The set of fields declared by the concept.</param>
+    /// <param name="knownFields">The canonical business fields available for validation, or null when canonical fields are not required.</param>
+    /// <param name="errors">The collection to which validation error messages are added.</param>
+    /// <returns>true when the reference is valid; otherwise, false.</returns>
     private static bool ValidReference(string conceptKey, BusinessFieldReference? reference,
         HashSet<string> declaredFields, Dictionary<string, CanonicalBusinessField>? knownFields, List<string> errors)
     {
@@ -264,6 +361,15 @@ public static class BusinessVocabularyValidator
         return true;
     }
 
+    /// <summary>
+    /// Validates the text list associated with a concept.
+    /// </summary>
+    /// <param name="conceptKey">The key identifying the concept.</param>
+    /// <param name="label">The singular label used to describe each list entry.</param>
+    /// <param name="values">The text list to validate.</param>
+    /// <param name="maximumCount">The maximum number of entries allowed.</param>
+    /// <param name="maximumLength">The maximum number of characters allowed in each entry.</param>
+    /// <param name="errors">The collection that receives validation errors.</param>
     private static void ValidateTextList(string conceptKey, string label, IReadOnlyList<string>? values,
         int maximumCount, int maximumLength, List<string> errors)
     {
@@ -278,6 +384,14 @@ public static class BusinessVocabularyValidator
             errors.Add($"Concept '{conceptKey}' contains duplicate {label}.");
     }
 
+    /// <summary>
+    /// Determines whether the specified value is a valid lowercase identifier key.
+    /// </summary>
+    /// <remarks>The value cannot contain leading or trailing whitespace and must be 100 characters or
+    /// fewer.</remarks>
+    /// <param name="value">The value to validate.</param>
+    /// <returns><see langword="true"/> if the value starts with an ASCII lowercase letter and contains only ASCII lowercase
+    /// letters, ASCII digits, or underscores; otherwise, <see langword="false"/>.</returns>
     private static bool ValidKey(string? value) => !string.IsNullOrWhiteSpace(value) && value.Length <= 100 &&
         char.IsAsciiLetterLower(value[0]) && value.All(character => char.IsAsciiLetterLower(character) || char.IsAsciiDigit(character) || character == '_');
 

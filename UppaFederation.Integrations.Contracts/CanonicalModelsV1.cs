@@ -3,6 +3,9 @@ using System.Text.Json.Nodes;
 
 namespace UppaFederation.Integrations.Contracts;
  
+/// <summary>
+/// Provides access to and validation of the version 1 canonical ERP model catalog.
+/// </summary>
 public static class CanonicalModelCatalogV1
 {
     private static readonly CanonicalModelDocumentV1 Catalog = Load();
@@ -16,6 +19,13 @@ public static class CanonicalModelCatalogV1
     public static CanonicalFieldV1? FindField(string? entityKey, string? fieldKey) =>
         FindEntity(entityKey)?.Fields.FirstOrDefault(x => string.Equals(x.Key, fieldKey, StringComparison.OrdinalIgnoreCase));
 
+    /// <summary>
+    /// Parses catalog JSON and validates it as a canonical model document.
+    /// </summary>
+    /// <param name="json">The catalog JSON to parse and validate.</param>
+    /// <returns>The parsed and validated canonical model document.</returns>
+    /// <exception cref="ArgumentException">Thrown when <paramref name="json" /> is empty, exceeds 1 MiB, cannot produce a canonical model document, or
+    /// fails validation.</exception>
     public static CanonicalModelDocumentV1 ParseAndValidate(string json)
     {
         if (string.IsNullOrWhiteSpace(json) || json.Length > 1_048_576)
@@ -29,6 +39,13 @@ public static class CanonicalModelCatalogV1
         return document;
     }
 
+    /// <summary>
+    /// Validates a canonical catalog document and returns all validation errors.
+    /// </summary>
+    /// <remarks>Validation checks the catalog version and entity and field counts and keys, required names
+    /// and descriptions, supported field data types, and provider field hints.</remarks>
+    /// <param name="document">The catalog document to validate.</param>
+    /// <returns>A read-only list containing each validation error found.</returns>
     public static IReadOnlyList<string> Validate(CanonicalModelDocumentV1? document)
     {
         var errors = new List<string>();
@@ -64,9 +81,22 @@ public static class CanonicalModelCatalogV1
         return errors;
     }
 
+    /// <summary>
+    /// Validates that a key starts with a lowercase ASCII letter and contains only ASCII letters or digits.
+    /// </summary>
+    /// <remarks>The key is nonempty, contains no more than 80 characters, starts with a lowercase ASCII
+    /// letter, and contains only ASCII letters or digits.</remarks>
+    /// <param name="value">The key to validate.</param>
+    /// <returns><see langword="true"/> if the key is valid; otherwise, <see langword="false"/>.</returns>
     private static bool ValidKey(string? value) => !string.IsNullOrWhiteSpace(value) && value.Length <= 80 &&
         char.IsAsciiLetterLower(value[0]) && value.All(c => char.IsAsciiLetterOrDigit(c));
 
+    /// <summary>
+    /// Loads and validates the canonical ERP model catalog.
+    /// </summary>
+    /// <returns>The deserialized canonical ERP model catalog.</returns>
+    /// <exception cref="InvalidOperationException">Thrown when the catalog resource is missing or cannot be opened, is empty, or contains invalid or duplicate
+    /// entity or field definitions.</exception>
     private static CanonicalModelDocumentV1 Load()
     {
         var assembly = typeof(CanonicalModelCatalogV1).Assembly;
@@ -84,6 +114,11 @@ public static class CanonicalModelCatalogV1
     }
 }
 
+/// <summary>
+/// Represents version 1 of a canonical model document.
+/// </summary>
+/// <param name="Version">The canonical model document format version.</param>
+/// <param name="Entities">The entities contained in the document.</param>
 public sealed record CanonicalModelDocumentV1(int Version, IReadOnlyList<CanonicalEntityV1> Entities);
 public sealed record CanonicalEntityV1(string Key, string Name, string Description, IReadOnlyList<CanonicalFieldV1> Fields);
 public sealed record CanonicalFieldV1(string Key, string Name, string DataType, bool Required, string Description,
@@ -92,6 +127,11 @@ public sealed record CanonicalFieldMapV1(string SourcePath, string CanonicalFiel
 public sealed record CanonicalMapRequestV1(string EntityKey, JsonElement Source, CanonicalFieldMapV1[] Mappings);
 public sealed record CanonicalMappingPreviewV1(string EntityKey, int ModelVersion, JsonElement Data, bool Valid, IReadOnlyList<string> Errors);
 
+/// <summary>
+/// Maps JSON source fields to canonical fields for the version 1 canonical model.
+/// </summary>
+/// <remarks>Validates the entity, source JSON, field mappings, required fields, value transformations, and
+/// canonical field types.</remarks>
 public static class CanonicalRecordMapperV1
 {
     public static CanonicalMappingPreviewV1 Preview(string entityKey, JsonElement source,
@@ -155,6 +195,14 @@ public static class CanonicalRecordMapperV1
             JsonSerializer.SerializeToElement(output), errors.Count == 0, errors);
     }
 
+    /// <summary>
+    /// Attempts to read a JSON property by an exact or dot-separated path.
+    /// </summary>
+    /// <remarks>The exact path is checked before navigating through nested JSON objects.</remarks>
+    /// <param name="source">The JSON element to search.</param>
+    /// <param name="path">The property name or dot-separated property path.</param>
+    /// <param name="value">When successful, the value found at the specified path; otherwise, the default JSON element.</param>
+    /// <returns><see langword="true"/> if the property is found; otherwise, <see langword="false"/>.</returns>
     private static bool TryReadSourceValue(JsonElement source, string path, out JsonElement value)
     {
         if (TryGetProperty(source, path, out value)) return true;
@@ -171,6 +219,14 @@ public static class CanonicalRecordMapperV1
         return true;
     }
 
+    /// <summary>
+    /// Attempts to find a JSON property by name, ignoring case.
+    /// </summary>
+    /// <remarks>Property names are compared using ordinal, case-insensitive matching.</remarks>
+    /// <param name="element">The JSON element whose properties are searched.</param>
+    /// <param name="name">The property name to locate.</param>
+    /// <param name="value">When found, the property's value; otherwise the default value.</param>
+    /// <returns><see langword="true"/> when the property is found; otherwise, <see langword="false"/>.</returns>
     private static bool TryGetProperty(JsonElement element, string name, out JsonElement value)
     {
         foreach (var property in element.EnumerateObject())
@@ -183,6 +239,14 @@ public static class CanonicalRecordMapperV1
         return false;
     }
 
+    /// <summary>
+    /// Applies a value map transformation to a JSON value.
+    /// </summary>
+    /// <remarks>Value-map keys are matched using ordinal, case-insensitive comparison.</remarks>
+    /// <param name="source">The JSON value to transform.</param>
+    /// <param name="transformationJson">The JSON object containing the value map transformation.</param>
+    /// <returns>The mapped JSON value when a matching key exists; otherwise, the source value.</returns>
+    /// <exception cref="JsonException">The valueMap property is not a JSON object.</exception>
     private static JsonElement ApplyValueMap(JsonElement source, string? transformationJson)
     {
         if (string.IsNullOrWhiteSpace(transformationJson) || source.ValueKind == JsonValueKind.Null) return source;
@@ -197,6 +261,13 @@ public static class CanonicalRecordMapperV1
         return source;
     }
 
+    /// <summary>
+    /// Converts a JSON value to the canonical data type defined by the field.
+    /// </summary>
+    /// <param name="source">The JSON value to convert.</param>
+    /// <param name="field">The canonical field that defines the target data type.</param>
+    /// <returns>A JSON value representing the converted value, or <see langword="null" /> for a JSON null or undefined value.</returns>
+    /// <exception cref="FormatException">Thrown when the source is a JSON object or array, or when it cannot be converted to the field's data type.</exception>
     private static JsonNode? ConvertValue(JsonElement source, CanonicalFieldV1 field)
     {
         if (source.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined) return null;

@@ -77,7 +77,7 @@ public static class ApplicationServiceRegistrations
                              .WithEnvironment("DISABLE_IPV6", "true")
                              .WithLifetime(ContainerLifetime.Persistent);*/
 
-        builder.AddContainer("proxy-manager", "jc21/nginx-proxy-manager:latest")
+        var proxyManager = builder.AddContainer("proxy-manager", "jc21/nginx-proxy-manager:latest")
                .WithContainerName("nginx-proxy-manager")
                .WithVolume(name: "nginx-proxy-manager-data", target: "/data")
                .WithVolume(name: "nginx-proxy-manager-letsencrypt", target: "/etc/letsencrypt")
@@ -87,8 +87,17 @@ public static class ApplicationServiceRegistrations
                .WithExternalHttpEndpoints()
                .WithEnvironment("TZ", "Europe/Istanbul")
                .WithEnvironment("DISABLE_IPV6", "true")
-               .WithLifetime(ContainerLifetime.Persistent) 
-               ;
+               .WithLifetime(ContainerLifetime.Persistent);
+
+        // NPM applies these only when initializing a fresh data volume. Keep the
+        // password in local environment/user-secrets configuration, never source.
+        var npmInitialAdminPassword = builder.Configuration["NginxProxyManager:InitialAdminPassword"];
+        if (!string.IsNullOrWhiteSpace(npmInitialAdminPassword))
+        {
+            var npmInitialAdminEmail = builder.Configuration["NginxProxyManager:InitialAdminEmail"];
+            proxyManager.WithEnvironment("INITIAL_ADMIN_EMAIL", npmInitialAdminEmail ?? "admin@uppalocal")
+                        .WithEnvironment("INITIAL_ADMIN_PASSWORD", npmInitialAdminPassword);
+        }
 
         var seq = builder.AddSeq("seq")
                       //   .WithDataVolume("seq-data")

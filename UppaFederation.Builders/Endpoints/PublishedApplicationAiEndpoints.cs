@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using System.Text.Json;
+using UppaFederation.Builders.Services.Published;
 
 namespace UppaFederation.Builders.Endpoints;
 
@@ -20,6 +21,14 @@ public static class PublishedApplicationAiEndpoints
             if (request.ApplicationId == Guid.Empty) return Results.BadRequest("Application is required.");
             return Results.Ok(await service.Generate(request.ApplicationId, request.Prompt, user, token));
         }).WithName("GeneratePublishedApplicationUi");
+
+        runtime.MapPost("/assistant/{applicationId:guid}/agent-query", async (Guid applicationId,
+            PublishedAgentQueryRequest request, ClaimsPrincipal user, PublishedApplicationAgentService service,
+            CancellationToken token) =>
+        {
+            var answer = await service.AskAsync(applicationId, request.Prompt, user, token);
+            return Results.Ok(new { answer, applicationId });
+        }).WithName("QueryPublishedApplicationWithAgent");
 
         runtime.MapPost("/assistant/{applicationId:guid}/ag-ui", async (Guid applicationId,
             HttpRequest request, HttpResponse response, ClaimsPrincipal user,
@@ -103,6 +112,8 @@ public static class PublishedApplicationAiEndpoints
             await service.DeleteFavourite(applicationId, favouriteId, user, token) ? Results.NoContent() : Results.NotFound())
             .WithName("DeletePublishedApplicationFavourite");
     }
+
+    public sealed record PublishedAgentQueryRequest(string Prompt);
 
     private static string ReadId(JsonElement root, string name) =>
         root.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String &&

@@ -1,11 +1,7 @@
 using System.ComponentModel;
-using System.Security.Cryptography;
-using System.Security.Claims;
-using System.Text;
-using System.Text.Json;
 using ModelContextProtocol.Server;
 
-namespace UppaFederation.Builders.Services;
+namespace UppaFederation.Builders.Services.Published;
 
 [McpServerToolType]
 public sealed class PublishedApplicationMcpTools(
@@ -46,6 +42,15 @@ public sealed class PublishedApplicationMcpTools(
         return assistant.QueryMcpData(applicationId, objectKey, fieldKeys, filters, take, user!, cancellationToken);
     }
 
+    /// <summary>
+    /// Logs a published-app MCP tool call with the user, application, sanitized arguments, and argument hash.
+    /// </summary>
+    /// <remarks>Uses the user's name identifier claim or subject claim; defaults to "unknown" when neither is
+    /// available.</remarks>
+    /// <param name="tool">The name of the MCP tool that was called.</param>
+    /// <param name="applicationId">The identifier of the published application.</param>
+    /// <param name="user">The principal that called the MCP tool.</param>
+    /// <param name="arguments">The arguments supplied to the MCP tool.</param>
     private void LogCall(string tool, Guid applicationId, ClaimsPrincipal user, object arguments)
     {
         var userId = user.FindFirstValue(ClaimTypes.NameIdentifier) ?? user.FindFirstValue("sub") ?? "unknown";
@@ -55,6 +60,11 @@ public sealed class PublishedApplicationMcpTools(
             tool, userId, applicationId, arguments, argumentHash);
     }
 
+    /// <summary>
+    /// Ensures that a published-app user is signed in.
+    /// </summary>
+    /// <param name="user">The principal representing the published-app user.</param>
+    /// <exception cref="UnauthorizedAccessException">The principal is null or not authenticated.</exception>
     private static void EnsureAuthenticated(ClaimsPrincipal? user)
     {
         if (user?.Identity?.IsAuthenticated != true)

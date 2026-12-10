@@ -6,9 +6,18 @@ using Json.Schema;
 
 namespace UppaFederation.Designer.Contracts;
 
+/// <summary>
+/// Provides schema retrieval, cron normalization, and validation for designer definitions.
+/// </summary>
 public static partial class DesignerDefinitionValidator
 {
     private static readonly Dictionary<string, JsonSchema> Schemas = Load();
+
+    /// <summary>
+    /// Gets the JSON schema for the specified kind.
+    /// </summary>
+    /// <param name="kind">The kind of schema to retrieve.</param>
+    /// <returns>The JSON schema for the specified kind; otherwise, null if the kind is not defined.</returns>
     public static string? GetSchema(string kind)
     {
         if (!Schemas.ContainsKey(kind)) return null;
@@ -18,6 +27,13 @@ public static partial class DesignerDefinitionValidator
         node["$ref"] = $"#/$defs/{kind}";
         return node.ToJsonString();
     }
+
+    /// <summary>
+    /// Loads the process, schedule, and email JSON schemas.
+    /// </summary>
+    /// <remarks>Loads the designer schema from the assembly manifest resource and builds a schema for each
+    /// supported kind.</remarks>
+    /// <returns>A dictionary containing the named JSON schemas.</returns>
     private static Dictionary<string, JsonSchema> Load()
     {
         using var stream = typeof(DesignerDefinitionValidator).Assembly.GetManifestResourceStream("sortePlatform.Designer.Contracts.designer.schema.json")!;
@@ -30,6 +46,15 @@ public static partial class DesignerDefinitionValidator
             return JsonSchema.Build(root.RootElement.Clone(), new BuildOptions { SchemaRegistry = new SchemaRegistry() });
         });
     }
+
+    /// <summary>
+    /// Validates a designer definition against the registered document kind schema and kind-specific rules.
+    /// </summary>
+    /// <remarks>Returns one of the unsupported-kind, size-or-duplicate-property, or schema-validation errors
+    /// before evaluating kind-specific rules.</remarks>
+    /// <param name="kind">The document kind.</param>
+    /// <param name="value">The JSON document to validate.</param>
+    /// <returns>Validation error messages, or an empty array when the definition is valid.</returns>
     public static string[] Validate(string kind, JsonElement value)
     {
         if (!Schemas.TryGetValue(kind, out var schema)) return ["Unsupported document kind."];
@@ -49,6 +74,13 @@ public static partial class DesignerDefinitionValidator
         return errors.Take(100).ToArray();
     }
 
+    /// <summary>
+    /// Normalizes a cron expression to five-field minute precision.
+    /// </summary>
+    /// <param name="expression">The cron expression to normalize.</param>
+    /// <returns>The normalized five-field cron expression.</returns>
+    /// <exception cref="ArgumentException">A six-field expression has nonzero seconds, or the expression is not a valid five-field cron expression.</exception>
+
     public static string NormalizeCron(string expression)
     {
         var fields = expression.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
@@ -62,6 +94,11 @@ public static partial class DesignerDefinitionValidator
         return normalized;
     }
 
+    /// <summary>
+    /// Validates the structure and content of an email template.
+    /// </summary>
+    /// <param name="value">The JSON element containing the email template definition.</param>
+    /// <param name="errors">The list that receives validation error messages.</param>
     private static void ValidateEmail(JsonElement value, List<string> errors)
     {
         var variables = value.GetProperty("variables").EnumerateArray().Select(x => x.GetString()!).ToHashSet();
@@ -90,6 +127,11 @@ public static partial class DesignerDefinitionValidator
         }
     }
 
+    /// <summary>
+    /// Validates the process structure and records validation errors.
+    /// </summary>
+    /// <param name="value">The process JSON to validate.</param>
+    /// <param name="errors">The collection that receives validation errors.</param>
     private static void ValidateProcess(JsonElement value, List<string> errors)
     {
         var nodes = value.GetProperty("nodes").EnumerateArray().ToArray();
@@ -124,6 +166,16 @@ public static partial class DesignerDefinitionValidator
             if (!reached.SetEquals(ids)) errors.Add("All nodes must be reachable from start.");
         }
     }
+
+    /// <summary>
+    /// Determines whether a JSON value satisfies nesting, element, and duplicate-property limits.
+    /// </summary>
+    /// <remarks>Nesting is limited to 24 levels and traversal is limited to 10,000 visited values.</remarks>
+    /// <param name="value">The JSON value to validate.</param>
+    /// <param name="depth">The current nesting depth.</param>
+    /// <param name="count">The cumulative number of JSON values visited. Incremented by this method and recursively validated.</param>
+    /// <returns><see langword="true"/> when the JSON value remains within the supported limits and contains no duplicate object
+    /// property names; otherwise, <see langword="false"/>.</returns>
     private static bool Bounded(JsonElement value, int depth, ref int count)
     {
         if (depth > 24 || ++count > 10000) return false;

@@ -1,4 +1,4 @@
-namespace UppaFederation.Builders.Services;
+namespace UppaFederation.Builders.Services.AI;
 
 public sealed record AiGatewayResponse(string Provider, string? Content, IReadOnlyList<object> Sources);
 
@@ -18,6 +18,14 @@ public sealed class AiGatewayService(
     AuditService audit,
     IHttpContextAccessor accessor)
 {
+    /// <summary>
+    /// Completes a knowledge-chat request using tenant knowledge and the configured inference policy.
+    /// </summary>
+    /// <param name="request">The tenant, prompt, and optional knowledge query.</param>
+    /// <param name="token">A cancellation token that cancels the operation.</param>
+    /// <returns>A gateway response containing the provider, generated content, and matching knowledge sources.</returns>
+    /// <exception cref="ArgumentException">Thrown when the tenant identifier or prompt is missing, or the prompt or knowledge query exceeds the supported
+    /// size limit.</exception>
     public async Task<AiGatewayResponse> CompleteAsync(AiPromptRequest request, CancellationToken token)
     {
         if (request.TenantId == Guid.Empty || string.IsNullOrWhiteSpace(request.Prompt))
@@ -46,6 +54,15 @@ public sealed class AiGatewayService(
         return new AiGatewayResponse(result.Provider, result.Content, sources);
     }
 
+    /// <summary>
+    /// Records an AI request completion audit event.
+    /// </summary>
+    /// <param name="tenantId">The identifier of the tenant associated with the audit event.</param>
+    /// <param name="provider">The AI provider used for the request.</param>
+    /// <param name="sourceCount">The number of sources used by the request.</param>
+    /// <param name="outcome">The outcome of the AI request.</param>
+    /// <param name="token">The cancellation token for the operation.</param>
+    /// <returns>A task that represents the asynchronous audit operation.</returns>
     private Task RecordAudit(Guid tenantId, string provider, int sourceCount, string outcome, CancellationToken token) =>
         audit.Record(new CreateAuditEventRequest(tenantId, "ai.request.completed", "ai", null,
             JsonSerializer.Serialize(new { provider, sourceCount, outcome })),

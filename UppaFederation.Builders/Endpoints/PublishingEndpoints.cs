@@ -1,6 +1,6 @@
 using UppaFederation.Builders.Contracts;
 using UppaFederation.Builders.Endpoints.Application;
-using UppaFederation.Builders.Services;
+using UppaFederation.Builders.Services.Published;
 
 namespace UppaFederation.Builders.Endpoints;
 
