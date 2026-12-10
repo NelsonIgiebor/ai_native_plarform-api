@@ -16,7 +16,6 @@
 *.userprefs
 
 .angular/*
-*.md
 *.txt
 
 3rdpartylicenses.txt
@@ -359,18 +358,11 @@ healthchecksdb
 /UppaFederation.Builders/wwwroot
 /UppaFederation.DesignerStudio/wwwroot
 /UppaFederation.PortalWeb/wwwroot
-/UppaFederation.Portal/wwwroot 
+/UppaFederation.Portal/wwwroot
 /.vs/*
-/.agents/*
-/docs/*
-AGENTS.md
 /UppaFederation.AppHost/Readme.txt
 
 # Local configuration and credentials. Keep sanitized examples in source control.
-**/appsettings.json
-**/appsettings.*.json
-!**/appsettings.example.json
-!**/appsettings.*.example.json
 **/secrets.json
 **/secrets.*.json
 **/secrets.yaml
@@ -381,11 +373,8 @@ AGENTS.md
 !.env.*.example
 
 # Local databases, runtime state, and service data.
-*.db
 *.db-shm
 *.db-wal
-*.sqlite
-*.sqlite3
 *.sqlite-shm
 *.sqlite-wal
 **/n8n-data/
@@ -402,9 +391,3 @@ AGENTS.md
 *.tfstate
 *.tfstate.*
 *.plan
-
-# Local databases, runtime state, and service data.
-UppaFederation.DesignerStudio/Contents/Data/sorteDesignStudio.db-shm
-UppaFederation.DesignerStudio/Contents/Data/sorteDesignStudio.db-wal
-
-UppaFederation.AppHost/aspire-output/server/
