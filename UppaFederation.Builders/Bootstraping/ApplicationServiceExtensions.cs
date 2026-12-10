@@ -105,10 +105,6 @@ public static class ApplicationServiceExtensions
         });
         builder.Services.AddHttpClient("blob-documents", client => client.Timeout = TimeSpan.FromMinutes(2));
 
-        builder.Services.AddDbContextFactory<BuilderDbContext>(options =>
-            options.UseNpgsql(builderDatabaseConnection,
-                npgsql => npgsql.UseVector()
-                    .UseQuerySplittingBehavior(QuerySplittingBehavior.SplitQuery)));
         builder.Services.AddPlatformOutboxDispatcher<BuilderDbContext>();
 
         builder.Services.AddDbContext<TenantRuntimeDbContext>(options =>
