@@ -1,17 +1,36 @@
-using UppaFederation.Builders.Contracts;
-using UppaFederation.Builders.Data.Entities;
-using UppaFederation.Builders.Data.Enums;
-using Microsoft.EntityFrameworkCore;
+ 
 using Microsoft.EntityFrameworkCore.Storage;
 using System.Data;
-using System.Globalization;
-using System.Text.Json;
+using System.Globalization; 
 
 namespace UppaFederation.Builders.Services;
 
+/// <summary>
+/// Provides rule definition management, validation, evaluation, and trigger processing for tenant applications.
+/// </summary>
+/// <param name="db">The database context for builder data and rule definitions.</param>
+/// <param name="runtime">The service that evaluates rule definitions.</param>
+/// <param name="audit">The service that records rule-related audit events.</param>
+/// <param name="accessor">The accessor for the current HTTP context.</param>
+/// <param name="queue">The queue for platform events.</param>
+/// <param name="logger">The logger for rule processing and validation.</param>
 public sealed class RuleDefinitionService(BuilderDbContext db, RulesRuntimeService runtime, AuditService audit,
     IHttpContextAccessor accessor, PlatformEventQueue queue, ILogger<RuleDefinitionService> logger)
 {
+    /// <summary>
+    /// Creates a rule-trigger outbox event with an identifier derived from its tenant, object, record, event name, and
+    /// version.
+    /// </summary>
+    /// <remarks>Events with the same tenant, object, record, event name, and record version receive the same
+    /// identifier.</remarks>
+    /// <param name="tenantId">The identifier of the tenant associated with the event.</param>
+    /// <param name="objectId">The identifier of the object associated with the event.</param>
+    /// <param name="eventName">The name of the event.</param>
+    /// <param name="recordId">The identifier of the record that triggered the event.</param>
+    /// <param name="recordVersion">The version of the triggering record.</param>
+    /// <param name="dataJson">The event data in JSON format.</param>
+    /// <param name="actorUserId">The identifier of the user who triggered the event, or null if unavailable.</param>
+    /// <returns>A rule-trigger outbox event populated with the supplied values.</returns>
     public BuilderRuleTriggerOutbox CreateRuleTriggerEvent(Guid tenantId, Guid objectId, string eventName,
         Guid recordId, int recordVersion, string dataJson, string? actorUserId)
     {
@@ -30,6 +49,12 @@ public sealed class RuleDefinitionService(BuilderDbContext db, RulesRuntimeServi
         };
     }
 
+    /// <summary>
+    /// Processes an outbox trigger by evaluating matching rules and queueing their actions.
+    /// </summary>
+    /// <param name="trigger">The trigger outbox event to process.</param>
+    /// <param name="token">The cancellation token for the operation.</param>
+    /// <returns>A task that represents the asynchronous operation.</returns>
     public async Task ProcessTriggerOutboxAsync(BuilderRuleTriggerOutbox trigger, CancellationToken token)
     {
         var rules = await db.Rules.AsNoTracking()
@@ -73,6 +98,18 @@ public sealed class RuleDefinitionService(BuilderDbContext db, RulesRuntimeServi
         }
     }
 
+    /// <summary>
+    /// Validates record data against enabled validation rules bound to the specified object.
+    /// </summary>
+    /// <param name="tenantId">The tenant that owns the object and its validation rules.</param>
+    /// <param name="objectId">The object whose record data is being validated.</param>
+    /// <param name="eventName">The event associated with the record write.</param>
+    /// <param name="dataJson">The JSON data to validate.</param>
+    /// <param name="token">A token to cancel the asynchronous operation.</param>
+    /// <param name="previousDataJson">The previous record data as JSON, if available.</param>
+    /// <returns>A list of validation error messages; the list is empty when no validation errors are found or the object does
+    /// not exist in the tenant.</returns>
+    /// <exception cref="InvalidOperationException">An enabled validation rule bound to the object is invalid.</exception>
     public async Task<IReadOnlyList<string>> ValidateRecordWriteAsync(Guid tenantId, Guid objectId,
         string eventName, string dataJson, CancellationToken token, string? previousDataJson = null)
     {
@@ -112,6 +149,19 @@ public sealed class RuleDefinitionService(BuilderDbContext db, RulesRuntimeServi
         return errors;
     }
 
+    /// <summary>
+    /// Validates aggregate rules for a proposed record write.
+    /// </summary>
+    /// <param name="runtimeContext">The tenant runtime database context with an active record-write transaction.</param>
+    /// <param name="tenantId">The ID of the tenant that owns the record.</param>
+    /// <param name="objectId">The ID of the object being written.</param>
+    /// <param name="eventName">The event name used to select applicable aggregate validations.</param>
+    /// <param name="dataJson">The proposed record data in JSON format.</param>
+    /// <param name="currentRecordId">The ID of the record being updated, or null when creating a record.</param>
+    /// <param name="token">A token to monitor cancellation requests.</param>
+    /// <returns>A read-only list of validation error messages; an empty list indicates that the proposed write passes aggregate
+    /// validation.</returns>
+    /// <exception cref="InvalidOperationException">The runtime context has no active transaction, or an enabled aggregate validation rule is invalid.</exception>
     public async Task<IReadOnlyList<string>> ValidateAggregateRecordWriteAsync(TenantRuntimeDbContext runtimeContext,
         Guid tenantId, Guid objectId, string eventName, string dataJson, Guid? currentRecordId, CancellationToken token)
     {
@@ -171,6 +221,16 @@ public sealed class RuleDefinitionService(BuilderDbContext db, RulesRuntimeServi
         return errors;
     }
 
+    /// <summary>
+    /// Reads the aggregate total for records matching the specified tenant, object, and grouping criteria.
+    /// </summary>
+    /// <param name="runtimeContext">The tenant runtime database context.</param>
+    /// <param name="tenantId">The identifier of the tenant whose records are included.</param>
+    /// <param name="objectId">The identifier of the object whose records are included.</param>
+    /// <param name="excludedRecordId">The optional record identifier to exclude from the total.</param>
+    /// <param name="check">The aggregate rule check specifying the field to sum and grouping criteria.</param>
+    /// <param name="token">A cancellation token for the database operation.</param>
+    /// <returns>The sum of numeric values in the specified field, or zero when no matching numeric values exist.</returns>
     private static async Task<decimal> ReadAggregateTotalAsync(TenantRuntimeDbContext runtimeContext,
         Guid tenantId, Guid objectId, Guid? excludedRecordId, RulesRuntimeService.AggregateRuleCheck check,
         CancellationToken token)
@@ -201,6 +261,13 @@ public sealed class RuleDefinitionService(BuilderDbContext db, RulesRuntimeServi
         }
     }
 
+    /// <summary>
+    /// Creates a parameter with the specified name, value, and database type, then adds it to the command.
+    /// </summary>
+    /// <param name="command">The command to add the parameter to.</param>
+    /// <param name="name">The parameter name.</param>
+    /// <param name="value">The value to assign to the parameter.</param>
+    /// <param name="type">The database type to assign to the parameter.</param>
     private static void AddParameter(System.Data.Common.DbCommand command, string name, object value, DbType type)
     {
         var parameter = command.CreateParameter();
@@ -210,6 +277,20 @@ public sealed class RuleDefinitionService(BuilderDbContext db, RulesRuntimeServi
         command.Parameters.Add(parameter);
     }
 
+    /// <summary>
+    /// Creates outbox events for published workflows that match a record event.
+    /// </summary>
+    /// <remarks>Workflows with invalid trigger definitions are logged and skipped.</remarks>
+    /// <param name="tenantId">The tenant that owns the object and workflows.</param>
+    /// <param name="objectId">The object associated with the record event.</param>
+    /// <param name="eventName">The record event name; only "record.created" and "record.updated" are processed.</param>
+    /// <param name="recordId">The ID of the affected record.</param>
+    /// <param name="recordVersion">The version of the affected record.</param>
+    /// <param name="dataJson">The record event data in JSON format.</param>
+    /// <param name="actorUserId">The ID of the user who caused the event, if available.</param>
+    /// <param name="token">A cancellation token for the asynchronous database queries.</param>
+    /// <param name="excludedWorkflowId">The ID of a workflow to exclude, if specified.</param>
+    /// <returns>The outbox events for matching published workflows, or an empty list if none match.</returns>
     public async Task<IReadOnlyList<BuilderWorkflowTriggerOutbox>> CreateWorkflowTriggerEventsAsync(
         Guid tenantId, Guid objectId, string eventName, Guid recordId, int recordVersion, string dataJson,
         string? actorUserId, CancellationToken token, Guid? excludedWorkflowId = null)
@@ -252,6 +333,16 @@ public sealed class RuleDefinitionService(BuilderDbContext db, RulesRuntimeServi
         }
         return events;
     }
+    /// <summary>
+    /// Creates a rule for an application.
+    /// </summary>
+    /// <param name="request">The rule details, including the tenant and application identifiers.</param>
+    /// <param name="user">The user creating the rule.</param>
+    /// <param name="token">The cancellation token for the asynchronous operation.</param>
+    /// <returns>The created rule.</returns>
+    /// <exception cref="KeyNotFoundException">The application was not found for the specified tenant.</exception>
+    /// <exception cref="ArgumentException">The rule key, name, or definition is missing or exceeds supported size limits, or the definition is invalid.</exception>
+    /// <exception cref="InvalidOperationException">A rule with the same key already exists in the application.</exception>
     public async Task<BuilderRule> CreateAsync(CreateRuleRequest request, System.Security.Claims.ClaimsPrincipal user, CancellationToken token)
     {
         var application = await db.Applications.SingleOrDefaultAsync(x =>
@@ -278,6 +369,16 @@ public sealed class RuleDefinitionService(BuilderDbContext db, RulesRuntimeServi
         return rule;
     }
 
+    /// <summary>
+    /// Lists the rules associated with an application in a tenant.
+    /// </summary>
+    /// <param name="tenantId">The tenant identifier.</param>
+    /// <param name="applicationId">The application identifier.</param>
+    /// <param name="user">The principal requesting the rules.</param>
+    /// <param name="token">The cancellation token.</param>
+    /// <returns>A task that represents the asynchronous operation. The task result contains the matching rules ordered by name.</returns>
+    /// <exception cref="KeyNotFoundException">The application was not found for the specified tenant.</exception>
+    /// <exception cref="UnauthorizedAccessException">The principal cannot view rules for the application.</exception>
     public async Task<List<BuilderRule>> ListAsync(Guid tenantId, Guid applicationId,
         System.Security.Claims.ClaimsPrincipal user, CancellationToken token)
     {
@@ -291,6 +392,18 @@ public sealed class RuleDefinitionService(BuilderDbContext db, RulesRuntimeServi
             .OrderBy(x => x.Name).ToListAsync(token);
     }
 
+    /// <summary>
+    /// Updates an existing builder rule and records the updated rule version.
+    /// </summary>
+    /// <param name="tenantId">The identifier of the tenant that owns the rule.</param>
+    /// <param name="ruleId">The identifier of the rule to update.</param>
+    /// <param name="request">The values to apply to the rule.</param>
+    /// <param name="user">The principal requesting the update.</param>
+    /// <param name="token">The cancellation token for the operation.</param>
+    /// <returns>The updated builder rule.</returns>
+    /// <exception cref="KeyNotFoundException">The rule or tenant and rule association was not found.</exception>
+    /// <exception cref="InvalidOperationException">The rule changed after it was loaded or a rule with the requested key already exists in the application.</exception>
+    /// <exception cref="ArgumentException">The required rule values are missing or the rule metadata exceeds supported size limits.</exception>
     public async Task<BuilderRule> UpdateAsync(Guid tenantId, Guid ruleId, UpdateRuleRequest request, System.Security.Claims.ClaimsPrincipal user, CancellationToken token)
     {
         var rule = await db.Rules.SingleOrDefaultAsync(x => x.Id == ruleId && x.TenantId == tenantId, token) ?? throw new KeyNotFoundException("Rule was not found.");
@@ -316,6 +429,16 @@ public sealed class RuleDefinitionService(BuilderDbContext db, RulesRuntimeServi
         await db.SaveChangesAsync(token); await RecordAudit(tenantId, "rule.updated", rule.Id, token); return rule;
     }
 
+    /// <summary>
+    /// Lists the recent versions of a rule for a tenant.
+    /// </summary>
+    /// <param name="tenantId">The identifier of the tenant that owns the rule.</param>
+    /// <param name="ruleId">The identifier of the rule.</param>
+    /// <param name="user">The principal requesting the rule history.</param>
+    /// <param name="token">The token used to cancel the operation.</param>
+    /// <returns>The rule versions, ordered from newest to oldest, limited to 100 entries.</returns>
+    /// <exception cref="KeyNotFoundException">The rule or application was not found for the tenant.</exception>
+    /// <exception cref="UnauthorizedAccessException">The principal is not authorized to view the application's rule history.</exception>
     public async Task<IReadOnlyList<RuleVersionSummary>> ListVersionsAsync(Guid tenantId, Guid ruleId,
         System.Security.Claims.ClaimsPrincipal user, CancellationToken token)
     {
@@ -338,6 +461,19 @@ public sealed class RuleDefinitionService(BuilderDbContext db, RulesRuntimeServi
             .ToListAsync(token);
     }
 
+    /// <summary>
+    /// Restores a rule to a specified historical revision and creates a new rule version.
+    /// </summary>
+    /// <param name="tenantId">The identifier of the tenant that owns the rule.</param>
+    /// <param name="ruleId">The identifier of the rule to restore.</param>
+    /// <param name="revision">The revision number of the rule version to restore.</param>
+    /// <param name="expectedVersion">The rule version expected before restoration, or zero to skip the version check.</param>
+    /// <param name="user">The principal performing the restoration.</param>
+    /// <param name="token">The cancellation token.</param>
+    /// <returns>The restored and updated rule.</returns>
+    /// <exception cref="KeyNotFoundException">Thrown when the rule or requested rule version is not found.</exception>
+    /// <exception cref="InvalidOperationException">Thrown when the expected rule version does not match, the snapshot key conflicts with another rule, or the
+    /// snapshot definition is invalid.</exception>
     public async Task<BuilderRule> RestoreVersionAsync(Guid tenantId, Guid ruleId, int revision,
         int expectedVersion, System.Security.Claims.ClaimsPrincipal user, CancellationToken token)
     {
@@ -366,6 +502,15 @@ public sealed class RuleDefinitionService(BuilderDbContext db, RulesRuntimeServi
         return rule;
     }
 
+    /// <summary>
+    /// Deletes a rule and records the deletion.
+    /// </summary>
+    /// <remarks>The caller must have permission to manage rules for the tenant.</remarks>
+    /// <param name="tenantId">The tenant that owns the rule.</param>
+    /// <param name="ruleId">The identifier of the rule to delete.</param>
+    /// <param name="user">The user requesting the deletion.</param>
+    /// <param name="token">The cancellation token.</param>
+    /// <returns><see langword="true"/> if the rule was deleted; otherwise, <see langword="false"/>.</returns>
     public async Task<bool> DeleteAsync(Guid tenantId, Guid ruleId, System.Security.Claims.ClaimsPrincipal user, CancellationToken token)
     {
         var rule = await db.Rules.SingleOrDefaultAsync(x => x.Id == ruleId && x.TenantId == tenantId, token);
@@ -381,6 +526,18 @@ public sealed class RuleDefinitionService(BuilderDbContext db, RulesRuntimeServi
         db.Rules.Remove(rule); await db.SaveChangesAsync(token); await RecordAudit(tenantId, "rule.deleted", ruleId, token); return true;
     }
 
+    /// <summary>
+    /// Evaluates a rule against the supplied JSON data for an application tenant.
+    /// </summary>
+    /// <remarks>An evaluation is not performed when the rule is disabled.</remarks>
+    /// <param name="tenantId">The identifier of the tenant that owns the rule.</param>
+    /// <param name="ruleId">The identifier of the rule to evaluate.</param>
+    /// <param name="dataJson">The JSON data to evaluate against the rule definition.</param>
+    /// <param name="user">The principal requesting rule evaluation.</param>
+    /// <param name="token">A cancellation token that can stop the evaluation.</param>
+    /// <returns>The rule evaluation response.</returns>
+    /// <exception cref="KeyNotFoundException">The rule or its application was not found for the specified tenant.</exception>
+    /// <exception cref="UnauthorizedAccessException">The principal cannot view or evaluate rules for the application.</exception>
     public async Task<EvaluateRulesResponse> EvaluateAsync(Guid tenantId, Guid ruleId, string dataJson, System.Security.Claims.ClaimsPrincipal user, CancellationToken token)
     {
         var rule = await db.Rules.AsNoTracking().SingleOrDefaultAsync(x => x.Id == ruleId && x.TenantId == tenantId, token) ?? throw new KeyNotFoundException("Rule was not found.");
@@ -394,6 +551,15 @@ public sealed class RuleDefinitionService(BuilderDbContext db, RulesRuntimeServi
         return await runtime.EvaluateAsync(new EvaluateRulesRequest(tenantId, rule.DefinitionJson, dataJson), user, token);
     }
 
+    /// <summary>
+    /// Executes a rule for the specified tenant and queues the resulting actions.
+    /// </summary>
+    /// <param name="request">The rule execution request.</param>
+    /// <param name="user">The claims principal executing the rule.</param>
+    /// <param name="token">The cancellation token.</param>
+    /// <returns>The rule evaluation response.</returns>
+    /// <exception cref="KeyNotFoundException">Thrown when the requested rule does not exist.</exception>
+    /// <exception cref="InvalidOperationException">Thrown when the rule contains a record field update action that must execute from a persisted record event.</exception>
     public async Task<EvaluateRulesResponse> ExecuteAsync(ExecuteRuleRequest request, System.Security.Claims.ClaimsPrincipal user, CancellationToken token)
     {
         var rule = await db.Rules.AsNoTracking().SingleOrDefaultAsync(x => x.Id == request.RuleId && x.TenantId == request.TenantId, token)
@@ -424,6 +590,20 @@ public sealed class RuleDefinitionService(BuilderDbContext db, RulesRuntimeServi
         return result;
     }
 
+    /// <summary>
+    /// Queues the actions defined for a rule execution and enqueues each queued platform event.
+    /// </summary>
+    /// <param name="ruleId">The identifier of the rule.</param>
+    /// <param name="applicationId">The identifier of the application.</param>
+    /// <param name="tenantId">The identifier of the tenant.</param>
+    /// <param name="objectId">The identifier of the related object, when available.</param>
+    /// <param name="recordId">The identifier of the related record, when available.</param>
+    /// <param name="dataJson">The JSON data associated with the rule trigger.</param>
+    /// <param name="definitionJson">The JSON rule definition containing the actions to queue.</param>
+    /// <param name="triggeredByUserId">The identifier of the user who triggered the rule, when available.</param>
+    /// <param name="token">A cancellation token for the asynchronous operation.</param>
+    /// <param name="triggerOutboxId">The identifier of the trigger outbox event used to deduplicate queued actions.</param>
+    /// <returns>A task that represents the asynchronous queueing operation.</returns>
     private async Task QueueActionsAsync(Guid ruleId, Guid applicationId, Guid tenantId, Guid? objectId, Guid? recordId,
         string dataJson, string definitionJson, string? triggeredByUserId, CancellationToken token,
         Guid? triggerOutboxId = null)
@@ -467,9 +647,27 @@ public sealed class RuleDefinitionService(BuilderDbContext db, RulesRuntimeServi
             await queue.Enqueue(new PlatformEvent(evt.Id, evt.TenantId, evt.Type, evt.PayloadJson, evt.CreatedAt), token);
     }
 
+    /// <summary>
+    /// Creates a deterministic <see cref="Guid"/> from an identity.
+    /// </summary>
+    /// <param name="identity">The identity used to generate the GUID.</param>
+    /// <returns>A deterministic GUID derived from the SHA-256 hash of the UTF-8 representation of <paramref name="identity"/>.</returns>
     private static Guid DeterministicEventId(string identity) => new(
         System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(identity)).AsSpan(0, 16));
 
+    /// <summary>
+    /// Builds a serialized payload for a supported rule action.
+    /// </summary>
+    /// <param name="action">The rule action configuration.</param>
+    /// <param name="ruleId">The identifier of the rule.</param>
+    /// <param name="applicationId">The identifier of the application.</param>
+    /// <param name="objectId">The identifier of the target data object.</param>
+    /// <param name="recordId">The identifier of the triggering record.</param>
+    /// <param name="dataJson">The JSON payload data associated with the rule execution.</param>
+    /// <param name="definition">The rule definition containing fallback configuration.</param>
+    /// <param name="triggeredByUserId">The identifier of the user who triggered the rule.</param>
+    /// <returns>A JSON-serialized payload for the rule action.</returns>
+    /// <exception cref="InvalidOperationException">Thrown when a required record or object binding is missing, or the action type is unsupported.</exception>
     private static string BuildActionPayload(JsonElement action, Guid ruleId, Guid applicationId, Guid? objectId, Guid? recordId,
         string dataJson, JsonElement definition, string? triggeredByUserId)
     {
@@ -518,9 +716,25 @@ public sealed class RuleDefinitionService(BuilderDbContext db, RulesRuntimeServi
         throw new InvalidOperationException($"Rule action '{type}' is not supported.");
     }
 
+    /// <summary>
+    /// Records an audit event for a rule.
+    /// </summary>
+    /// <param name="tenantId">The identifier of the tenant associated with the audit event.</param>
+    /// <param name="eventType">The type of audit event to record.</param>
+    /// <param name="ruleId">The identifier of the rule associated with the audit event.</param>
+    /// <param name="token">A token that can cancel the audit operation.</param>
+    /// <returns>A task that represents the asynchronous audit operation.</returns>
     private Task RecordAudit(Guid tenantId, string eventType, Guid ruleId, CancellationToken token) =>
         audit.Record(new CreateAuditEventRequest(tenantId, eventType, "rule", ruleId, null), accessor.HttpContext?.User ?? new System.Security.Claims.ClaimsPrincipal(), accessor.HttpContext?.TraceIdentifier, token);
 
+    /// <summary>
+    /// Creates a version snapshot of a builder rule.
+    /// </summary>
+    /// <param name="rule">The builder rule to snapshot.</param>
+    /// <param name="revision">The revision number assigned to the version.</param>
+    /// <param name="changeType">The type of change represented by the version.</param>
+    /// <param name="actorId">The identifier of the user who created the version, or null.</param>
+    /// <returns>A new builder rule version containing the rule snapshot and change metadata.</returns>
     public static BuilderRuleVersion CreateVersion(BuilderRule rule, int revision, string changeType, string? actorId) => new()
     {
         TenantId = rule.TenantId,
@@ -534,7 +748,16 @@ public sealed class RuleDefinitionService(BuilderDbContext db, RulesRuntimeServi
         ChangeType = changeType,
         CreatedByUserId = actorId
     };
-
+     
+    /// <summary>
+    /// Ensures the specified application belongs to the tenant and verifies that the user can manage its rules.
+    /// </summary>
+    /// <param name="user">The claims principal requesting rule management.</param>
+    /// <param name="tenantId">The identifier of the tenant that owns the application.</param>
+    /// <param name="applicationId">The identifier of the application whose rules are being managed.</param>
+    /// <param name="token">A cancellation token that cancels the operation.</param>
+    /// <returns>A task that represents the asynchronous authorization operation.</returns>
+    /// <exception cref="KeyNotFoundException">The application was not found for the specified tenant.</exception>
     private async Task EnsureCanManageRulesAsync(System.Security.Claims.ClaimsPrincipal user, Guid tenantId,
         Guid applicationId, CancellationToken token)
     {
@@ -544,6 +767,12 @@ public sealed class RuleDefinitionService(BuilderDbContext db, RulesRuntimeServi
         EnsureCanManageRules(user, application);
     }
 
+    /// <summary>
+    /// Ensures the user is authorized to manage rule definitions for the application.
+    /// </summary>
+    /// <param name="user">The user whose permissions are checked.</param>
+    /// <param name="application">The application whose rule definitions are managed.</param>
+    /// <exception cref="UnauthorizedAccessException">The user is not authorized to change rule definitions for the application.</exception>
     private static void EnsureCanManageRules(System.Security.Claims.ClaimsPrincipal user, BuilderApplication application)
     {
         if (ApplicationEditingPolicy.CanEdit(user, application) ||
@@ -552,6 +781,15 @@ public sealed class RuleDefinitionService(BuilderDbContext db, RulesRuntimeServi
         throw new UnauthorizedAccessException("You cannot change rule definitions for this application.");
     }
 
+    /// <summary>
+    /// Validates that an object's field references in a rule definition belong to the specified application and tenant.
+    /// </summary>
+    /// <param name="db">The builder database context.</param>
+    /// <param name="application">The builder application that owns the rule.</param>
+    /// <param name="definitionJson">The JSON document containing the rule's object and field references.</param>
+    /// <param name="token">The token used to cancel asynchronous operations.</param>
+    /// <returns>A task that represents the asynchronous validation operation.</returns>
+    /// <exception cref="ArgumentException">Thrown when the referenced data object does not belong to the specified application and tenant.</exception>
     internal static async Task ValidateObjectFieldReferencesAsync(BuilderDbContext db, BuilderApplication application, string definitionJson,
         CancellationToken token)
     {
@@ -569,6 +807,16 @@ public sealed class RuleDefinitionService(BuilderDbContext db, RulesRuntimeServi
         RulesRuntimeService.ValidateFieldCompatibility(definitionJson, fieldTypes);
     }
 
+    /// <summary>
+    /// Validates the workflow, field, and notification action references in a rule definition.
+    /// </summary>
+    /// <param name="db">The builder database context used to verify referenced entities.</param>
+    /// <param name="tenantId">The identifier of the tenant that owns the rule.</param>
+    /// <param name="applicationId">The identifier of the application that owns the rule.</param>
+    /// <param name="definitionJson">The JSON representation of the rule definition.</param>
+    /// <param name="token">The cancellation token for asynchronous database operations.</param>
+    /// <returns>A task that completes after all action references are validated.</returns>
+    /// <exception cref="ArgumentException">An action references a workflow, data field, or application user that is not valid for the rule and tenant.</exception>
     internal static async Task ValidateActionReferencesAsync(BuilderDbContext db, Guid tenantId,
         Guid applicationId, string definitionJson, CancellationToken token)
     {

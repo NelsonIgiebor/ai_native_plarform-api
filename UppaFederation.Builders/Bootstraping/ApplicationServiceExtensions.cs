@@ -337,6 +337,8 @@ public static class ApplicationServiceExtensions
         builder.Services.AddScoped<PublishedApplicationAiService>();
         builder.Services.AddUppaAssistantHarness();
         builder.Services.AddScoped<IAssistantToolProvider, PublishedApplicationAssistantToolProvider>();
+        builder.Services.AddScoped<PolicyAwareAgentChatClientFactory>();
+        builder.Services.AddScoped<PublishedApplicationAgentService>();
         builder.Services.AddScoped<BusinessVocabularyStore>();
         builder.Services.AddScoped<FeatureFlagService>();
         builder.Services.AddScoped<RulesRuntimeService>();

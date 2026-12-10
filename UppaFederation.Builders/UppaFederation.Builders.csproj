@@ -29,6 +29,7 @@
 		<PackageReference Include="Cronos" />
 		<PackageReference Include="Microsoft.AspNetCore.OpenApi" />
 		<PackageReference Include="Microsoft.Extensions.AI" />
+		<PackageReference Include="Microsoft.Agents.AI.OpenAI" />
 		<PackageReference Include="NAudio" />
 		<PackageReference Include="Scalar.AspNetCore" />
 
@@ -109,6 +110,7 @@
 		<Folder Include="logs\" />
 		<Folder Include="Metadata\" />
 		<Folder Include="LocalData\" />
+		<Folder Include="Services\AI\" />
 	</ItemGroup>
 
 	<ItemGroup>
