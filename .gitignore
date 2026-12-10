@@ -22,8 +22,6 @@
 
 artifacts/
 artifacts/*
-docs/
-docs/*
 TODO/
 TODO/*
 private-docs/*
@@ -391,3 +389,5 @@ healthchecksdb
 *.tfstate
 *.tfstate.*
 *.plan
+UppaFederation.DesignerStudio/Contents/Data/uppaDesignStudio.db
+UppaFederation.DesignerStudio/Data/Data/uppaDesignStudio.db
