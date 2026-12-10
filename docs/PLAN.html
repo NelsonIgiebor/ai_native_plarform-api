@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+        <html>
+        <head>
+            <meta charset="UTF-8">
+            <title>Documentation Plan &amp; Tracker</title>
+            <style>
+/* From extension vscode.github */
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Microsoft Corporation. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+.vscode-dark img[src$=\#gh-light-mode-only],
+.vscode-light img[src$=\#gh-dark-mode-only],
+.vscode-high-contrast:not(.vscode-high-contrast-light) img[src$=\#gh-light-mode-only],
+.vscode-high-contrast-light img[src$=\#gh-dark-mode-only] {
+	display: none;
+}
+
+</style>
+            
+        <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/Microsoft/vscode/extensions/markdown-language-features/media/markdown.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/Microsoft/vscode/extensions/markdown-language-features/media/highlight.css">
+<style>
+            body {
+                font-family: -apple-system, BlinkMacSystemFont, 'Segoe WPC', 'Segoe UI', system-ui, 'Ubuntu', 'Droid Sans', sans-serif;
+                font-size: 14px;
+                line-height: 1.6;
+            }
+        </style>
+        <style>
+.task-list-item {
+    list-style-type: none;
+}
+
+.task-list-item-checkbox {
+    margin-left: -20px;
+    vertical-align: middle;
+    pointer-events: none;
+}
+</style>
+<style>
+:root {
+  --color-note: #0969da;
+  --color-tip: #1a7f37;
+  --color-warning: #9a6700;
+  --color-severe: #bc4c00;
+  --color-caution: #d1242f;
+  --color-important: #8250df;
+}
+
+</style>
+<style>
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-note: #2f81f7;
+    --color-tip: #3fb950;
+    --color-warning: #d29922;
+    --color-severe: #db6d28;
+    --color-caution: #f85149;
+    --color-important: #a371f7;
+  }
+}
+
+</style>
+<style>
+.markdown-alert {
+  padding: 0.5rem 1rem;
+  margin-bottom: 16px;
+  color: inherit;
+  border-left: .25em solid #888;
+}
+
+.markdown-alert>:first-child {
+  margin-top: 0
+}
+
+.markdown-alert>:last-child {
+  margin-bottom: 0
+}
+
+.markdown-alert .markdown-alert-title {
+  display: flex;
+  font-weight: 500;
+  align-items: center;
+  line-height: 1
+}
+
+.markdown-alert .markdown-alert-title .octicon {
+  margin-right: 0.5rem;
+  display: inline-block;
+  overflow: visible !important;
+  vertical-align: text-bottom;
+  fill: currentColor;
+}
+
+.markdown-alert.markdown-alert-note {
+  border-left-color: var(--color-note);
+}
+
+.markdown-alert.markdown-alert-note .markdown-alert-title {
+  color: var(--color-note);
+}
+
+.markdown-alert.markdown-alert-important {
+  border-left-color: var(--color-important);
+}
+
+.markdown-alert.markdown-alert-important .markdown-alert-title {
+  color: var(--color-important);
+}
+
+.markdown-alert.markdown-alert-warning {
+  border-left-color: var(--color-warning);
+}
+
+.markdown-alert.markdown-alert-warning .markdown-alert-title {
+  color: var(--color-warning);
+}
+
+.markdown-alert.markdown-alert-tip {
+  border-left-color: var(--color-tip);
+}
+
+.markdown-alert.markdown-alert-tip .markdown-alert-title {
+  color: var(--color-tip);
+}
+
+.markdown-alert.markdown-alert-caution {
+  border-left-color: var(--color-caution);
+}
+
+.markdown-alert.markdown-alert-caution .markdown-alert-title {
+  color: var(--color-caution);
+}
+
+</style>
+        
+        </head>
+        <body class="vscode-body vscode-light">
+            <span id="markdown-mermaid" aria-hidden="true" data-config="{&quot;darkModeTheme&quot;:&quot;vscode&quot;,&quot;lightModeTheme&quot;:&quot;vscode&quot;,&quot;maxTextSize&quot;:50000,&quot;clickDrag&quot;:&quot;alt&quot;,&quot;showControls&quot;:&quot;onHoverOrFocus&quot;,&quot;resizable&quot;:true,&quot;maxHeight&quot;:&quot;&quot;,&quot;interactiveEditing&quot;:false}"></span>
+				<h1 id="documentation-plan--tracker">Documentation Plan &amp; Tracker</h1>
+<p>Read this first in every documentation session (human or agent). Update the inventory and the log at the end of each session.</p>
+<h2 id="rules">Rules</h2>
+<ul>
+<li>Never read anything under <code>D:\Work\uppaplatform\exclude</code> (outside the repos). Skip <code>code/_to_delete</code>.</li>
+<li>Docs are in English. Confluence (Turkish) is upstream and read-only for us.</li>
+<li>Jira: the gap matrix only <em>suggests</em> epics/stories; the team creates issues.</li>
+<li>The old <code>design-docs/</code> folder is discarded. Existing <code>AGENTS.md</code> files are hints only, until replaced by <code>CLAUDE.md</code>.</li>
+<li>Agent tooling: Claude Code (<code>CLAUDE.md</code>). Others later.</li>
+<li>Every claim about code cites a file path; unchecked claims are marked <strong>UNVERIFIED</strong>.</li>
+</ul>
+<h2 id="upstream-sources">Upstream sources</h2>
+<table>
+<thead>
+<tr>
+<th>Source</th>
+<th>Confluence ID</th>
+<th>Version read</th>
+<th>Read on</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>01. Ürün Vizyonumuz ve Hedefimiz</td>
+<td>1703937</td>
+<td>v2</td>
+<td>2026-12-08</td>
+</tr>
+<tr>
+<td>02. Canonical Model – İhtiyaç Analizi</td>
+<td>3768321</td>
+<td>v1</td>
+<td>2026-12-08</td>
+</tr>
+<tr>
+<td>03. Semantic Layer ve Business Vocabulary – İhtiyaç Analizi</td>
+<td>4423683</td>
+<td>v1</td>
+<td>2026-12-08</td>
+</tr>
+<tr>
+<td>Şekil 1 – ERP Bağımsız Ortak Veri Modeli (whiteboard)</td>
+<td>3866625</td>
+<td>v6</td>
+<td>2026-12-08</td>
+</tr>
+<tr>
+<td>Reference architecture v3.1 (PNG)</td>
+<td><code>code/docs/reference-architecture-v3.1.png</code>, outside git</td>
+<td>—</td>
+<td>2026-12-08</td>
+</tr>
+<tr>
+<td>AI Platform MVP Detaylı Kapsam.xlsx (Product Owner)</td>
+<td><a href="http://claude.ai">claude.ai</a> project file, uploaded 2026-12-08; gone from the project by 2026-12-10 — master location TBD (Q-MVP-5)</td>
+<td>—</td>
+<td>2026-12-09</td>
+</tr>
+</tbody>
+</table>
+<p>Sync routine: check page versions → re-read only changed pages → update requirement IDs (add / change / deprecate) → list affected design docs and gaps → deliver as one reviewable change.</p>
+<h2 id="inventory">Inventory</h2>
+<p>Status: <code>not started</code> · <code>in progress</code> · <code>draft</code> · <code>review</code> · <code>current</code></p>
+<table>
+<thead>
+<tr>
+<th>ID</th>
+<th>Doc</th>
+<th>Path</th>
+<th>Status</th>
+<th>Depends on</th>
+<th>Next action</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>D0</td>
+<td>Setup: map, plan, templates</td>
+<td><code>README.md</code>, <code>PLAN.md</code>, <code>templates/</code></td>
+<td>current</td>
+<td>—</td>
+<td>—</td>
+</tr>
+<tr>
+<td>D1</td>
+<td>Code inventory (working notes)</td>
+<td><code>_work/inventory/{platform-core,builder-runtime,integration-knowledge-ai,clients}.md</code></td>
+<td>current (2026-12-08)</td>
+<td>—</td>
+<td>Re-run for an area when its code changes a lot</td>
+</tr>
+<tr>
+<td>D2</td>
+<td>Glossary</td>
+<td><code>product/glossary.md</code></td>
+<td>draft</td>
+<td>D1</td>
+<td>Fill remaining <code>TBD</code> code names</td>
+</tr>
+<tr>
+<td>D3</td>
+<td>Requirements catalog (PV 13, CM 21, SL 21, MVP 18)</td>
+<td><code>requirements/*.md</code></td>
+<td>draft</td>
+<td>—</td>
+<td>Q-CM-1..4 and Q-SL-3 answered in chat; check they reach Confluence at next sync. Open: Q-SL-1 (§2.4 in progress), Q-SL-2 (suspended until the portal joins), Q-SL-4 retention period and export target (deferred, not urgent)</td>
+</tr>
+<tr>
+<td>D4</td>
+<td>Platform overview + whiteboard</td>
+<td><code>architecture/overview.md</code>, <a href="https://claude.ai/artifact/PezYeMPM2QN58A3ziuXzoC">whiteboard</a></td>
+<td>draft</td>
+<td>D1, D3</td>
+<td>Team review</td>
+</tr>
+<tr>
+<td>D5</td>
+<td>Canonical Model design</td>
+<td><code>design/canonical-model.md</code></td>
+<td>draft</td>
+<td>D1, D3, D4</td>
+<td>Team decides ADR-001 and ADR-002 (written, proposed); answer Q-T1..6</td>
+</tr>
+<tr>
+<td>D6</td>
+<td>Gap matrix + suggested epics</td>
+<td><code>status/gap-matrix.md</code></td>
+<td>draft</td>
+<td>D5</td>
+<td>Team creates Jira epics; add keys</td>
+</tr>
+<tr>
+<td>D6b</td>
+<td>Known issues and traps</td>
+<td><code>status/known-issues.md</code></td>
+<td>draft</td>
+<td>D1</td>
+<td>Triage High items (KI-01, 02, 03, 20, 21, 22)</td>
+</tr>
+<tr>
+<td>D7</td>
+<td><code>CLAUDE.md</code> for api, builder, designstudio</td>
+<td>repo roots; old <code>AGENTS.md</code> now point to them</td>
+<td>draft</td>
+<td>D1, D4</td>
+<td>Api docs and <code>CLAUDE.md</code> committed in <code>bb41f9b</code>; commit the client <code>CLAUDE.md</code> files</td>
+</tr>
+<tr>
+<td>D10</td>
+<td>Authorization and data access design</td>
+<td><code>design/authorization-and-data-access.md</code></td>
+<td>draft (verified 2026-12-10: 55 claims, 13 corrected)</td>
+<td>D1, MVP-07</td>
+<td>Team reviews phase A (MVP-07 window 10–24.12.2026); decide Q-AU-1..5</td>
+</tr>
+<tr>
+<td>D1b</td>
+<td>Inventory: authorization; organization and workflow</td>
+<td><code>_work/inventory/{authorization,organization-workflow}.md</code></td>
+<td>current (2026-12-10, master 9c9a34e)</td>
+<td>—</td>
+<td>—</td>
+</tr>
+<tr>
+<td>D13</td>
+<td>Deployment models (SaaS, on-prem, hybrid)</td>
+<td><code>architecture/deployment-models.md</code></td>
+<td>draft (2026-12-10)</td>
+<td>D1, D4</td>
+<td>Verify; product answers Q-OP-1..4, 6, 7 (Q-OP-1 decides whether the integration agent is on the critical path)</td>
+</tr>
+<tr>
+<td>D12</td>
+<td>Semantic Layer + AI intent catalog design</td>
+<td><code>design/semantic-layer.md</code></td>
+<td>draft (verified 2026-12-10: ~55 claims, 13 corrected)</td>
+<td>D1, D3, D10</td>
+<td>PO answers Q-SL-5..8 (intent list by end of December); team review</td>
+</tr>
+<tr>
+<td>D11</td>
+<td>ADR-004 organization and delegation</td>
+<td><code>adr/ADR-004-organization-and-delegation.md</code></td>
+<td>proposed (2026-12-10)</td>
+<td>D1b, D10</td>
+<td>Team decision; answer Q-ORG-1..6; then G1 stories for MVP-06/08/09</td>
+</tr>
+<tr>
+<td>D9</td>
+<td>ADR-001 shared entities, ADR-002 standard operations</td>
+<td><code>adr/</code></td>
+<td>proposed</td>
+<td>D5</td>
+<td>Team decision; then set status <code>accepted</code> and update D5</td>
+</tr>
+<tr>
+<td>D8</td>
+<td>Independent verification of D4–D7</td>
+<td>—</td>
+<td>current</td>
+<td>D4–D7</td>
+<td>Done 2026-12-08: ~170 claims checked, 22 corrections applied</td>
+</tr>
+</tbody>
+</table>
+<p>Next, when a task needs them: ADR-005 record attributes and data scopes (from authorization design §3, after ADR-004 is decided) · ADR-007 integration agent (if Q-OP-1 says SaaS) · ADR-003 (one connector framework) · ADR-006 (modular projects) · AI Gateway and AI authorization · Metadata repository/runtime · Multi-tenancy and security · project READMEs · getting-started guide.</p>
+<h2 id="open-items">Open items</h2>
+<ul>
+<li><code>Api/.gitignore</code> was changed in <code>61059e9</code>: docs are committed (<code>bb41f9b</code>), but the <code>appsettings*.json</code> ignore rules were removed too. Restore them before anything else is committed (KI-01).</li>
+<li>Documentation audit of 2026-12-10 (<code>code/docs/documentation-audit-report.md</code>): verified items applied (KI-71..79, SL-14 partial, AppHost and gitignore drift, ADR-001 key constraints, Semantic Layer MVP cut, MVP summary rows, Q-MVP-7/8). Unverified client and runtime claims are listed at the end of <code>status/known-issues.md</code> for triage.</li>
+<li>Status summary for the PO (Turkish, Claude Doc): <a href="https://claude.ai/artifact/1ExkFR8sphodrXJgimH5Sh">Uppa Platform — Genel Durum Özeti</a>. Plain-language state per pilot area, top risks, proposed parallel roadmap to the end-of-January launch, and the five decisions needed from the PO. Keep in step with the decision list.</li>
+<li>Team decision list (Turkish, Claude Doc): <a href="https://claude.ai/artifact/8GMY3J6WDxAmRYFX6uPQy2">uppaplatform — Karar Bekleyen Konular</a>. Collects the open questions for the PO and the team, each with our proposal and a Karar dropdown. When an item is decided, record it in the English docs (requirements answers, ADR status, gap matrix) and set the row in the doc.</li>
+<li>Team approval of the documentation strategy (Claude Doc &quot;uppaplatform — Dokümantasyon Stratejisi Önerisi&quot;).</li>
+<li>Owner of the English doc set: TBD.</li>
+<li>Branch <code>feature/logo-b2b-v2</code> (adapter SDK, Logo B2B, tests, KI-02 and KI-22 fixes) is not merged; docs describe <code>master</code> and mark branch facts.</li>
+<li><code>Clients/SortePlatformPortal</code> (admin portal, incl. business-knowledge admin screens) joins the project about a week after 2026-12-08. Then: inventory it, add its <code>CLAUDE.md</code>, update the overview, and revisit SL-18/SL-19 (Q-SL-2).</li>
+<li>Reference architecture PNG lives outside git (<code>code/docs/</code>): copy into <code>architecture/</code> when docs are committed.</li>
+</ul>
+<h2 id="session-log">Session log</h2>
+<ul>
+<li>2026-12-08 — Strategy drafted and shortened for the team (Claude Doc). Created this structure. Code inventory by 4 parallel agents (platform core, builder/runtime, integration/knowledge/AI, clients). Wrote requirements catalog, glossary, platform overview + whiteboard, Canonical Model design, gap matrix, known issues, 3 × <code>CLAUDE.md</code>. Independent verification: ~170 claims checked against code, 3 wrong and 16 imprecise claims and 2 omissions fixed. Code snapshot moved to master 5aa9099.</li>
+<li>2026-12-08 (evening) — Wrote ADR-001 and ADR-002 (proposed); they had only been named as candidates. Checked master ff0cbee: package versioning and PortalWeb cleanup only, no change to documented facts.</li>
+<li>2026-12-08 (late) — Recorded team answers to Q-CM-1..4 and Q-SL-1..4 in requirements, design, ADRs and gap matrix. New open: Q-CM-6 (budget ownership), Q-SL-4 retention.</li>
+<li>2026-12-08 (late) — Q-CM-6 answered (budget mastered in platform). Q-SL-4: scheduled export + purge, period open. SortePlatformPortal confirmed as the admin portal, joining in about a week.</li>
+<li>2026-12-10 — Added requirements/mvp-scope.md (MVP-01..18 from the PO's spreadsheet). Decisions: Phase 1 entity set = union of MVP-13 objects and Q-CM-4; rules engine exists and is extended; Logo via MaliAdaptör (ADR-002 updated). New epics S5, M1, G1, O1. Open: Q-MVP-1..6, Q-T4 (MaliAdaptör purchase-side endpoints), Q-T7 (SaaS reachability), Q-T8 (MaliAdaptör ownership/licensing).</li>
+<li>2026-12-10 — Wrote design/authorization-and-data-access.md from two new inventories (authorization; organization and workflow). Added KI-51..65; epics A0 (authorization fixes, now) and S2 rewritten; G1 widened. Next: ADR-004 organization model.</li>
+<li>2026-12-10 — Applied the authorization design verification (55 claims, 13 corrected). Wrote ADR-004 (one organization model from the HR module tables, one delegation model; proposed) with Q-ORG-1..6; added KI-66. Renumbered ADR candidates: ADR-005 record attributes and data scopes, ADR-006 modular projects (was &quot;ADR-004&quot; in the ADR index).</li>
+<li>2026-12-10 — Wrote design/semantic-layer.md (semantic model, one expression language, semantic query service, closed intent catalog with 12 proposed purchasing intents, per-intent MCP tools, audit). Checked Confluence: pages unchanged since 2026-12-07; no AI catalog document found (Q-MVP-4 stays open). Added KI-67..70. Noted: a staged, uncommitted <code>Api/.gitignore</code> change removes the <code>*.md</code>, <code>/docs/*</code> and <code>AGENTS.md</code> ignores (unblocks docs) and also the <code>appsettings*.json</code> ignores (KI-01 risk).</li>
+<li>2026-12-10 — Wrote architecture/deployment-models.md (one codebase with SaaS/on-prem profiles, release bundle, per-install secrets, migrator, signed template import, local AI, integration agent for hybrid). Blocker found: secrets in images and shared keys make any on-prem delivery unsafe until KI-01/KI-05 are fixed. New epic H1 (candidate), ADR-007 candidate; Q-T7 has a proposal.</li>
+<li>2026-12-10 — Created the Turkish decision list as a Claude Doc (6 priority items, 20 product questions with the proposed AI question list, 13 team questions, 5 security items, deferred items).</li>
+<li>2026-12-10 — Reviewed the independent documentation audit. Verified and applied: app users locked out at gateway and default policy (KI-71), route tenant id ignored (KI-72), branch drops the catalog proxy (KI-73), rule connector actions without a user (KI-74), AI cannot be switched off (KI-75), Portal without query filters (KI-76), Builders filters off outside HTTP (KI-77), Designer Studio localhost gateway (KI-78), AppHost drift (KI-79); KI-01, KI-43, KI-53 sharpened; SL-14 → partial; ADR-001 key constraints; Semantic Layer MVP cut (intents as query handlers, unification after pilot); MVP summary rows and schedule risk (Q-MVP-7, Q-MVP-8). Not adopted as stated: blanket re-dating of the MVP (product decision, raised as Q-MVP-8); <code>push-prod.bat</code> credentials (not found by pattern check).</li>
+<li>2026-12-10 — Updated the Turkish decision doc after the audit: priority list now 7 items (added Q-MVP-8 calendar split; Q-SL-10 without the budget re-ask), Q-MVP-7 for the process diagrams, Q-ORG-1 = Q-AU-2, new Q-SL-13 (cloud model and KVKK), team items Q-OP-10 (backup and keys), Q-OP-11 (pilot services), KI-40 (CI tests), security table with KI-71, KI-72, KI-20/21. The Markdown export in <code>code/docs/</code> is now out of date; the Claude Doc is the source.</li>
+<li>2026-12-10 (evening) — Target changed by the team lead: launch and first customer pilot at the end of January / first weeks of February 2027 (spreadsheet said 31 May 2027), with Nelson and the team lead orchestrating agent-driven parallel work. MaliAdaptör: largely ready, a few purchase operations being added in parallel (Q-T4 de-risked). Updated: summary doc for the PO (Claude Doc &quot;Uppa Platform — Genel Durum Özeti&quot;, roadmap redrawn as parallel streams), decision doc deadlines, mvp-scope target, phase tables in authorization, Semantic Layer and deployment docs, ADR-002 and canonical-model Q-T4.</li>
+</ul>
+
+            
+            
+        </body>
+        </html>
