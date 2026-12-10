@@ -1,0 +1,252 @@
+using System.Collections.Concurrent;
+using System.Net.Http.Headers;
+using System.Text.RegularExpressions;
+using Microsoft.Data.SqlClient;
+using Microsoft.Extensions.Options;
+using Newtonsoft.Json;
+using UppaFederation.Integrations.Logo.Responses.Base;
+using UppaFederation.Integrations.Logo.Responses.Token;
+
+namespace UppaFederation.Integrations.Logo.Providers;
+
+/// <summary>
+/// Resolves firm and period settings from configuration and obtains Logo REST access tokens, cached per firm
+/// (a Logo REST token is issued for one firm).
+/// </summary>
+public partial class ConfigLogoSettingProvider : ILogoSettingProvider
+{
+    public const string HttpClientName = "logo-token";
+
+    private readonly LogoOptions options;
+    private readonly IHttpClientFactory httpClientFactory;
+    private readonly ILogger<ConfigLogoSettingProvider> logger;
+    private readonly string connectionString;
+    private readonly ConcurrentDictionary<int, SemaphoreSlim> gates = new();
+    private readonly ConcurrentDictionary<int, GetTokenLogoResponse> tokens = new();
+
+    public ConfigLogoSettingProvider(IOptions<LogoOptions> options, IHttpClientFactory httpClientFactory, ILogger<ConfigLogoSettingProvider> logger)
+    {
+        this.options = options.Value;
+        this.httpClientFactory = httpClientFactory;
+        this.logger = logger;
+        connectionString = BuildConnectionString(this.options);
+    }
+
+    public bool SkipCertificateValidation => options.SkipCertificateValidation;
+
+    public IReadOnlyList<GetTokenLogoResponse> GetFirms()
+    {
+        var list = new List<GetTokenLogoResponse>();
+        foreach (var number in FirmNumbers())
+            if (TryResolve(number, null, out var settings, out _)) list.Add(settings);
+        return list;
+    }
+
+    public BaseLogoResponse<GetTokenLogoResponse> GetDbSetting(int? firmNumber = null, int? periodNumber = null)
+    {
+        var response = new BaseLogoResponse<GetTokenLogoResponse>();
+        if (TryResolve(firmNumber, periodNumber, out var settings, out var error))
+        {
+            response.Data = settings;
+            response.IsSuccessful = true;
+        }
+        else
+        {
+            response.Message = error;
+        }
+        return response;
+    }
+
+    public async Task<BaseLogoResponse<GetTokenLogoResponse>> GetLogoSettingAsync(int? firmNumber = null, int? periodNumber = null)
+    {
+        var response = GetDbSetting(firmNumber, periodNumber);
+        if (!response.IsSuccessful) return response;
+
+        var settings = response.Data;
+        try
+        {
+            var token = await GetTokenAsync(settings.FirmNumber);
+            settings.access_token = token.access_token;
+            settings.token_type = token.token_type;
+            settings.expires_in = token.expires_in;
+            settings.refresh_token = token.refresh_token;
+            settings.asclient_id = token.asclient_id;
+            settings.userName = token.userName;
+            settings.firmNo = token.firmNo;
+            settings.sessionId = token.sessionId;
+            settings.dbName = token.dbName;
+            settings.logoDB = token.logoDB;
+            settings.isLoginEx = token.isLoginEx;
+            settings.isLogoPlugin = token.isLogoPlugin;
+            settings.idmToken = token.idmToken;
+            settings.issued = token.issued;
+            settings.expires = token.expires;
+            settings.ExpiresDate = token.ExpiresDate;
+        }
+        catch (Exception e)
+        {
+            response.IsSuccessful = false;
+            response.Data = null!;
+            response.Message = e.Message;
+        }
+        return response;
+    }
+
+    private async Task<GetTokenLogoResponse> GetTokenAsync(int firmNumber)
+    {
+        if (tokens.TryGetValue(firmNumber, out var cached) && cached.ExpiresDate > DateTime.UtcNow.AddMinutes(1))
+            return cached;
+
+        var gate = gates.GetOrAdd(firmNumber, _ => new SemaphoreSlim(1, 1));
+        await gate.WaitAsync();
+        try
+        {
+            if (tokens.TryGetValue(firmNumber, out cached) && cached.ExpiresDate > DateTime.UtcNow.AddMinutes(1))
+                return cached;
+
+            if (string.IsNullOrWhiteSpace(options.ApiUrl))
+                throw new InvalidOperationException("Logo:ApiUrl is not configured.");
+
+            var client = httpClientFactory.CreateClient(HttpClientName);
+            using var request = new HttpRequestMessage(HttpMethod.Post, options.ApiUrl.TrimEnd('/') + "/token")
+            {
+                Content = new FormUrlEncodedContent(new Dictionary<string, string>
+                {
+                    ["grant_type"] = "password",
+                    ["username"] = options.ApiUserName,
+                    ["firmno"] = firmNumber.ToString(),
+                    ["password"] = options.ApiPassword
+                })
+            };
+            if (!string.IsNullOrEmpty(options.ClientBasicAuth))
+                request.Headers.Authorization = new AuthenticationHeaderValue("Basic", options.ClientBasicAuth);
+
+            using var httpResponse = await client.SendAsync(request);
+            var body = await httpResponse.Content.ReadAsStringAsync();
+            if (!httpResponse.IsSuccessStatusCode)
+            {
+                // The body may echo the request; keep it short and never log it.
+                logger.LogWarning("Logo token request for firm {Firm} failed with HTTP {Status}", firmNumber, (int)httpResponse.StatusCode);
+                throw new InvalidOperationException(
+                    $"Logo token request failed ({(int)httpResponse.StatusCode}): {Truncate(body, 300)}");
+            }
+
+            // Newtonsoft on purpose: GetTokenLogoResponse has both "dbName" and "DbName",
+            // which System.Text.Json rejects when matching names case-insensitively.
+            var token = JsonConvert.DeserializeObject<GetTokenLogoResponse>(body) ?? new GetTokenLogoResponse();
+            if (string.IsNullOrEmpty(token.access_token))
+                throw new InvalidOperationException("Logo token response has no access_token.");
+
+            token.ExpiresDate = DateTime.UtcNow.AddSeconds(token.expires_in > 0 ? token.expires_in : 300);
+            tokens[firmNumber] = token;
+            return token;
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    private IEnumerable<int> FirmNumbers()
+    {
+        if (options.FirmNumber > 0) yield return options.FirmNumber;
+        foreach (var firm in options.Firms)
+            if (firm.Number > 0 && firm.Number != options.FirmNumber) yield return firm.Number;
+    }
+
+    private bool TryResolve(int? firmNumber, int? periodNumber, out GetTokenLogoResponse settings, out string error)
+    {
+        settings = null!;
+        var firm = firmNumber ?? options.FirmNumber;
+        if (firm is < 1 or > 999)
+        {
+            error = firmNumber is null
+                ? "Logo:FirmNumber is not configured."
+                : $"firmNumber must be between 1 and 999 (got {firm}).";
+            return false;
+        }
+
+        int defaultPeriod;
+        string? warehouses;
+        if (firm == options.FirmNumber)
+        {
+            defaultPeriod = options.PeriodNumber;
+            warehouses = options.WareHouseNumber;
+        }
+        else
+        {
+            var extra = options.Firms.FirstOrDefault(f => f.Number == firm);
+            if (extra is null)
+            {
+                error = $"Logo firm {firm} is not served by this adapter (add it to Logo:Firms).";
+                return false;
+            }
+            defaultPeriod = extra.PeriodNumber;
+            warehouses = extra.WareHouseNumber;
+        }
+
+        var period = periodNumber ?? defaultPeriod;
+        if (period is < 1 or > 99)
+        {
+            error = periodNumber is null
+                ? $"No period is configured for Logo firm {firm}."
+                : $"periodNumber must be between 1 and 99 (got {period}).";
+            return false;
+        }
+
+        warehouses = string.IsNullOrWhiteSpace(warehouses) ? "0" : warehouses.Replace(" ", "");
+        // Warehouse numbers are written into SQL text (IN (...)), so only a list of integers is accepted.
+        if (!WarehouseList().IsMatch(warehouses))
+        {
+            error = $"Warehouse setting '{warehouses}' of Logo firm {firm} must be a comma-separated list of numbers.";
+            return false;
+        }
+
+        settings = new GetTokenLogoResponse
+        {
+            ApiUrl = options.ApiUrl.TrimEnd('/'),
+            ApiUserName = options.ApiUserName,
+            ApiPassword = options.ApiPassword,
+            DbUrl = options.DbUrl,
+            DbName = options.DbName,
+            DbUserName = options.DbUserName,
+            DbPassword = options.DbPassword,
+            FirmNumber = firm,
+            PeriodNumber = period,
+            WareHouseNumber = warehouses,
+            IsDefaultFirm = firm == options.FirmNumber,
+            CommandTimeoutSeconds = options.DbCommandTimeoutSeconds > 0 ? options.DbCommandTimeoutSeconds : 60,
+            ConnectionString = connectionString
+        };
+        error = "";
+        return true;
+    }
+
+    private static string BuildConnectionString(LogoOptions options)
+    {
+        var builder = new SqlConnectionStringBuilder
+        {
+            DataSource = options.DbUrl,
+            InitialCatalog = options.DbName,
+            Encrypt = options.DbEncrypt ? SqlConnectionEncryptOption.Mandatory : SqlConnectionEncryptOption.Optional,
+            TrustServerCertificate = options.DbTrustServerCertificate,
+            ApplicationName = "Uppa Logo Adapter"
+        };
+        if (string.IsNullOrWhiteSpace(options.DbUserName))
+        {
+            builder.IntegratedSecurity = true;
+        }
+        else
+        {
+            builder.UserID = options.DbUserName;
+            builder.Password = options.DbPassword;
+        }
+        return builder.ConnectionString;
+    }
+
+    private static string Truncate(string text, int length) =>
+        text.Length <= length ? text : text[..length] + "…";
+
+    [GeneratedRegex(@"^-?\d{1,4}(,-?\d{1,4})*$")]
+    private static partial Regex WarehouseList();
+}

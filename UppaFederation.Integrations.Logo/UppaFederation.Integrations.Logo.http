@@ -1,0 +1,78 @@
+@Host = http://localhost:5004
+# Copy Security:ApiKey from secrets.json (never commit a real key here).
+@ApiKey = paste-api-key-here
+
+GET {{Host}}/health
+
+###
+
+GET {{Host}}/api/info
+X-Api-Key: {{ApiKey}}
+
+###
+
+GET {{Host}}/api/companies
+X-Api-Key: {{ApiKey}}
+
+###
+
+GET {{Host}}/api/warehouses
+X-Api-Key: {{ApiKey}}
+
+###
+
+GET {{Host}}/api/units?take=20
+X-Api-Key: {{ApiKey}}
+
+###
+
+GET {{Host}}/api/suppliers?take=20
+X-Api-Key: {{ApiKey}}
+
+###
+
+GET {{Host}}/api/materials?take=20
+X-Api-Key: {{ApiKey}}
+
+###
+
+GET {{Host}}/api/services?cardType=1&take=20
+X-Api-Key: {{ApiKey}}
+
+###
+
+GET {{Host}}/api/stock-balances?take=20
+X-Api-Key: {{ApiKey}}
+
+###
+
+GET {{Host}}/api/purchase-orders?openOnly=true&includeLines=true&take=10
+X-Api-Key: {{ApiKey}}
+
+###
+
+GET {{Host}}/api/purchase-invoices?includeLines=true&take=10
+X-Api-Key: {{ApiKey}}
+
+###
+
+# Creates a purchase order in Logo. Sending it twice returns the first order (same PlatformReference).
+POST {{Host}}/api/purchase-orders
+X-Api-Key: {{ApiKey}}
+Content-Type: application/json
+
+{
+  "PlatformReference": "UPPA-PO-TEST-0001",
+  "SupplierCode": "320.01.001",
+  "Note": "Uppa test siparişi",
+  "Lines": [
+    { "Type": 0, "Code": "MLZ-001", "Quantity": 10, "Price": 12.5, "DueDate": "2027-01-15" }
+  ]
+}
+
+###
+
+GET {{Host}}/api/products?take=5
+X-Api-Key: {{ApiKey}}
+
+###

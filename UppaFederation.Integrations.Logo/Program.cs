@@ -1,45 +1,85 @@
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Options;
+using UppaFederation.Integrations.Logo.Endpoints;
+using UppaFederation.Integrations.Logo.Providers;
+using UppaFederation.Integrations.Logo.Services;
+using UppaFederation.Integrations.Logo.Services.Purchasing;
+
+// Uppa Logo adapter (formerly MaliAdaptör / LogoB2B adapter). Installed in the customer's network next to Logo:
+// reads Logo with SQL, writes through Logo REST, and serves Uppa's IntegrationsApi over HTTP (X-Api-Key).
 var builder = WebApplication.CreateBuilder(args);
 
-builder.AddServiceDefaults();
+// Secrets stay out of appsettings*.json: a git-ignored secrets.json next to the executable, then environment
+// variables (Logo__ApiPassword, Security__ApiKey, ...), then the command line.
+builder.Configuration.AddJsonFile("secrets.json", optional: true, reloadOnChange: false);
+builder.Configuration.AddEnvironmentVariables();
+builder.Configuration.AddCommandLine(args);
 
-// Add services to the container.
-// Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
+// Every /api call needs X-Api-Key; refuse to start without a usable key rather than fail on each request.
+if ((builder.Configuration["Security:ApiKey"]?.Trim().Length ?? 0) < 16)
+    throw new InvalidOperationException("Security:ApiKey must be set (at least 16 characters), e.g. as environment variable Security__ApiKey.");
+
+builder.AddServiceDefaults();
 builder.Services.AddOpenApi();
+// Field names exactly as declared (IsSuccessful, DataList, INTERNAL_REFERENCE, ...): Uppa's adapter definition uses them verbatim.
+builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.PropertyNamingPolicy = null);
+builder.Services.AddProblemDetails();
+builder.Services.AddExceptionHandler<BadRequestExceptionHandler>();
+
+builder.Services.AddOptions<LogoOptions>()
+    .Bind(builder.Configuration.GetSection(LogoOptions.SectionName))
+    .Validate(o => o.FirmNumber is >= 1 and <= 999, "Logo:FirmNumber must be between 1 and 999.")
+    .Validate(o => o.PeriodNumber is >= 1 and <= 99, "Logo:PeriodNumber must be between 1 and 99.")
+    .Validate(o => !string.IsNullOrWhiteSpace(o.DbUrl) && !string.IsNullOrWhiteSpace(o.DbName), "Logo:DbUrl and Logo:DbName are required.")
+    .Validate(o => o.Firms.All(f => f.Number is >= 1 and <= 999 && f.PeriodNumber is >= 1 and <= 99),
+        "Every Logo:Firms entry needs Number (1-999) and PeriodNumber (1-99).")
+    .ValidateOnStart();
+
+builder.Services.AddHttpClient(ConfigLogoSettingProvider.HttpClientName)
+    .ConfigurePrimaryHttpMessageHandler(sp =>
+    {
+        var handler = new HttpClientHandler();
+        if (sp.GetRequiredService<IOptions<LogoOptions>>().Value.SkipCertificateValidation)
+            handler.ServerCertificateCustomValidationCallback = HttpClientHandler.DangerousAcceptAnyServerCertificateValidator;
+        return handler;
+    });
+builder.Services.AddSingleton<ILogoSettingProvider, ConfigLogoSettingProvider>();
+
+// Sales side (contract 1.0)
+builder.Services.AddScoped<CustomerLogoService>();
+builder.Services.AddScoped<ProductLogoService>();
+builder.Services.AddScoped<OrderLogoService>();
+builder.Services.AddScoped<PaymentLogoService>();
+builder.Services.AddScoped<ShippingAddressLogoService>();
+builder.Services.AddScoped<BrandLogoService>();
+builder.Services.AddScoped<CurrencyLogoService>();
+builder.Services.AddScoped<PriceCardLogoService>();
+// Purchase side (contract 1.1)
+builder.Services.AddScoped<OrganizationLogoService>();
+builder.Services.AddScoped<MasterDataLogoService>();
+builder.Services.AddScoped<PurchaseOrderLogoService>();
+builder.Services.AddScoped<PurchaseInvoiceLogoService>();
 
 var app = builder.Build();
 
-app.MapDefaultEndpoints();
+app.UseExceptionHandler();
 
-// Configure the HTTP request pipeline.
+// Liveness only (no Logo call, no details), mapped in every environment: Uppa's connection test calls /health without a key.
+app.MapHealthChecks("/health", new HealthCheckOptions { Predicate = check => check.Tags.Contains("live") });
+app.MapHealthChecks("/alive", new HealthCheckOptions { Predicate = check => check.Tags.Contains("live") });
+
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
 }
 
-app.UseHttpsRedirection();
-
-var summaries = new[]
-{
-    "Freezing", "Bracing", "Chilly", "Cool", "Mild", "Warm", "Balmy", "Hot", "Sweltering", "Scorching"
-};
-
-app.MapGet("/weatherforecast", () =>
-{
-    var forecast =  Enumerable.Range(1, 5).Select(index =>
-        new WeatherForecast
-        (
-            DateOnly.FromDateTime(DateTime.Now.AddDays(index)),
-            Random.Shared.Next(-20, 55),
-            summaries[Random.Shared.Next(summaries.Length)]
-        ))
-        .ToArray();
-    return forecast;
-})
-.WithName("GetWeatherForecast");
+var api = app.MapGroup("/api").AddEndpointFilter<ApiKeyFilter>();
+api.MapCustomerEndpoints();
+api.MapProductEndpoints();
+api.MapOrderEndpoints();
+api.MapPaymentEndpoints();
+api.MapShippingAddressEndpoints();
+api.MapLookupEndpoints();
+api.MapPurchasingEndpoints();
 
 app.Run();
-
-record WeatherForecast(DateOnly Date, int TemperatureC, string? Summary)
-{
-    public int TemperatureF => 32 + (int)(TemperatureC / 0.5556);
-}
