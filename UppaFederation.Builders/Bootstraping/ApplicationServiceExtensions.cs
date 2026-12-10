@@ -1,5 +1,6 @@
 ﻿
 using Microsoft.AspNetCore.Authorization;
+using UppaFederation.Assistant;
 
 namespace UppaFederation.Builders;
 
@@ -334,6 +335,8 @@ public static class ApplicationServiceExtensions
         builder.Services.AddScoped<AiUsageMeter>();
         builder.Services.AddScoped<AiInferenceService>();
         builder.Services.AddScoped<PublishedApplicationAiService>();
+        builder.Services.AddUppaAssistantHarness();
+        builder.Services.AddScoped<IAssistantToolProvider, PublishedApplicationAssistantToolProvider>();
         builder.Services.AddScoped<BusinessVocabularyStore>();
         builder.Services.AddScoped<FeatureFlagService>();
         builder.Services.AddScoped<RulesRuntimeService>();

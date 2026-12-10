@@ -4,7 +4,14 @@ namespace UppaFederation.BusinessVocabulary.Resolution;
 
 public static class BusinessVocabularyComposer
 {
-    /// <summary>Builds a tenant's effective vocabulary without modifying either input release.</summary>
+    /// <summary>
+    /// Composes the effective business vocabulary from the shared vocabulary and an optional tenant vocabulary.
+    /// </summary>
+    /// <remarks>Concept keys are matched case-insensitively.</remarks>
+    /// <param name="shared">The shared business vocabulary.</param>
+    /// <param name="tenant">The tenant business vocabulary, or null to use only the shared vocabulary.</param>
+    /// <returns>The effective business vocabulary with tenant concepts overriding shared concepts.</returns>
+    /// <exception cref="InvalidOperationException">The tenant business vocabulary is not based on the active shared vocabulary version.</exception>
     public static EffectiveBusinessVocabulary Compose(BusinessVocabularyDocument shared,
         TenantBusinessVocabularyDocument? tenant)
     {

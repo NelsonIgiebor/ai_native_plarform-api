@@ -1,5 +1,10 @@
 ﻿namespace UppaFederation.Builders;
 
+/// <summary>
+/// Provides the server's product UUID.
+/// </summary>
+/// <remarks>Returns the UUID from the system DMI product UUID file, or "unknown" when the value is
+/// unavailable.</remarks>
 public class ServerUUID
 {
     private const string ProductUuidPath = "/sys/class/dmi/id/product_uuid";

@@ -23,6 +23,14 @@ public static partial class BusinessVocabularyContextSelector
         "bir", "bu", "da", "de", "gibi", "hangi", "icin", "ile", "mi", "mı", "mu", "mü", "ne", "ve"
     };
 
+    /// <summary>
+    /// Selects vocabulary concepts relevant to a question within the configured limits.
+    /// </summary>
+    /// <param name="vocabulary">The effective business vocabulary to search.</param>
+    /// <param name="question">The question used to rank and select relevant concepts.</param>
+    /// <param name="maxConcepts">The maximum number of concepts to select. Clamped to a range of 1 through 32.</param>
+    /// <param name="maxCharacters">The maximum serialized character count. Clamped to a range of 512 through 32,000.</param>
+    /// <returns>A business vocabulary prompt context containing the selected concepts.</returns>
     public static BusinessVocabularyPromptContext Select(EffectiveBusinessVocabulary vocabulary, string question,
         int maxConcepts = DefaultMaxConcepts, int maxCharacters = DefaultMaxCharacters)
     {
@@ -52,13 +60,35 @@ public static partial class BusinessVocabularyContextSelector
         return Create(vocabulary, selected);
     }
 
+    /// <summary>
+    /// Creates a business vocabulary prompt context with serialized concept definitions.
+    /// </summary>
+    /// <param name="vocabulary">The effective business vocabulary containing the system and tenant versions.</param>
+    /// <param name="concepts">The business concept definitions to include in the context.</param>
+    /// <returns>A business vocabulary prompt context containing the versions, concepts, and serialized context.</returns>
     private static BusinessVocabularyPromptContext Create(EffectiveBusinessVocabulary vocabulary,
         IReadOnlyList<BusinessConceptDefinition> concepts) => new(vocabulary.SystemVersion, vocabulary.TenantVersion,
         concepts, Serialize(vocabulary.SystemVersion, vocabulary.TenantVersion, concepts));
 
+    /// <summary>
+    /// Serializes the system version, optional tenant version, and business concept definitions to JSON.
+    /// </summary>
+    /// <param name="systemVersion">The system version to include in the serialized result.</param>
+    /// <param name="tenantVersion">The optional tenant version to include in the serialized result.</param>
+    /// <param name="concepts">The business concept definitions to include in the serialized result.</param>
+    /// <returns>A JSON string containing the system version, tenant version, and business concepts.</returns>
     private static string Serialize(int systemVersion, int? tenantVersion, IReadOnlyList<BusinessConceptDefinition> concepts) =>
         JsonSerializer.Serialize(new { systemVersion, tenantVersion, concepts }, JsonOptions);
 
+    /// <summary>
+    /// Calculates a relevance score for a business concept against a question.
+    /// </summary>
+    /// <remarks>Combines phrase matches and token overlap across the concept's name, key, synonyms, examples,
+    /// business area, description, and fields.</remarks>
+    /// <param name="concept">The business concept to score.</param>
+    /// <param name="question">The question used to evaluate relevance.</param>
+    /// <param name="queryTokens">The normalized tokens extracted from the question.</param>
+    /// <returns>The relevance score assigned to the concept.</returns>
     private static int Score(BusinessConceptDefinition concept, string question, HashSet<string> queryTokens)
     {
         var score = 0;
@@ -76,12 +106,33 @@ public static partial class BusinessVocabularyContextSelector
         return score;
     }
 
+    /// <summary>
+    /// Scores a query by the presence of a phrase.
+    /// </summary>
+    /// <param name="query">The query to search.</param>
+    /// <param name="phrase">The phrase to locate in the query.</param>
+    /// <param name="weight">The score assigned when the phrase is found.</param>
+    /// <returns>The specified weight when the phrase is found in the query; otherwise, zero.</returns>
     private static int PhraseScore(string query, string phrase, int weight) =>
         !string.IsNullOrWhiteSpace(phrase) && query.Contains(phrase, StringComparison.OrdinalIgnoreCase) ? weight : 0;
 
+    /// <summary>
+    /// Counts the distinct tokens in text that match a query token.
+    /// </summary>
+    /// <remarks>Token matching is performed using ordinal, case-insensitive comparison.</remarks>
+    /// <param name="text">The text whose tokens are evaluated.</param>
+    /// <param name="queryTokens">The set of tokens to match.</param>
+    /// <returns>The number of distinct matching tokens.</returns>
     private static int TokenOverlap(string text, HashSet<string> queryTokens) =>
         Tokens(text).Distinct(StringComparer.OrdinalIgnoreCase).Count(queryTokens.Contains);
 
+    /// <summary>
+    /// Extracts normalized words from text while excluding stop words and short tokens.
+    /// </summary>
+    /// <remarks>Text is normalized using compatibility decomposition and lowercased invariantly before
+    /// matching.</remarks>
+    /// <param name="text">The text to normalize and tokenize.</param>
+    /// <returns>An enumerable containing normalized word tokens of at least two characters.</returns>
     private static IEnumerable<string> Tokens(string text)
     {
         var normalized = text.Normalize(NormalizationForm.FormKC).ToLowerInvariant();
