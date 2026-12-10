@@ -3,8 +3,15 @@ using System.Collections.Concurrent;
 
 namespace UppaFederation.Builders.Hubs;
 
-public class AntChatHub() : Hub, IDisposable
+/// <summary>
+/// Provides SignalR hub operations for managing connection groups and sending messages between tenant clients.
+/// </summary>
+/// <remarks>Tracks active connections and broadcasts connection-count updates to connected clients.</remarks>
+public class UppaChatHub() : Hub, IDisposable
 {
+    /// <summary>
+    /// Maintains connection identifiers grouped by tenant.
+    /// </summary>
     private static readonly ConcurrentDictionary<string, List<string>> TenantConnections = new ConcurrentDictionary<string, List<string>>();
 
     private static int _activeConnections = 0;
