@@ -26,7 +26,7 @@ All facts describe the `master` branches listed in the front matter. Paths are r
 | `ai-native-platform_api` | `Api/` | .NET 11, Aspire, EF Core, PostgreSQL | All backend services and libraries (`UppaFederation.slnx`, 28 projects); these docs |
 | `ai-native-platform-builder` | `Clients/AntsoftBuilder/` | Angular | Builder Studio (designers) and the published-app runtime UI; builds into `Api/UppaFederation.Builders/wwwroot` |
 | `ai-native-platform-designstudio` | `Clients/ANTSoftDesignStudio/` | Angular | Template designer UI; builds into `Api/UppaFederation.DesignerStudio/wwwroot` |
-| (joins the project ~1 week after 2026-12-08) | `Clients/SortePlatformPortal/` | — | Admin portal, including the business-knowledge admin screens. Started by AppHost as `portal-ui` on port 4204 (`Api/UppaFederation.AppHost/Bootstraping/ApplicationServiceRegistrations.cs:264`); **not on disk yet** |
+| (joins the project ~1 week after 2026-12-08) | `Clients/UppaPlatformPortal/` (called SortePlatformPortal so far) | — | Admin portal, including the business-knowledge admin screens. Started by AppHost as `uppa-admin-portal-ui` on port 4204 (`Api/UppaFederation.AppHost/Bootstraping/ApplicationServiceRegistrations.cs:282`); **not on disk yet** |
 
 Naming: code uses `UppaFederation.*`; older names `Sorte` and `ANTSoft`/`antsoft` remain in cookies, headers, exchanges, issuers and folder names (see [glossary](../product/glossary.md)).
 
@@ -70,9 +70,9 @@ Services come from `Api/UppaFederation.AppHost/api-services.json`, ports from ea
 | `payment-service` | PaymentGateway | 11007 | Stripe / Iyzico / PayPal API | in memory |
 | `integrations-service` | IntegrationsApi | 9100 | Stateless connector invocation (Logo Unity REST, REST, read-only SQL) | — |
 
-Infra: one PostgreSQL server (`pgvector/pgvector:pg18`), Redis, RabbitMQ, Ollama. Local only: Seq, a Vault dev server (unused), nginx-proxy-manager, Outline wiki.
+Infra: one PostgreSQL server (`pgvector/pgvector:pg18`, databases Portal, Builder, Blob), Redis, RabbitMQ, Ollama. Also in AppHost: Seq, a dev-mode Vault (unused), nginx-proxy-manager, and MariaDB + Redmine (published with the stack on purpose). Seq, Vault and the proxy are not excluded from the publish manifest (KI-79).
 
-**In the solution but not running:** Identity.Api (next-generation identity with RLS), Rules and Workflows (modular engines), Notifications, KeyVault, Mediator, Integrations.Logo (a WeatherForecast template). See [Two generations](#two-generations-of-code). **On disk but not in the solution:** `UppaFederation.WebSite` (marketing site, still built and pushed as the 9th image by `Api/.github/workflows/deploy-images.yml`) and `UppaFederation.PortalWeb` (static SPA host).
+**In the solution but not running:** Identity.Api (next-generation identity with RLS), Rules and Workflows (modular engines), Notifications, Mediator, Integrations.Logo (a WeatherForecast template). See [Two generations](#two-generations-of-code). **On disk but not in the solution:** `UppaFederation.WebSite` (marketing site, still built and pushed as the 9th image by `Api/.github/workflows/deploy-images.yml`) `UppaFederation.KeyVault` (unreferenced), and `UppaFederation.PortalWeb`, whose source was removed in `ff0cbee` (only `bin/` and `obj/` remain).
 
 ### Request flow
 
@@ -97,7 +97,7 @@ State: **exists** · **partial** · **early** (a first piece exists) · **missin
 | 8 | Enterprise Knowledge Layer — canonical model, vocabulary, semantic layer, knowledge, rules library, vector index | Canonical catalog: the embedded seed has 2 entities (`material`, `supplier`) and SystemAdmins can publish new versions; system-wide and **not linked to app entities** (`Api/UppaFederation.Integrations.Contracts/canonical-models.v1.json`). Business Vocabulary wired, used only as AI prompt grounding (`Api/UppaFederation.BusinessVocabulary`). Knowledge documents + pgvector. No business rules library. | early |
 | 9 | Connector Framework | IntegrationsApi: config-driven operations per tenant and app, transports Logo Unity, REST, read-only SQL. Field and value mappings stored but never applied. Definition/driver SDK only on branch `feature/logo-b2b-v2`. A second, separate HTTP connector system in Builders. | early |
 | 10 | External Enterprise Systems | Logo (Unity REST and SQL); SAP, Canias, Netsis, Workcube fall back to generic REST. | early |
-| — | Perimeter / edge | Gateway authenticates only: no rate limiting, no WAF. | partial |
+| — | Perimeter / edge | Gateway authenticates and routes, with API versioning (`Api/UppaFederation.LoadBalancing/Program.cs:12`). Rate limiting exists only inside Portal and Builders; no WAF. | partial |
 | — | SaaS business & management | Portal: tenant onboarding (SystemAdmin), plans, subscriptions with manual payments; quotas enforced in Builders. PaymentGateway not connected. No marketplace. | partial |
 | — | CI/CD | `Api/.github/workflows/builders-ci.yml` builds only (no tests); `deploy-images.yml` pushes 9 images on branch `deploy`. | partial |
 

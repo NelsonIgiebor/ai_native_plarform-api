@@ -108,7 +108,7 @@ Inference goes through one service, `AiInferenceService`:
 ### Data the purchasing concepts need
 The `purchase-starter` template:
 - has statuses for requests, request lines and orders (order lines have none), and `quantity-received` on order lines (`B/Data/BuiltInPurchaseTemplate.cs:114-205`)
-- has **no expected delivery date on purchase orders or order lines**, so "late order" cannot be computed. The date-like fields that exist (`needed-by` on requests, `response-deadline` on quote requests, `lead-time-days` on quote lines) do not replace it
+- has **no expected delivery date and no order date on purchase orders or order lines** (only the record's creation time), so "late order" and order-date ranges cannot be computed. The date-like fields that exist (`needed-by` on requests, `response-deadline` on quote requests, `lead-time-days` on quote lines) do not replace it
 - has no budget object
 
 Both must come with the canonical catalog v2 (E1; budget is platform-mastered, Q-CM-6).
@@ -124,7 +124,7 @@ Both must come with the canonical catalog v2 (E1; budget is platform-mastered, Q
 | 5 | How are tenant, company, location, role and data permissions applied to AI? | AI runs through the same data-access service as screens (authorization design §1). Organization scopes come with authorization phase B (ADR-004, ADR-005 candidate). Aggregates are computed only over permitted rows (§8). |
 | 6 | Is the infrastructure enough for tenant-specific definitions? | For terms, mostly. For definitions, the overlay needs merge instead of replace, survival across system releases (KI-67) and a compatibility check (§10). |
 | 7 | What additional development does Phase 1 need? | See [Gap](#gap): 14 items (G-SL-01..14), sized S to M–L; the largest are the definitions library (G-SL-05), the semantic query service (G-SL-06) and the intent catalog (G-SL-07). Most of it lands in February–May. |
-| 8 | Impact on plan and pilot? | It fits the MVP-14 (Feb–Mar) and MVP-16 (Apr–May) windows if three dependencies hold: canonical keys for purchasing objects (E1 + interim binding, §2), organization scopes (authorization phase B, January) and the intent list from the Product Owner by mid-January (Q-SL-5). Risk: Turkish intent accuracy with a local 8B model (Q-SL-9). |
+| 8 | Impact on plan and pilot? | Re-planned 2026-12-10 for launch and pilot at the end of January / early February 2027. It fits if three dependencies hold: canonical keys for purchasing objects (E1 + interim binding, §2), organization scopes (authorization phase B, early January) and the intent list from the Product Owner by the end of December (Q-SL-5). Risk: Turkish intent accuracy with a local 8B model (Q-SL-9). |
 
 ## Target design
 
@@ -340,10 +340,12 @@ SortePlatformPortal already has business-knowledge screens. After it joins, map 
 
 | Phase | When | Content | Depends on |
 |---|---|---|---|
-| S-0 — Make what exists work | Now – January | G-SL-01, 02, 10 (persisted MCP audit), KI-69 fix; start G-SL-03 content with the PO | Interim binding annotations |
-| S-1 — Intents for MVP-14 | February – March | G-SL-03 (v1 published), 04, 05 (record level + in-memory query level), 06, 07, 08, 09, 12 | Catalog v2 purchasing entities (E1); authorization phase B (January) for department scope; intent list (Q-SL-5) |
-| S-2 — One meaning everywhere, MVP-16 | April – May | G-SL-14, 11, 13 (with portal screens), query level in SQL (with KI-43); acceptance test set of Turkish questions per intent | S-1; SortePlatformPortal merged |
-| Later | After pilot | G-SL-15; tenant-authored intents; explore mode for business users; embedding-based matching; cross-app concepts | — |
+| S-0 — Make what exists work | Now – end of December | G-SL-01, 02, 10 (persisted MCP audit), KI-69 fix; start G-SL-03 content with the PO | Interim binding annotations |
+| S-1 — Intents for MVP-14 (MVP cut) | Late December – mid-January | G-SL-03 (v1 published), 04, 07, 08, 09. Each intent is a **parameterized server-side query handler** that runs through the data-access service and uses a small set of named definitions in code (`isOpen`, `isLate`, `remainingQuantity`); fix KI-69 | Catalog v2 purchasing entities (E1); authorization phase B (January) for department scope; intent list (Q-SL-5); app-user access (KI-71) |
+| S-2 — MVP-16 | January, before launch | G-SL-14 (control lists and reports call the same handlers, so one meaning holds for the MVP), 13 (with portal screens), SQL push-down for the handlers (with KI-43); acceptance test set of Turkish questions per intent | S-1; SortePlatformPortal merged |
+| Later | After pilot | G-SL-05 (one expression language replacing the condition languages), 06 (general semantic query compiler behind the same handlers), 11, 12; tenant-editable definitions; G-SL-15; tenant-authored intents; explore mode; embedding-based matching; cross-app concepts | — |
+
+**Revised 2026-12-10 after the documentation audit.** Unifying four condition languages and building a general query compiler before the pilot is too much for the February–May window. The MVP builds intents as approved query handlers that share named definitions in code; control lists and reports reuse the same handlers. The target design (§3–4) stays the direction and replaces the handlers' internals after the pilot.
 
 ## Open questions for product
 
@@ -351,11 +353,12 @@ SortePlatformPortal already has business-knowledge screens. After it joins, map 
 - **Q-SL-6:** Answers are rendered from the platform's results without sending record data to the model (proposed). Is a natural-language summary written by the model over the results wanted? If so, only with a tenant policy that allows data in prompts (cloud model, KVKK).
 - **Q-SL-7:** In the MVP, business users get intents only (proposed). Should the existing free-form assistant (widget generation) stay visible to them, for example as "explore"?
 - **Q-SL-8:** May the audit record keep the user's question text (useful for catalog growth), or only intent, slots and a hash?
+- **Q-SL-13:** With a cloud model, questions go to a provider abroad (KVKK). Pilot with the local model only, and a cloud model only with the customer's written consent (proposed)? Note that AI cannot be switched off today (KI-75).
 - **Q-SL-1 (open):** §2.4 of page 03 is still missing (page unchanged since 2026-12-07).
 
 ## Open technical questions
 
 - **Q-SL-9:** Pilot model and accuracy target: local `qwen3:8b` vs a cloud model for intent selection in Turkish. Proposed: an evaluation set of 20 Turkish phrasings per intent, run in CI as part of MVP-18.
-- **Q-SL-10:** Catalog v2 (E1) must carry the expected delivery date on purchase orders and lines, quantity received, invoice and budget, or `isLate`, `remainingQuantity` and `availableBudget` cannot be defined.
+- **Q-SL-10:** Catalog v2 (E1) must carry an order date and an expected delivery date on purchase orders and lines, and quantity received, or `isLate`, `remainingQuantity` and date-range intents cannot be defined. Invoice and budget are already in the Phase 1 entity set (Q-CM-4, Q-CM-6).
 - **Q-SL-11:** Query level in SQL over JSONB records vs typed tables for shared entities (ties to Q-T1 of ADR-001).
 - **Q-SL-12:** Dynamic MCP tool lists per user: confirm the C# ModelContextProtocol SDK supports a per-session tool list handler (UNVERIFIED); fallback is one `run_intent` tool with an enum of allowed intents.

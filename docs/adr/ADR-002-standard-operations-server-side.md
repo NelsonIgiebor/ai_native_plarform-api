@@ -96,7 +96,7 @@ Size: **M** for contracts + invoke API, **M–L** with the Logo Purchasing opera
 ## Open questions
 
 - **Q-T2:** Merge timeline for `feature/logo-b2b-v2`; ADR-003 on one connector framework.
-- **Q-T4:** Does the MaliAdaptör API expose the purchase side (suppliers, services, units, warehouses, purchase orders, purchase invoices) and an idempotent order create (MVP-11, MVP-12)?
+- **Q-T4:** Does the MaliAdaptör API expose the purchase side (suppliers, services, units, warehouses, purchase orders, purchase invoices) and an idempotent order create (MVP-11, MVP-12)? Update: the few missing purchase operations are being added in parallel by the team lead (2026-12-10); the integration through MaliAdaptör is otherwise largely ready.
 - **Q-T7:** In SaaS, how does the platform reach a customer-hosted MaliAdaptör: public HTTPS endpoint, tunnel/VPN, or an outbound-connecting agent? Proposal (2026-12-10): an outbound-connecting integration agent — [deployment models §10](../architecture/deployment-models.md#10-hybrid-integration-agent-for-saas-customers-adr-007-candidate), ADR-007 candidate.
 - **Q-T8:** Who owns MaliAdaptör's API contract and versions, and under what license is it deployed at customers?
 - **Q-T6:** Service identity beyond the internal key (client credentials, mTLS) and how user context is signed.

@@ -4,6 +4,8 @@
 - Paths are relative to `code/`. Tags: **[V]** verified in code/config, **[I]** inferred from code (not executed), **UNVERIFIED** not checked.
 - Out of scope (covered by sibling notes `builder-runtime.md`, `integration-knowledge-ai.md`, `clients.md`): Builders, DesignerStudio, IntegrationsApi, Rules, Workflows, contracts. They are cited here only where platform core depends on them.
 
+> **Correction 2026-12-10 (documentation audit, re-checked on master 9c9a34e):** AppHost no longer has Outline; it has MariaDB + Redmine (published on purpose) and three Postgres databases. Seq, Vault and nginx-proxy-manager have no `ExcludeFromManifest`. `compose.Name` is `"uppa"`, the admin UI runs as `uppa-admin-portal-ui` from `Clients/UppaPlatformPortal`, and the Designer Studio UI lookup uses the wrong key (KI-79). `PortalWeb` source is gone (only `bin/`/`obj/`); `KeyVault` is not in the solution. Lines below that say otherwise are outdated.
+
 ## Overview
 
 | Project | Kind | In `.slnx` | AppHost resource (port) |

@@ -2,9 +2,9 @@
 title: Gap Matrix
 status: draft
 owner: TBD
-last_verified: 2026-12-08
+last_verified: 2026-12-10
 code_snapshot:
-  api: master 5aa9099
+  api: master 9c9a34e (docs at bb41f9b)
 sources:
   - requirements: ../requirements/*.md
   - design: ../design/canonical-model.md
@@ -15,7 +15,7 @@ sources:
 
 Every requirement with its state in today's code, the design doc that covers it, and the suggested epic. MVP work areas link to these epics in [mvp-scope.md](../requirements/mvp-scope.md). The team creates Jira issues from the **Suggested epics** section; this page does not track progress. Put the Jira key in the last column once an issue exists.
 
-State: **exists** · **partial** · **missing** · **broken**. SL rows have no design doc yet; their state comes from the code inventory and is less certain.
+State: **exists** · **partial** · **missing** · **broken**. SL rows are covered by the [Semantic Layer design](../design/semantic-layer.md).
 
 ## Suggested epics
 
@@ -24,12 +24,12 @@ State: **exists** · **partial** · **missing** · **broken**. SL rows have no d
 | E1 Canonical catalog v2 | Purchasing entities, keys, relationships, enumerations, compatibility check on publish | CM-02, CM-17, CM-20 | [canonical-model §1](../design/canonical-model.md#1-canonical-catalog-v2) | P1 | M |
 | E2 Shared entities | Tenant-wide shared entities, app binding, cross-app lookups, templates bind instead of copy; vocabulary key alignment | CM-01, CM-03, CM-18, CM-19, PV-04, PV-06 | [ADR-001](../adr/ADR-001-tenant-wide-shared-entities.md) | P1 | L |
 | E3 Standard operations | Operation contracts, canonical invoke API called server-side, design-time ERP-field check | CM-11, CM-12, CM-13 | [ADR-002](../adr/ADR-002-standard-operations-server-side.md) | P1 | M |
-| E4 Adapter SDK + Logo via MaliAdaptör | Merge `feature/logo-b2b-v2` (incl. KI-02, KI-22 fixes); extend the MaliAdaptör definition with the purchase side; SaaS reachability of a customer-hosted MaliAdaptör | CM-13, PV-09 | [ADR-002](../adr/ADR-002-standard-operations-server-side.md) | P1 | M–L |
+| E4 Adapter SDK + Logo via MaliAdaptör | Merge `feature/logo-b2b-v2` (incl. KI-02, KI-22 fixes) — merge master into the branch first and keep `CanonicalModelCatalogProxy` (KI-73); extend the MaliAdaptör definition with the purchase side; SaaS reachability of a customer-hosted MaliAdaptör | CM-13, PV-09 | [ADR-002](../adr/ADR-002-standard-operations-server-side.md) | P1 | M–L |
 | E5 Mapping engine | Runtime mapping both ways, transformations, relationship resolution, errors; tenant-level connections; adapter default mappings | CM-04, CM-05, CM-07, CM-09, CM-10 | [canonical-model §4](../design/canonical-model.md#4-mapping-engine) | P1 | M |
 | E6 Record mapping and sync | External references, ownership config, scheduled incremental pull, record matching for an ERP change | CM-06, CM-08, CM-14, CM-15, CM-16 | [canonical-model §5–6](../design/canonical-model.md#5-external-references-ownership-and-sync) | P1 / P1-foundation | M |
 | E7 ERP independence proof | Mock ERP adapter + contract tests | CM-21 | [canonical-model §7](../design/canonical-model.md#7-proving-erp-independence-in-phase-1-cm-21) | P1 | S–M |
 | S1 Semantic links to engines | One expression language and definitions library used by forms, rules, screens, reports and AI; semantic query service; one release with compatibility check; control lists and reports as stored semantic queries; fixes KI-69 (G-SL-05, 06, 12, 14) | SL-02, SL-03, SL-09, SL-10, SL-11, SL-12 | [Semantic Layer design](../design/semantic-layer.md) | P1 | L |
-| A0 Authorization fixes | Revocation honoured (KI-51), role-name normalization (KI-52), scheduled CSV as owner (KI-53), audit endpoints locked (KI-54), Portal status re-check (KI-55), unassigned tasks closed (KI-56), `access.denied` and permission-change audit, attachment access via record read | MVP-07, MVP-17, SL-13 | [authorization design, phase A](../design/authorization-and-data-access.md#phased-plan) | P1 — now (10–24.12.2026) | M |
+| A0 Authorization fixes | App-user sign-in and runtime access (KI-71), route tenant id (KI-72), rule-triggered connector actions (KI-74), Revocation honoured (KI-51), role-name normalization (KI-52), scheduled CSV as owner (KI-53), audit endpoints locked (KI-54), Portal status re-check (KI-55), unassigned tasks closed (KI-56), `access.denied` and permission-change audit, attachment access via record read | MVP-07, MVP-17, SL-13 | [authorization design, phase A](../design/authorization-and-data-access.md#phased-plan) | P1 — now (10–24.12.2026) | M |
 | S2 Organization-based access | Record attributes (owner, company, department, location), data scopes on grants, `approve`/`export`/`execute` actions, sensitive fields hidden by default, screen-level visibility | SL-13, MVP-07 | [authorization design §3](../design/authorization-and-data-access.md#3-organization-dimension-record-attributes-and-data-scopes--adr-005-candidate) | P1 — January | M–L |
 | S3 AI data-access audit | Route all AI data access through MCP tools; persist one audit record per tool call: when, tenant, user, app, AI client, tool, arguments (sanitized), authorization result, objects and fields returned, record ids, row count, outcome, duration, correlation id. Retention: scheduled job (Hangfire, already in Builders) exports, then purges after N months — N open. Also knowledge document access (KI-57) | SL-15 | [authorization design §5](../design/authorization-and-data-access.md#5-ai) | P1 | S–M |
 | S4 Business knowledge admin | Concepts, relationships, verification of synonyms, testing and conflict detection | SL-07, SL-16, SL-18, SL-19, SL-21 | [Semantic Layer design](../design/semantic-layer.md) | P1 / Later | M |
@@ -105,7 +105,7 @@ Security and broken-flow defects that are not requirement gaps are listed in [kn
 | SL-11 | missing | Rules are per app, not central → G-SL-05 (tenant definitions) | S1 | |
 | SL-12 | partial | Vocabulary draft/publish versions; no compatibility check → G-SL-12 | S1 | |
 | SL-13 | partial | Tenant, app, object, record and field permissions applied to AI queries; company, location, department not modelled | S2 | |
-| SL-14 | exists | Published-app AI queries run server-side with the user's principal (`Api/UppaFederation.Builders/Services/DynamicQueryService.cs`, `PublishedApplicationAiService.cs`) | — | |
+| SL-14 | partial | The platform, not the AI, enforces access: AI queries run server-side with the user's principal (`Api/UppaFederation.Builders/Services/DynamicQueryService.cs`, `PublishedApplicationAiService.cs`). But the enforcement it relies on has defects: deleted grants still count (KI-51), knowledge documents have no access list (KI-57), organization scopes are missing | A0, S2, S5 | |
 | SL-15 | partial | Usage metadata and accepted proposals audited; MCP tool calls only go to the application log (`Api/UppaFederation.Builders/Services/PublishedApplicationMcpTools.cs:49-56`); the assistant reads data without MCP → G-SL-10 | S3 | |
 | SL-16 | partial | TenantAdmin edits and publishes the overlay; no change history beyond created/published by → G-SL-13 | S4 | |
 | SL-17 | missing | No clarification behaviour found (UNVERIFIED) → G-SL-08 | S5 | |

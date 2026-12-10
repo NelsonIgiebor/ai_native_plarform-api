@@ -2,7 +2,7 @@
 title: Glossary — Turkish ↔ English ↔ Code
 status: draft
 owner: TBD
-last_verified: 2026-12-08
+last_verified: 2026-12-10
 sources:
   - confluence: 1703937 (v2)
   - confluence: 3768321 (v1)
@@ -58,7 +58,7 @@ Product pages and users speak Turkish; code and docs use English. Use the **Engl
 
 | Turkish | English term | Meaning | Code name |
 |---|---|---|---|
-| Ortak Veri Modeli, Canonical Model | Canonical Model | ERP-independent common data model shared by apps | `Api/UppaFederation.Integrations.Contracts/canonical-models.v1.json`, `CanonicalModelsV1`; versions in `builders.CanonicalModelCatalogVersion` |
+| Ortak Veri Modeli, Canonical Model | Canonical Model | ERP-independent common data model shared by apps | `Api/UppaFederation.Integrations.Contracts/canonical-models.v1.json`, `CanonicalModelCatalogV1` (in `CanonicalModelsV1.cs`); versions in `builders.CanonicalModelCatalogVersion` |
 | Veri Eşleştirme / Alan Eşleştirme | Field Mapping | Canonical field ↔ ERP field | `TenantTableMapping` (source field → `CanonicalEntityKey`/`CanonicalFieldKey`) |
 | Veri Dönüşümü | Value Transformation | Type, format and value conversion (e.g. 0/1 ↔ Active/Inactive) | `TenantTableMapping.TransformationJson` = `{"valueMap":{…}}` |
 | Kayıt Eşleştirme / ERP Kayıt Referansı | Record Mapping / External Reference | Platform record ↔ ERP record | — (branch `feature/logo-b2b-v2`: `OperationDefinition.ExternalIdFields`) |

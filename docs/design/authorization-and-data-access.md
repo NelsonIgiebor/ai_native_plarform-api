@@ -82,12 +82,12 @@ flowchart LR
 | Published menus and app definition | Menus by `PermissionKey`; the whole app returns 403 if **any** object is unreadable (`B/Endpoints/PublishedApplicationEndpoints.cs:9-79`) | No screen permission; all-or-nothing app load |
 | Reports | Run goes through the query service; definitions of published apps visible to every tenant user (`B/Endpoints/ReportingEndpoints.cs:11-51`) | No report permission |
 | Exports (Excel, CSV, PDF) | Client-side, from rows the server already filtered | No export permission or audit |
-| **Scheduled report CSV** | **Built as a synthetic SystemAdmin**; full CSV downloadable by app editors and e-mailable to any address in the job (`B/Services/ScheduledJobActionDispatcher.cs:292-345`). Today the job most likely fails before writing, because the query needs an HTTP user (`B/Services/TenantRuntimeContextFactory.cs:11-16`; inferred) | Would bypass record and field rules as soon as the failure is fixed |
+| **Scheduled report CSV** | **Built as a synthetic SystemAdmin**; full CSV downloadable by app editors and e-mailable to any address in the job (`B/Services/ScheduledJobActionDispatcher.cs:292-345`). Today the job always fails before writing, because the runtime context factory needs an HTTP user and there is no run-now endpoint (`B/Services/TenantRuntimeContextFactory.cs:9-18`) | Would bypass record and field rules as soon as the failure is fixed |
 | Workflow tasks | Assignee, role member or delegate; **unassigned tasks can be decided by anyone who can read the object** — even with a read grant on a single record of it (`B/Services/TenantWorkflowRuntimeService.cs:307-359`; `B/Services/BuilderAuthorizationService.cs:71-78`) | No `approve` permission |
 | AI: published assistant, AG-UI, MCP | Run as the user through the query service; MCP read-only, ≤ 8 fields, ≤ 100 rows (`B/Services/PublishedApplicationAiService.cs`, `PublishedApplicationMcpTools.cs`) | Usage rows and MCP log lines exist, but which records the AI read is not audited |
 | Knowledge chat | Tenant only; any tenant user can add, publish, search (`B/Endpoints/KnowledgeEndpoints.cs:12-24`) | No document access control |
 | Files | BlobApi: tenant match, app-user token for app files (`Api/UppaFederation.BlobApi/BlobApi.cs`) | Not tied to record access; routes and tokens broken (KI-21, KI-23) |
-| Automation (workflows, rules, webhooks, jobs) | Runs as a synthetic SystemAdmin | Acceptable for system writes, not for user-visible output |
+| Automation (workflows, rules, webhooks, jobs) | Workflow connector actions and scheduled reports run as a synthetic SystemAdmin; rule-triggered `connector.execute` actions run with no user and most likely fail the permission check (KI-74) | Acceptable for system writes, not for user-visible output |
 
 ### Denials and audit
 
@@ -101,7 +101,7 @@ flowchart LR
 |---|---|---|
 | KI-51 | High | Revoked grants and deleted permissions keep granting access: delete only marks `RecordState`, and authorization does not filter it — except permission state in `HasMenuPermission` (`B/Endpoints/TenantAccessEndpoints.cs:291-297,326-332`; `B/Services/BuilderAuthorizationService.cs:23-148`; also `B/Services/BuilderMetadataService.cs:1246,1253`) |
 | KI-52 | High | Portal role "Tenant Admin" vs 29 strict `IsInRole("TenantAdmin")` checks in 21 files (8 other checks already accept both spellings): tenant admins get 403 on access and app-user administration while the UI offers it (`B/Services/BuilderAuthorizationService.cs:165`, `B/Endpoints/TenantAccessEndpoints.cs:335`) |
-| KI-53 | High | Scheduled report CSV is built as SystemAdmin and can be e-mailed anywhere; today the job most likely fails first (inferred), so scheduled reports are broken and the exposure goes live once that is fixed (`B/Services/ScheduledJobActionDispatcher.cs:292-345`) |
+| KI-53 | High | Scheduled report CSV is built as SystemAdmin and can be e-mailed anywhere; today the job always fails first, so scheduled reports are broken and the exposure goes live once that is fixed (`B/Services/ScheduledJobActionDispatcher.cs:292-345`) |
 | KI-54 | Medium | Any tenant user can write arbitrary audit events under their own identity and read all of them (`B/Endpoints/AuditEndpoints.cs:10-16`) |
 | KI-55 | Medium | Builders does not re-check a Portal user's lock or deactivation; access lasts until the token expires (≤ 60 min) |
 | KI-56 | Medium | Unassigned workflow tasks can be decided by any reader of the object, even one with a single record grant |
@@ -134,7 +134,7 @@ Check order, matching MVP-07: **tenant → role and permission → organization 
 ### 2. Identity: who the users are (decision for MVP)
 
 - **Builder workspace users** keep their own login; they design apps and need no business-data rights.
-- **Business users of apps** (requesters, approvers, buyers) are Builders application users: they already have per-app memberships, roles, groups and instant revocation. They get an **organization profile**: company, department, manager, location, job title (MVP-06, MVP-07 item 7). The profile's source is the organization model of [ADR-004](../adr/ADR-004-organization-and-delegation.md): a person record linked to the user.
+- **Business users of apps** (requesters, approvers, buyers) are Builders application users: they already have per-app memberships, roles, groups and instant revocation. They get an **organization profile**: company, department, manager, location, job title (MVP-06, MVP-07 item 7). **This path does not work today (KI-71):** the gateway blocks app-user sign-in, and workflow, approval, report, dashboard and notification endpoints accept only Portal and workspace tokens. Phase A opens sign-in at the gateway and gives those runtime endpoints a policy that accepts app users, with the same app and tenant checks the published-runtime endpoints use. The profile's source is the organization model of [ADR-004](../adr/ADR-004-organization-and-delegation.md): a person record linked to the user.
 - **Portal users** are platform operators, tenant admins and designers. Their role names are normalized once, at token validation in Builders (claims transformation), so "Tenant Admin", "TenantAdmin" and similar map to one role, or every check uses the tolerant helper `BuilderRoleNames.IsTenantAdmin` that 8 checks already use (fixes KI-52). Builders re-checks a Portal user's status through a short-lived cache fed by a Portal event (user locked or deactivated), instead of waiting for token expiry (KI-55).
 - Long term (not MVP): one tenant user directory for both, the role intended for `Identity.Api`. Open question Q-AU-1.
 
@@ -218,15 +218,16 @@ Keep today's three layers (claim, filter, EF query filters) for the MVP. Add Pos
 | G-AU-09 | MVP-17 c3 | broken | Attachment access through record read; BlobApi fixes | M | A0 |
 | G-AU-10 | MVP-07 c1 | partial | Screen-level visibility instead of all-or-nothing app load | S | S2 |
 | G-AU-11 | — | missing | Knowledge document access list (KI-57) | S | S3 |
+| G-AU-13 | MVP-06–09, Q-AU-1 | broken | App users can sign in through the gateway and reach workflow inbox and decisions, purchase approvals, reports, dashboards and notifications (KI-71); route tenant id honoured (KI-72) | S–M | A0 |
 | G-AU-12 | MVP-01, SL-13 tenant | exists | Database-level isolation (RLS) | M | later |
 
 ## Phased plan
 
 | Phase | When (MVP calendar) | Content | Depends on |
 |---|---|---|---|
-| A — Fix what exists | Now, MVP-07 window (10–24.12.2026) | G-AU-01, 02 (owner-run CSV), 03, 04, 09; merge `feature/logo-b2b-v2` for KI-02 | — |
-| B — Organization dimension | January, with MVP-08/09 | G-AU-05, 06, 07, 10 | [ADR-004](../adr/ADR-004-organization-and-delegation.md) organization model |
-| C — AI and reporting | February–May, with MVP-14/16 | G-AU-02 (server export), 08, 11 | Intent catalog (S5) |
+| A — Fix what exists | Now, MVP-07 window (10–24.12.2026) | G-AU-01, 02 (owner-run CSV), 03, 04, 09, 13; merge `feature/logo-b2b-v2` for KI-02 | — |
+| B — Organization dimension | Late December – mid-January, with MVP-08/09 | G-AU-05, 06, 07, 10 | [ADR-004](../adr/ADR-004-organization-and-delegation.md) organization model |
+| C — AI and reporting | January, before launch, with MVP-14/16 | G-AU-02 (server export), 08, 11 | Intent catalog (S5) |
 | D — Hardening | After pilot | G-AU-12; one tenant user directory | — |
 
 ## Open questions

@@ -60,12 +60,13 @@ Paths: `A/` = `Api/`, `B/` = `Api/UppaFederation.Builders/`.
 - **.NET services** (8, from `A/UppaFederation.AppHost/api-services.json`): gateway, portal-service, portal-builder (Builders, with the Builder UI built into `wwwroot`), blob-builder, designer-studio-service, payment-service, realtime-service and integrations-service.
 - **Build**: one generic image definition (`A/Dockerfile.project`). The deploy workflow builds 9 images, including the retired web-site, and pushes them to a private Docker Hub repository (`A/.github/workflows/deploy-images.yml`).
 - **Infrastructure** (`A/UppaFederation.AppHost/Bootstraping/ApplicationServiceRegistrations.cs`):
-  - PostgreSQL `pgvector/pgvector:pg18`, with databases Portal, Builder, Blob and Outline on **one server**
+  - PostgreSQL `pgvector/pgvector:pg18`, with databases Portal, Builder and Blob on **one server**
   - Redis, RabbitMQ 4.4
   - Ollama 0.34.4, with `qwen3:8b` and `qwen3-embedding:0.6b` downloaded when the container first starts
-- **Dev-only infrastructure**:
+- **Other AppHost containers**:
   - Publish mode only: Gotify and Watchtower (auto-update)
-  - Local only: Seq, an unused Vault, nginx-proxy-manager and Outline
+  - Seq, a dev-mode Vault with a fixed root token and nginx-proxy-manager, which have no `ExcludeFromManifest` and so are part of the publish manifest (KI-79)
+  - MariaDB + Redmine, published with the stack on purpose
 - **Generated compose** (`aspire-output/docker-compose.yaml`) uses `latest` tags for Gotify and Watchtower and a *nightly* Aspire dashboard image.
 
 ### Deployment descriptors (KI-41)
@@ -78,7 +79,7 @@ Paths: `A/` = `Api/`, `B/` = `Api/UppaFederation.Builders/`.
 
 ### Secrets and keys
 - Plaintext database, RabbitMQ, JWT, encryption and third-party credentials are committed in tracked `appsettings.json` files and so end up **inside the images**. The workflow says images must stay private for that reason (KI-01).
-- A staged, uncommitted `.gitignore` change also removes the `appsettings*.json` ignore rules (2026-12-10).
+- Commit `61059e9` (2026-12-10) removed the `appsettings*.json` ignore rules from `Api/.gitignore`; 19 such files are tracked. `AppHost/.env.example` and the Builder client's `sort-rest.rest` also hold credential-like values (KI-01).
 - All token kinds are signed with **one HMAC key** (KI-05). The seeded `sysadmin` has a hard-coded default password (KI-03).
 - Consequence: an image handed to a customer would carry the vendor's keys. An installation using defaults could sign tokens that another installation accepts.
 
@@ -107,7 +108,7 @@ DesignerStudio publishes a template release event over RabbitMQ. The event carri
   - SMTP
   - optional cloud AI endpoints
   - payment providers (PaymentGateway, which is not reachable through the gateway)
-- **Private networks**: the outbound guard that blocks private networks in SaaS and allows them on-prem exists only on branch `feature/logo-b2b-v2` (`Drivers/OutboundUrlGuard.cs:17-22`).
+- **Private networks**: the IntegrationsApi outbound guard that blocks private networks in SaaS and allows them on-prem exists only on branch `feature/logo-b2b-v2` (`Drivers/OutboundUrlGuard.cs:17-22`). Builders' own connector and AI HTTP clients refuse private addresses **unconditionally** on master (`B/Bootstraping/ApplicationServiceExtensions.cs:85-101`, `B/Services/PublicOutboundSockets.cs`), so on-prem LAN targets need the same switch in Builders.
 - **Health endpoints** are mapped only in Development (`A/UppaFederation.ServiceDefaults/Extensions.cs:110-116`), so production containers have none.
 
 ## Target design
@@ -141,7 +142,7 @@ A profile is configuration only:
 | Setting | SaaS | On-prem |
 |---|---|---|
 | Tenancy | Multi-tenant, onboarding through Portal | One tenant and its admin created by the install script; subscription and payment features hidden |
-| Outbound guard `AllowPrivateNetworks` | false | true |
+| Private networks allowed (IntegrationsApi guard; Builders HTTP clients) | false | true |
 | AI providers | per tenant policy | local only unless enabled |
 | Template source | catalog sync | signed package import (§6) |
 | Internet-dependent features (TCMB rates, Figma) | on | off by default, each switchable |
@@ -177,7 +178,7 @@ No `if (onPrem)` branches in business code: features read their own settings.
 ### 4. Data
 - **Database**: PostgreSQL 18 with pgvector, either bundled as a container or customer-managed. The platform depends on `jsonb` and pgvector, so **SQL Server is not supported** (Q-OP-2).
 - **Data volumes**: blob files, scheduled reports and the `/app/Contents` folders are mounted volumes and must be part of the backup.
-- **Backup**: documented `pg_dump` of the four databases plus those volumes and the key files. Restore is tested once per release (part of G-OP-13).
+- **Backup**: documented `pg_dump` of the three databases plus those volumes and the key files. Restore is tested once per release (part of G-OP-13).
 
 ### 5. Upgrades
 - A **migrator** container runs every service's migrations before the services start. It checks the bundle's schema version against the database's and refuses a downgrade. Startup migration stays only as a development convenience.
@@ -235,10 +236,10 @@ Alternatives: a public HTTPS endpoint for MaliAdaptör (exposes the ERP to the i
 |---|---|---|---|---|---|
 | G-OP-01 | MVP-02, MVP-17 | broken | Secrets out of `appsettings` and images; runtime configuration only (KI-01) — **blocker** | M | A0 / O1 |
 | G-OP-02 | MVP-02, MVP-01 | broken | Per-install key generation, one key per token kind (KI-05), admin password set at install and changed at first sign-in (KI-03) | S–M | A0 / O1 |
-| G-OP-03 | MVP-02 item 1 | partial | One generated descriptor, pinned images; retire `compose.yaml`, `sorte_stack.yaml`, `web-site` (KI-41) | S–M | O1 |
+| G-OP-03 | MVP-02 item 1 | partial | One generated descriptor, pinned images; retire `compose.yaml`, `sorte_stack.yaml`, `web-site` (KI-41); keep dev containers out of the publish manifest (KI-79); Designer Studio gateway URL set at deploy time (KI-78) | S–M | O1 |
 | G-OP-04 | MVP-02 items 1–3, 5 | missing | Release bundle, install script, `.env.template`, prerequisites, offline archives | M | O1 |
 | G-OP-05 | MVP-02 item 5, PV-05 | partial | Migrator step, schema version check, upgrade and backup/restore guide | M | O1 |
-| G-OP-06 | MVP-02 criterion 5 | partial | Closed-network operation: TCMB, Figma and cloud AI switchable; SMTP relay; health endpoints outside Development | S | O1 |
+| G-OP-06 | MVP-02 criterion 5 | partial | Closed-network operation: TCMB, Figma and cloud AI switchable; SMTP relay; health endpoints outside Development; private-network switch for Builders' HTTP clients | S | O1 |
 | G-OP-07 | MVP-02, PV-05 | missing | Signed template package import | S–M | O1 |
 | G-OP-08 | MVP-02, MVP-16 | partial | Models in the bundle; measured sizing for CPU and GPU | S | O1 |
 | G-OP-09 | MVP-02 | partial | Single-tenant profile: tenant and admin at install; SaaS-only features hidden | S | O1 |
@@ -251,20 +252,25 @@ Alternatives: a public HTTPS endpoint for MaliAdaptör (exposes the ERP to the i
 
 | Phase | When | Content | Why then |
 |---|---|---|---|
-| OP-0 | Now – January | G-OP-01, 02, 03 | Security fixes needed by SaaS too; unblock everything else |
-| OP-1 | February – April | G-OP-04, 05, 06, 07, 08, 09, 11 | MVP-02 is the last MVP item, but the bundle needs time to settle |
-| OP-2 | May, before the pilot | G-OP-13; install and upgrade on a customer-like server (MVP-02 acceptance) | Pilot 31 May 2027 |
+| OP-0 | Now – end of December | G-OP-01, 02, 03 | Security fixes needed by SaaS too; unblock everything else |
+| OP-1 | January (on-prem pilot only) | G-OP-04, 05, 06, 07, 08, 09, 11 | Needed only if Q-OP-1 picks an on-prem pilot |
+| OP-2 | Last weeks of January | G-OP-13; install and upgrade on a customer-like server (MVP-02 acceptance) | Launch and pilot end of January / early February 2027 |
 | Hybrid | Depends on Q-OP-1 | G-OP-12 | On the critical path if the pilot customer is SaaS with Logo in-house |
 | Later | After pilot | G-OP-10; Kubernetes / HA; customer directory sign-in | — |
 
 ## Open questions for product
 
-- **Q-OP-1:** Is the pilot customer (31 May 2027) SaaS or on-prem? If SaaS with Logo in their own network, the integration agent (G-OP-12) moves onto the critical path.
+- **Q-OP-1:** Is the pilot customer (end of January / early February 2027) SaaS or on-prem? If SaaS with Logo in their own network, the integration agent (G-OP-12) moves onto the critical path.
 - **Q-OP-2:** Will on-prem customers accept PostgreSQL? SQL Server would be a large port (`jsonb`, pgvector).
 - **Q-OP-3:** Do on-prem customers design their own templates (DesignerStudio on-prem), or only use vendor templates in Builder?
 - **Q-OP-4:** Licensing on-prem for the pilot: contract only, or a license file?
 - **Q-OP-6:** Is sign-in with the customer's directory (Active Directory / LDAP) needed for the pilot?
 - **Q-OP-7:** Who runs on-prem upgrades — customer IT or the vendor remotely — and how often?
+
+## Open questions for the team
+
+- **Q-OP-10:** Backup, restore targets and custody of the encryption keys: who owns them? Proposed: a written procedure and one restore test before the pilot; keys never stored with the backups.
+- **Q-OP-11:** Do PaymentGateway, WebSite and Realtime go into the pilot package? Proposed: drop PaymentGateway and WebSite; Realtime delivers nothing today (KI-32), so notifications are read from the database.
 
 ## Open technical questions
 

@@ -227,3 +227,4 @@ New questions from the design (2026-12-10), details in the [design doc](../desig
 | Q-SL-6 | Render answers from platform results without record data going to the model (proposed), or allow a model-written summary under a tenant policy? | open |
 | Q-SL-7 | Business users get intents only in the MVP (proposed); keep the free-form assistant as "explore"? | open |
 | Q-SL-8 | May the AI audit record keep the question text? | open |
+| Q-SL-13 | Pilot with the local model only; cloud model only with the customer's written consent (KVKK)? | open |

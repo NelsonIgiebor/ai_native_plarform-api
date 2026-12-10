@@ -3,6 +3,8 @@ title: <Capability> Design
 status: draft            # draft | review | current
 owner: TBD
 last_verified: YYYY-MM-DD
+code_snapshot:
+  api: <branch> <commit>
 sources:
   - confluence: <page id> (v<n>)
 requirements: [CM-01, CM-02]

@@ -10,7 +10,7 @@ requirements: [MVP-01, MVP-02, MVP-03, MVP-04, MVP-05, MVP-06, MVP-07, MVP-08, M
 
 # MVP Scope (MVP)
 
-The Product Owner's detailed MVP scope: 18 work areas, each with what the MVP delivers, its acceptance criteria ("done when"), target period and calendar. **Pilot target: 31 May 2027.** This file translates the spreadsheet faithfully and links each area to the requirement catalog (PV, CM, SL), the design docs and the gaps and known issues found in code. **Dev-team notes** are our addition, not the Product Owner's.
+The Product Owner's detailed MVP scope: 18 work areas, each with what the MVP delivers, its acceptance criteria ("done when"), target period and calendar. **Pilot target in the spreadsheet: 31 May 2027. Superseded on 2026-12-10 by the team: launch and first customer pilot at the end of January / first weeks of February 2027.** The spreadsheet's calendar windows are kept below as the source but no longer drive the plan; work runs in parallel streams with agent support. This file translates the spreadsheet faithfully and links each area to the requirement catalog (PV, CM, SL), the design docs and the gaps and known issues found in code. **Dev-team notes** are our addition, not the Product Owner's.
 
 Where the spreadsheet and the Confluence pages differ, the spreadsheet is the newer and more concrete source for Phase 1 (see [Differences](#differences-from-the-confluence-pages)).
 
@@ -20,13 +20,13 @@ Where the spreadsheet and the Confluence pages differ, the spreadsheet is the ne
 |---|---|---|---|---|---|
 | MVP-01 | Platform architecture and multi-tenant management | Dec–Jan | from 2026-11-30 | PV-12, SL-13 | File access paths broken (KI-21, KI-23) |
 | MVP-02 | On-premise installation | — | last item of the MVP | new | Four divergent deployment descriptors (KI-41) |
-| MVP-03 | Customer database connection management | Dec–Feb | done (to confirm) | CM-10 | Decrypted credentials exposed (KI-02); scoped per app |
+| MVP-03 | Customer database connection management | Dec–Feb | done per source; not done per code | CM-10 | Decrypted credentials exposed (KI-02); no connection test in the UI on master; scoped per app |
 | MVP-04 | Metadata and version management | Dec–Feb | from 2026-12-01 | PV-05 | Runtime reads live definitions (KI-42) |
 | MVP-05 | Builder, templates and runtime | Jan–Mar | — | PV-02, PV-03, ADR-001 | Same as MVP-04 |
-| MVP-06 | User and organization management | Jan–Feb | 02–09.12.2026 | SL-13 (department) | Organization modelled twice |
+| MVP-06 | User and organization management | Jan–Feb | 02–09.12.2026 (passed) | SL-13 (department) | Organization modelled twice (ADR-004); app users cannot sign in through the gateway (KI-71) |
 | MVP-07 | Roles and data access permissions | — | 10–24.12.2026 | SL-13, SL-14, SL-15 | Permissions not enforced (KI-07, KI-11) |
-| MVP-08 | Delegation | — | 25–31.12.2026 | new | Exists in Builders, not verified |
-| MVP-09 | Workflow and business rules | Jan–Mar | 01–30.01.2027 | SL-09 | Reminders and escalation not inventoried |
+| MVP-08 | Delegation | — | 25–31.12.2026 | new | Two delegation models; the purchase one cannot be saved (KI-58, KI-61); ADR-004 |
+| MVP-09 | Workflow and business rules | Jan–Mar | 01–30.01.2027 | SL-09 | No manager assignee or reminder time; a passed due time fails the workflow (KI-59); ADR-004 |
 | MVP-10 | Logo ERP SQL data reading | Dec–Mar | Feb–Mar | CM-04…09, ADR-002 | MaliAdaptör has no purchase-side endpoints yet |
 | MVP-11 | Creating documents via Logo REST | Feb–Apr | Feb–Mar | CM-13, ADR-002 | Same |
 | MVP-12 | Order transfer to Logo and status tracking | — | Feb–Mar | CM-06, CM-09 | Same |
@@ -40,6 +40,7 @@ Where the spreadsheet and the Confluence pages differ, the spreadsheet is the ne
 ## Decisions recorded on 2026-12-10
 
 - **Phase 1 entity set** is the union of the spreadsheet's 8 business objects and the answer to Q-CM-4: supplier (account), material, service, purchase request, quote, purchase order, goods/service receipt, purchase invoice, plus unit, warehouse, company and budget.
+- **Schedule (2026-12-10):** the target moved to the end of January / first weeks of February 2027 for launch and pilot together. Foundations still missing: secrets and keys (KI-01, KI-05), app-user access (KI-71), tests in CI (KI-40); a few MaliAdaptör purchase operations (being added in parallel, Q-T4). The pace limit is decisions, not code: scope, pilot environment and the AI question list are needed by end of December. Proposal for the team: split the MVP into a **pilot core** (request → approval → purchase order → transfer to Logo, plus the read-only AI intents) and **pilot+** (quotes, receipts, invoice matching, unit conversions, budgets). Q-MVP-8.
 - **Rules engine:** MVP-09's "Rules Engine not developed yet" is superseded. Builders has a rules engine (`Api/UppaFederation.Builders/Services/RulesRuntimeService.cs`); extend it where the MVP needs more.
 - **Logo path:** Uppa uses **MaliAdaptör**, which already reads Logo with SQL and writes with REST, and deploys it at the customer. Uppa's Logo adapter talks to MaliAdaptör's HTTP API, so changes inside MaliAdaptör affect Uppa as little as possible. "Mali" in the spreadsheet notes means MaliAdaptör. See [ADR-002](../adr/ADR-002-standard-operations-server-side.md).
 
@@ -335,7 +336,7 @@ Where the spreadsheet and the Confluence pages differ, the spreadsheet is the ne
 - **Status (source):** Purchasing process diagrams exist; request creation, lines and approval are built based on them. Notes: "Review the existing purchasing template — Demet", "Waiting for the Linux server installation".
 - **Target:** Feb–Mar · calendar Feb–Mar.
 - **Links:** ADR-001 (lines reference shared `material` and `unit`).
-- **Dev-team notes:** The `purchase-starter` template already has `purchase-requests`, `request-lines` and `approval-tasks`; purchase approval is partly hard-coded in the engine (KI-45). Unit conversion is not in the canonical seed. The process diagrams are not available to us (Q-MVP-4).
+- **Dev-team notes:** The `purchase-starter` template already has `purchase-requests`, `request-lines` and `approval-tasks`; purchase approval is partly hard-coded in the engine (KI-45). Unit conversion is not in the canonical seed. The process diagrams are not available to us (Q-MVP-7).
 
 ### MVP-16 — Reporting and AI Assistant
 - **MVP delivers:**
@@ -413,6 +414,8 @@ Where the spreadsheet and the Confluence pages differ, the spreadsheet is the ne
 | Q-MVP-1 | MVP-11 and MVP-12 largely repeat each other. Merge them? | Product |
 | Q-MVP-2 | What is MVP-03's SQL Server connection for once Logo goes through MaliAdaptör: MaliAdaptör's own settings, other customer databases, or both? | Product, tech |
 | Q-MVP-3 | Which organization model does the platform use: Builders' HR module or the template's `departments`/`employees` objects? Proposal: [ADR-004](../adr/ADR-004-organization-and-delegation.md) — HR module tables, evolved. | Tech |
-| Q-MVP-4 | Where are the "architecture and AI catalog documents" (MVP-14) and the "purchasing process diagrams" (MVP-15)? | Product |
+| Q-MVP-4 | Where are the "architecture and AI catalog documents" (MVP-14)? Not found in Confluence on 2026-12-10. | Product |
 | Q-MVP-5 | Where is the master copy of this spreadsheet now? It is no longer listed in the claude.ai project. | Product |
 | Q-MVP-6 | Task tracking: the notes mention Linear, the project instructions say Jira. Which one holds MVP tasks? | Team |
+| Q-MVP-7 | Where are the "purchasing process diagrams" (MVP-15)? | Product |
+| Q-MVP-8 | Re-baseline the calendar: split into pilot core and pilot+ (see "Schedule risk")? | Product, team |

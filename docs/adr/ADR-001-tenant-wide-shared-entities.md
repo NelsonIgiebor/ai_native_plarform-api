@@ -60,6 +60,7 @@ flowchart LR
 - Customer extension fields get a clear home (CM-19).
 
 **Negative / cost**
+- The schema assumes one app per object: `BuilderObject` has the alternate key `{TenantId, ApplicationId, Id}` that `BuilderApplicationModule` uses as a foreign-key target, and the unique index `{TenantId, ApplicationId, Key}` would let duplicate shared objects in, because PostgreSQL treats NULLs as distinct (`Data/BuilderDbContext.cs:263-273,320`). Shared entities need a partial unique index (or `NULLS NOT DISTINCT`), and module references to shared objects need a different foreign key. Found by the 2026-12-10 documentation audit.
 - `ApplicationId` becomes optional on `BuilderObject`. Every place that assumes an object belongs to an app must change: the application-read query filter and write guard (`Data/BuilderDbContext.cs:461-499,588-617`), the editing-policy and deletion middleware for routes with `applicationId` (`Program.cs:175-201`), publishing and snapshots (`Services/BuilderMetadataService.cs:828-946`), lookups, permissions (`Services/BuilderAuthorizationService.cs`).
 - Deleting an app must never delete a shared entity or its records. Today deleting an app cascades to its objects (`Data/BuilderDbContext.cs:457`), so shared objects need their own lifecycle.
 - Larger shared record sets make the in-memory query limit worse ([KI-43](../status/known-issues.md)); Q-T1 becomes urgent for high-volume entities.

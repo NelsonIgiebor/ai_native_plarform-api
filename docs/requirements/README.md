@@ -2,7 +2,7 @@
 title: Requirements Catalog
 status: draft
 owner: TBD
-last_verified: 2026-12-08
+last_verified: 2026-12-10
 sources:
   - confluence: 1703937 (v2)
   - confluence: 3768321 (v1)
@@ -55,6 +55,6 @@ The Product Owner answers in Confluence; we update the catalog after. Answers gi
 | Q-SL-1 | Missing §2.4 on page 03? | in progress at product |
 | Q-SL-2 | Minimum admin-screen capabilities for Phase 1? | suspended until the admin screens are merged |
 | Q-SL-3 | Who verifies that two terms mean the same concept? | answered: both vendor and tenant admin |
-| Q-MVP-1…6 | MVP scope questions (MVP-11/12 overlap, MVP-03 purpose, organization model, missing source docs, spreadsheet location, Jira vs Linear) | open — see [mvp-scope.md](mvp-scope.md#open-questions) |
-| Q-SL-5…8 | Intent list, model sees record data or not, explore mode, question text in audit | open — see [semantic-layer.md](semantic-layer.md) |
+| Q-MVP-1…8 | MVP scope questions (MVP-11/12 overlap, MVP-03 purpose, organization model, missing source docs, spreadsheet location, Jira vs Linear, calendar re-baseline) | open — see [mvp-scope.md](mvp-scope.md#open-questions) |
+| Q-SL-5…8, 13 | Intent list, model sees record data or not, explore mode, question text in audit, cloud model and KVKK | open — see [semantic-layer.md](semantic-layer.md) |
 | Q-SL-4 | AI audit record content and retention? | partly answered: MCP tool calls are the audit unit; a scheduled job exports and purges after N months — N and export target deferred (not urgent) |

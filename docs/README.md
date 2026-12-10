@@ -27,7 +27,7 @@ Repo-specific notes live in each repository's `CLAUDE.md`.
 ## Conventions
 
 - English, plain and specific. Small files, one capability per design doc.
-- Every doc starts with front matter (see [templates/](templates/)).
+- Every requirement, design and ADR doc starts with front matter (see [templates/](templates/)); index pages (this README, `PLAN.md`, `adr/README.md`) do not.
 - Claims about code cite a file path. Anything not checked against code is marked **UNVERIFIED**.
 - Requirement IDs (`PV-`, `CM-`, `SL-`) are never reused. Removed requirements are marked `deprecated`, not deleted.
 - Diagrams are Mermaid, so they render on GitHub and agents can read them as text.
