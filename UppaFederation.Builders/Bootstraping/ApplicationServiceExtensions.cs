@@ -1,6 +1,8 @@
 ﻿
 using Microsoft.AspNetCore.Authorization;
 using UppaFederation.Assistant;
+using UppaFederation.Builders.Services.AI;
+using UppaFederation.Builders.Services.Published;
 
 namespace UppaFederation.Builders;
 
@@ -103,9 +105,11 @@ public static class ApplicationServiceExtensions
         });
         builder.Services.AddHttpClient("blob-documents", client => client.Timeout = TimeSpan.FromMinutes(2));
 
-        builder.Services.AddDbContext<BuilderDbContext>(options =>
+        builder.Services.AddDbContextFactory<BuilderDbContext>(options =>
             options.UseNpgsql(builderDatabaseConnection,
-                npgsql => npgsql.UseQuerySplittingBehavior(QuerySplittingBehavior.SplitQuery)));
+                npgsql => npgsql.UseVector()
+                    .UseQuerySplittingBehavior(QuerySplittingBehavior.SplitQuery)));
+        builder.Services.AddPlatformOutboxDispatcher<BuilderDbContext>();
 
         builder.Services.AddDbContext<TenantRuntimeDbContext>(options =>
             options.UseNpgsql(builderDatabaseConnection,

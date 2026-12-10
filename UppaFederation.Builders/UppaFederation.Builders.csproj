@@ -110,7 +110,6 @@
 		<Folder Include="logs\" />
 		<Folder Include="Metadata\" />
 		<Folder Include="LocalData\" />
-		<Folder Include="Services\AI\" />
 	</ItemGroup>
 
 	<ItemGroup>

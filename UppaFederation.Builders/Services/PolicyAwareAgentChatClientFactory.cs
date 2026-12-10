@@ -4,6 +4,7 @@ using Microsoft.Extensions.AI;
 using OpenAI;
 using OpenAI.Chat;
 using UppaFederation.Assistant;
+using UppaFederation.Builders.Services.AI;
 
 namespace UppaFederation.Builders.Services;
 

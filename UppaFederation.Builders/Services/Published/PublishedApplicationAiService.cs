@@ -1,10 +1,6 @@
-using System.Security.Claims;
-using System.Text.Json;
-using UppaFederation.Builders.Data.Entities;
-using UppaFederation.Builders.Data.Enums;
-using UppaFederation.Builders.Contracts;
+using UppaFederation.Builders.Services.AI;
 
-namespace UppaFederation.Builders.Services;
+namespace UppaFederation.Builders.Services.Published;
 
 public sealed record PublishedUiRequest(Guid ApplicationId, string Prompt);
 public sealed record PublishedUiFilter(string Field, string Operator, string? Value);
@@ -14,6 +10,14 @@ public sealed record PublishedUiWidget(string Type, string Title, string ObjectK
 public sealed record PublishedUiSpecification(string Answer, IReadOnlyList<PublishedUiWidget> Widgets);
 public sealed record SaveUserFavouriteRequest(Guid ApplicationId, string Name, PublishedUiSpecification Specification);
 
+/// <summary>
+/// Generates and renders authorized UI specifications and data views for published applications.
+/// </summary>
+/// <param name="metadata">The metadata database context used to access published applications and user favorites.</param>
+/// <param name="authorization">The service that validates access to application objects.</param>
+/// <param name="queries">The service that executes authorized dynamic data queries.</param>
+/// <param name="inference">The service that generates AI-based UI specifications.</param>
+/// <param name="vocabularyStore">The store that retrieves relevant authorized business-vocabulary context.</param>
 public sealed class PublishedApplicationAiService(
     BuilderDbContext metadata,
     BuilderAuthorizationService authorization,
@@ -27,6 +31,15 @@ public sealed class PublishedApplicationAiService(
         Converters = { new JsonStringEnumConverter() }
     };
 
+    /// <summary>
+    /// Generates a validated read-only UI specification for a published application.
+    /// </summary>
+    /// <param name="applicationId">The identifier of the published application.</param>
+    /// <param name="prompt">The natural-language request, containing between 1 and 5,000 characters.</param>
+    /// <param name="user">The principal requesting the UI specification.</param>
+    /// <param name="token">The token that cancels the operation.</param>
+    /// <returns>A task containing the rendered UI specification, widgets, answer, and published version.</returns>
+    /// <exception cref="ArgumentException">The prompt is empty or exceeds 5,000 characters, or the AI provider returns an empty UI proposal.</exception>
     public async Task<object> Generate(Guid applicationId, string prompt, ClaimsPrincipal user, CancellationToken token)
     {
         if (string.IsNullOrWhiteSpace(prompt) || prompt.Length > 5000)
@@ -52,6 +65,13 @@ public sealed class PublishedApplicationAiService(
         return new { specification = rendered.Specification, answer = rendered.Specification.Answer, widgets = rendered.Widgets, publishedVersion = version.VersionNumber };
     }
 
+    /// <summary>
+    /// Retrieves the MCP catalog available to the user for a published application.
+    /// </summary>
+    /// <param name="applicationId">The published application's identifier.</param>
+    /// <param name="user">The principal requesting the catalog.</param>
+    /// <param name="token">A token that can be used to cancel the operation.</param>
+    /// <returns>The catalog entries and published version details accessible to the user.</returns>
     public async Task<IReadOnlyList<object>> GetMcpCatalog(Guid applicationId, ClaimsPrincipal user, CancellationToken token)
     {
         var (tenantId, _, version, snapshot) = await LoadPublished(applicationId, user, token);
@@ -65,6 +85,20 @@ public sealed class PublishedApplicationAiService(
         }).ToArray();
     }
 
+    /// <summary>
+    /// Queries published MCP data that is available to the current user.
+    /// </summary>
+    /// <param name="applicationId">The identifier of the published application.</param>
+    /// <param name="objectKey">The key of the data object to query.</param>
+    /// <param name="fieldKeys">The keys of the fields to include in the returned rows.</param>
+    /// <param name="requestedFilters">The filters to apply to the query.</param>
+    /// <param name="take">The maximum number of rows to return, constrained between 1 and 100.</param>
+    /// <param name="user">The principal requesting the data.</param>
+    /// <param name="token">The cancellation token for the query.</param>
+    /// <returns>A task that represents the asynchronous operation. The result contains the application identifier, object key,
+    /// requested fields, returned rows, row count, total matches, and published version.</returns>
+    /// <exception cref="ArgumentException">The object key, field keys, filter count, filter values, or query parameters are invalid.</exception>
+    /// <exception cref="UnauthorizedAccessException">The data object or one of the requested fields is not available to the current user.</exception>
     public async Task<object> QueryMcpData(Guid applicationId, string objectKey, IReadOnlyList<string> fieldKeys,
         IReadOnlyList<PublishedUiFilter>? requestedFilters, int take, ClaimsPrincipal user, CancellationToken token)
     {
@@ -108,6 +142,13 @@ public sealed class PublishedApplicationAiService(
             rows, returned = rows.Length, total = query.Total, publishedVersion = version.VersionNumber };
     }
 
+    /// <summary>
+    /// Lists the active favourite records for the specified application and user.
+    /// </summary>
+    /// <param name="applicationId">The application identifier.</param>
+    /// <param name="user">The principal representing the requesting user.</param>
+    /// <param name="token">The cancellation token for the asynchronous operation.</param>
+    /// <returns>A read-only list of active favourite records ordered by name.</returns>
     public async Task<IReadOnlyList<object>> ListFavourites(Guid applicationId, ClaimsPrincipal user, CancellationToken token)
     {
         var (tenantId, _, _, _) = await LoadPublished(applicationId, user, token);
@@ -118,6 +159,16 @@ public sealed class PublishedApplicationAiService(
             .ToListAsync(token);
     }
 
+    /// <summary>
+    /// Creates or updates a user's favourite for a published application.
+    /// </summary>
+    /// <param name="favouriteId">The identifier of the favourite to update, or null to create a new favourite.</param>
+    /// <param name="request">The application and specification details for the favourite.</param>
+    /// <param name="user">The principal identifying the authenticated user.</param>
+    /// <param name="token">The token to monitor for cancellation requests.</param>
+    /// <returns>An object containing the favourite identifier, name, published version, and update time.</returns>
+    /// <exception cref="ArgumentException">The favourite name is empty or exceeds 120 characters, or the specification is missing.</exception>
+    /// <exception cref="KeyNotFoundException">The specified favourite was not found for the current tenant, application, and user.</exception>
     public async Task<object> SaveFavourite(Guid? favouriteId, SaveUserFavouriteRequest request, ClaimsPrincipal user, CancellationToken token)
     {
         if (string.IsNullOrWhiteSpace(request.Name) || request.Name.Trim().Length > 120 || request.Specification is null)
@@ -151,6 +202,16 @@ public sealed class PublishedApplicationAiService(
         return new { link.Id, link.Name, link.PublishedVersion, link.UpdatedAt };
     }
 
+    /// <summary>
+    /// Opens an active saved favourite for a published application.
+    /// </summary>
+    /// <param name="applicationId">The unique identifier of the application.</param>
+    /// <param name="favouriteId">The unique identifier of the saved favourite.</param>
+    /// <param name="user">The principal requesting the favourite.</param>
+    /// <param name="token">A token that cancels the operation.</param>
+    /// <returns>An object containing the favourite metadata, rendered specification, widgets, and published version information.</returns>
+    /// <exception cref="KeyNotFoundException">Thrown when the active favourite is not found.</exception>
+    /// <exception cref="ArgumentException">Thrown when the saved favourite specification is invalid.</exception>
     public async Task<object> OpenFavourite(Guid applicationId, Guid favouriteId, ClaimsPrincipal user, CancellationToken token)
     {
         var (tenantId, app, version, snapshot) = await LoadPublished(applicationId, user, token);
@@ -164,6 +225,15 @@ public sealed class PublishedApplicationAiService(
             publishedVersion = version.VersionNumber, versionChanged = link.PublishedVersion != version.VersionNumber };
     }
 
+    /// <summary>
+    /// Deletes the user's active favourite link for a published application.
+    /// </summary>
+    /// <remarks>The operation marks the matching active favourite link as deleted.</remarks>
+    /// <param name="applicationId">The unique identifier of the published application.</param>
+    /// <param name="favouriteId">The unique identifier of the favourite link.</param>
+    /// <param name="user">The principal identifying the user.</param>
+    /// <param name="token">The cancellation token used to cancel the operation.</param>
+    /// <returns><see langword="true"/> if the favourite link was deleted; otherwise, <see langword="false"/>.</returns>
     public async Task<bool> DeleteFavourite(Guid applicationId, Guid favouriteId, ClaimsPrincipal user, CancellationToken token)
     {
         var (tenantId, _, _, _) = await LoadPublished(applicationId, user, token);
@@ -176,6 +246,17 @@ public sealed class PublishedApplicationAiService(
         return true;
     }
 
+    /// <summary>
+    /// Loads a published application, its published version, and snapshot for the authenticated tenant.
+    /// </summary>
+    /// <param name="applicationId">The identifier of the published application to load.</param>
+    /// <param name="user">The claims principal requesting access to the application.</param>
+    /// <param name="token">The cancellation token to observe while loading the application data.</param>
+    /// <returns>A task that represents the asynchronous operation and contains the tenant identifier, application, published
+    /// version, and deserialized snapshot.</returns>
+    /// <exception cref="UnauthorizedAccessException">Thrown when no valid tenant session is available or the user cannot access the application.</exception>
+    /// <exception cref="KeyNotFoundException">Thrown when the published application or its current published version is not found.</exception>
+    /// <exception cref="InvalidOperationException">Thrown when the published application snapshot is invalid.</exception>
     private async Task<(Guid TenantId, BuilderApplication Application, BuilderApplicationVersion Version, PublishedSnapshot Snapshot)> LoadPublished(
         Guid applicationId, ClaimsPrincipal user, CancellationToken token)
     {
@@ -199,6 +280,15 @@ public sealed class PublishedApplicationAiService(
         return (tenantId, app, version, snapshot);
     }
 
+    /// <summary>
+    /// Gets the published catalog objects and fields accessible to the current user.
+    /// </summary>
+    /// <param name="tenantId">The identifier of the tenant.</param>
+    /// <param name="applicationId">The identifier of the application.</param>
+    /// <param name="snapshot">The published application snapshot.</param>
+    /// <param name="user">The principal requesting catalog access.</param>
+    /// <param name="token">The cancellation token.</param>
+    /// <returns>The objects and fields to which the user has read access.</returns>
     private async Task<List<AllowedObject>> GetAllowedCatalog(Guid tenantId, Guid applicationId, PublishedSnapshot snapshot,
         ClaimsPrincipal user, CancellationToken token)
     {
@@ -225,6 +315,21 @@ public sealed class PublishedApplicationAiService(
         return result;
     }
 
+    /// <summary>
+    /// Validates a published UI specification against application access and rendering limits, then renders the
+    /// specification with queried data.
+    /// </summary>
+    /// <param name="applicationId">The identifier of the application.</param>
+    /// <param name="tenantId">The identifier of the tenant.</param>
+    /// <param name="app">The builder application.</param>
+    /// <param name="version">The application version containing the published specification.</param>
+    /// <param name="snapshot">The published snapshot used to determine allowed data.</param>
+    /// <param name="spec">The UI specification to validate and render.</param>
+    /// <param name="user">The principal requesting the rendered specification.</param>
+    /// <param name="token">The cancellation token.</param>
+    /// <returns>A rendered specification containing the validated widgets and their query results.</returns>
+    /// <exception cref="ArgumentException">The UI specification or a widget exceeds a validation limit or contains unsupported or incomplete configuration.</exception>
+    /// <exception cref="UnauthorizedAccessException">The specification references an object or field outside the principal's published application access.</exception>
     private async Task<RenderedSpecification> ValidateAndRender(Guid applicationId, Guid tenantId, BuilderApplication app,
         BuilderApplicationVersion version, PublishedSnapshot snapshot, PublishedUiSpecification spec, ClaimsPrincipal user, CancellationToken token)
     {

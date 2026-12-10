@@ -1,5 +1,4 @@
- 
-namespace UppaFederation.Builders.Services;
+namespace UppaFederation.Builders.Services.AI;
 
 public sealed record AiUsageReservation(Guid TenantId, DateOnly PeriodStart, long ReservedTokens);
 

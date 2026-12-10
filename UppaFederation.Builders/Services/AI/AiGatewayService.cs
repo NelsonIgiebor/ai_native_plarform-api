@@ -1,4 +1,4 @@
-namespace UppaFederation.Builders.Services;
+namespace UppaFederation.Builders.Services.AI;
 
 public sealed record AiGatewayResponse(string Provider, string? Content, IReadOnlyList<object> Sources);
 

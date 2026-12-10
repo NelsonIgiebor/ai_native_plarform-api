@@ -110,6 +110,18 @@ versionedGrp.MapGet("/dashboard/overview", async (ClaimsPrincipal user, UppaPort
     var recentCompanies = await companyQuery.OrderByDescending(company => company.CreatedAt).Take(6)
         .Select(company => new { company.Id, company.Name, company.CreatedAt, company.RecordState })
         .ToListAsync(token);
+    var builderTenantMetrics = await db.BuilderTenantMetricsProjections.AsNoTracking()
+        .OrderByDescending(metrics => metrics.ApplicationsTotal + metrics.UsersTotal)
+        .Select(metrics => new
+        {
+            metrics.TenantId, metrics.ApplicationsTotal, metrics.ApplicationsActive, metrics.ApplicationsPassive,
+            metrics.ApplicationsPublished, metrics.ApplicationsDraft, metrics.ApplicationsArchived,
+            metrics.UsersTotal, metrics.UsersActive, metrics.UsersInactive, metrics.UpdatedAt
+        }).ToListAsync(token);
+    var builderTenantIds = builderTenantMetrics.Select(metrics => metrics.TenantId).ToArray();
+    var builderTenantNames = await db.Companies.AsNoTracking()
+        .Where(company => builderTenantIds.Contains(company.Id))
+        .ToDictionaryAsync(company => company.Id, company => company.Name, token);
 
     return Results.Ok(new
     {
@@ -126,6 +138,29 @@ versionedGrp.MapGet("/dashboard/overview", async (ClaimsPrincipal user, UppaPort
             activeSubscriptions = await subscriptionQuery.CountAsync(subscription => subscription.Status == TenantSubscriptionStatus.Active, token)
         },
         subscriptionStatuses,
+        builderMetrics = new
+        {
+            tenants = builderTenantMetrics.Select(metrics => new
+            {
+                metrics.TenantId,
+                tenantName = builderTenantNames.GetValueOrDefault(metrics.TenantId, metrics.TenantId.ToString()),
+                metrics.ApplicationsTotal, metrics.ApplicationsActive, metrics.ApplicationsPassive,
+                metrics.ApplicationsPublished, metrics.ApplicationsDraft, metrics.ApplicationsArchived,
+                metrics.UsersTotal, metrics.UsersActive, metrics.UsersInactive, metrics.UpdatedAt
+            }).ToArray(),
+            totals = new
+            {
+                applications = builderTenantMetrics.Sum(metrics => metrics.ApplicationsTotal),
+                activeApplications = builderTenantMetrics.Sum(metrics => metrics.ApplicationsActive),
+                passiveApplications = builderTenantMetrics.Sum(metrics => metrics.ApplicationsPassive),
+                publishedApplications = builderTenantMetrics.Sum(metrics => metrics.ApplicationsPublished),
+                draftApplications = builderTenantMetrics.Sum(metrics => metrics.ApplicationsDraft),
+                archivedApplications = builderTenantMetrics.Sum(metrics => metrics.ApplicationsArchived),
+                tenantUsers = builderTenantMetrics.Sum(metrics => metrics.UsersTotal),
+                activeTenantUsers = builderTenantMetrics.Sum(metrics => metrics.UsersActive),
+                inactiveTenantUsers = builderTenantMetrics.Sum(metrics => metrics.UsersInactive)
+            }
+        },
         trends = new
         {
             companies = ToMonthSeries(months, companyDates),

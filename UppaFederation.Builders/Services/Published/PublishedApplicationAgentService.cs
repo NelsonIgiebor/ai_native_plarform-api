@@ -1,7 +1,7 @@
-using Microsoft.Extensions.AI;
+
 using UppaFederation.Assistant;
 
-namespace UppaFederation.Builders.Services;
+namespace UppaFederation.Builders.Services.Published;
 
 /// <summary>Runs tenant-scoped, read-only Agent Framework queries against published application data.</summary>
 public sealed class PublishedApplicationAgentService(

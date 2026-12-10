@@ -1,7 +1,7 @@
-using System.ComponentModel; 
+using System.ComponentModel;
 using ModelContextProtocol.Server;
 
-namespace UppaFederation.Builders.Services;
+namespace UppaFederation.Builders.Services.Published;
 
 [McpServerToolType]
 public sealed class PublishedApplicationMcpTools(

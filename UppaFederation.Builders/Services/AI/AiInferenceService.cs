@@ -4,7 +4,7 @@ using Microsoft.Extensions.AI;
 using OllamaSharp;
 using OllamaSharp.Models;
 
-namespace UppaFederation.Builders.Services;
+namespace UppaFederation.Builders.Services.AI;
 
 /// <summary>
 /// Represents the result of an AI completion request.

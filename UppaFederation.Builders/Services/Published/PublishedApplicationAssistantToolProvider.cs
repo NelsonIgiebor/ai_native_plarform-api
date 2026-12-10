@@ -2,7 +2,7 @@ using System.ComponentModel;
 using Microsoft.Extensions.AI;
 using UppaFederation.Assistant;
 
-namespace UppaFederation.Builders.Services;
+namespace UppaFederation.Builders.Services.Published;
 
 /// <summary>
 /// Exposes only the existing permission-checked, read-only published-app query operations to agents.

@@ -48,6 +48,15 @@ public static class MessagingRegistration
         return services;
     }
 
+    public static IServiceCollection AddPlatformOutboxDispatcher<TContext>(this IServiceCollection services)
+        where TContext : DbContext
+    {
+        services.AddSingleton<IHostedService>(sp => Enabled(sp)
+            ? ActivatorUtilities.CreateInstance<OutboxDispatcher<TContext>>(sp)
+            : new IdleService());
+        return services;
+    }
+
     private static bool Enabled(IServiceProvider provider) =>
         !string.IsNullOrEmpty(provider.GetRequiredService<IConfiguration>().GetConnectionString("messaging"));
 

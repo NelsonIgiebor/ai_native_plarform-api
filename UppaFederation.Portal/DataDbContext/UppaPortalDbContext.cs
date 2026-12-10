@@ -56,6 +56,8 @@ public partial class UppaPortalDbContext : DbContext
     public virtual DbSet<UserApplicationChat> UserApplicationChats => Set<UserApplicationChat>();
 
     public virtual DbSet<PortalTenant> PortalTenants => Set<PortalTenant>();
+    public DbSet<BuilderTenantMetricsProjection> BuilderTenantMetricsProjections => Set<BuilderTenantMetricsProjection>();
+    public DbSet<BuilderTenantMetricsEventReceipt> BuilderTenantMetricsEventReceipts => Set<BuilderTenantMetricsEventReceipt>();
     public virtual DbSet<SubscriptionPlan> SubscriptionPlans => Set<SubscriptionPlan>();
     public virtual DbSet<TenantSubscription> TenantSubscriptions => Set<TenantSubscription>();
     public virtual DbSet<TenantSubscriptionPayment> TenantSubscriptionPayments => Set<TenantSubscriptionPayment>();
@@ -86,6 +88,12 @@ public partial class UppaPortalDbContext : DbContext
             .IsUnique();
 
         modelBuilder.HasPostgresExtension("vector");
+
+        modelBuilder.Entity<BuilderTenantMetricsProjection>().HasKey(x => x.TenantId);
+        modelBuilder.Entity<BuilderTenantMetricsProjection>().ToTable("BuilderTenantMetricsProjections");
+        modelBuilder.Entity<BuilderTenantMetricsEventReceipt>().HasKey(x => x.EventId);
+        modelBuilder.Entity<BuilderTenantMetricsEventReceipt>().ToTable("BuilderTenantMetricsEventReceipts");
+        modelBuilder.Entity<BuilderTenantMetricsEventReceipt>().HasIndex(x => x.TenantId);
 
         modelBuilder.UseEncryption(_provider);
 

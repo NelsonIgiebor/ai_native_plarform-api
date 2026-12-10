@@ -4,7 +4,7 @@ using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using UppaFederation.Builders.Contracts;
 using UppaFederation.Builders.Data.Enums;
-using UppaFederation.Builders.Services;
+using UppaFederation.Builders.Services.AI;
 
 namespace UppaFederation.Builders.Endpoints.AI;
 

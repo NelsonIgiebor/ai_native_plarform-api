@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using UppaFederation.Builders.Services.AI;
 
 namespace UppaFederation.Builders.Endpoints.AI;
 

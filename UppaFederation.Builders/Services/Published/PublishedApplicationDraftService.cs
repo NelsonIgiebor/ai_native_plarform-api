@@ -1,7 +1,7 @@
 using UppaFederation.Builders.Data.Enums;
 using UppaFederation.Builders.Data.Domain;
 
-namespace UppaFederation.Builders.Services;
+namespace UppaFederation.Builders.Services.Published;
 
 public sealed class PublishedApplicationDraftService(BuilderDbContext db, BuilderMetadataService metadata)
 {

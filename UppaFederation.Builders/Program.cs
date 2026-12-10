@@ -2,6 +2,7 @@
 using UppaFederation.Builders;
 using Hangfire.PostgreSql;
 using ModelContextProtocol.AspNetCore;
+using UppaFederation.Builders.Services.Published;
 
 var builder = WebApplication.CreateBuilder(args);
 var gatewayPublicUrl = builder.Configuration["Gateway:PublicUrl"];

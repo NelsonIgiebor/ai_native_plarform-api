@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using System.Text.Json;
+using UppaFederation.Builders.Services.Published;
 
 namespace UppaFederation.Builders.Endpoints;
 

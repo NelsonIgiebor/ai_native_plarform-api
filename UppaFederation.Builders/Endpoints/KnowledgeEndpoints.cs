@@ -1,5 +1,5 @@
 using UppaFederation.Builders.Contracts;
-using UppaFederation.Builders.Services;
+using UppaFederation.Builders.Services.AI;
 
 namespace UppaFederation.Builders.Endpoints;
 

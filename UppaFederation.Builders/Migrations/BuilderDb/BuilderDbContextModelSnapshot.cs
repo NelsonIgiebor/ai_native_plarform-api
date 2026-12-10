@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 using UppaFederation.Builders.Data;
+using UppaFederation.Messaging;
 
 #nullable disable
 
@@ -16,7 +17,7 @@ partial class BuilderDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261207211241_AddBusinessVocabularyReleases";
+    public override string LastMigrationId => "20261210100000_AddBuilderMetricsOutbox";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -27,6 +28,7 @@ partial class BuilderDbContextModelSnapshot : ModelSnapshot
             .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
         NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
+        modelBuilder.AddPlatformOutbox();
 
         modelBuilder.Entity("UppaFederation.Builders.Data.Domain.BuilderAiApplicationProposal", b =>
             {

@@ -1,4 +1,6 @@
-﻿namespace UppaFederation.Portal; 
+using UppaFederation.Portal.Services;
+
+namespace UppaFederation.Portal;
 
 public static class ApplicationServiceExtensions
 {
@@ -6,6 +8,7 @@ public static class ApplicationServiceExtensions
     {
         builder.Services.AddServiceDiscovery();
         builder.AddPlatformMessaging("portal-api");
+        builder.Services.AddScoped<IRealtimeEventHandler, BuilderTenantMetricsProjectionHandler>();
 
         builder.Services.AddOpenApi(options =>
         {

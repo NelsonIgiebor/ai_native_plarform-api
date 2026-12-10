@@ -35,8 +35,9 @@ public sealed class AssistantAgentFactory(
         ArgumentException.ThrowIfNullOrWhiteSpace(instructions);
 
         var tools = toolProviders.SelectMany(provider => provider.CreateTools(context)).ToList();
-        var duplicateToolName = tools.GroupBy(tool => tool.Name, StringComparer.OrdinalIgnoreCase)
-            .FirstOrDefault(group => group.Count() > 1)?.Key;
+
+        var duplicateToolName = tools.GroupBy(tool => tool.Name, StringComparer.OrdinalIgnoreCase).FirstOrDefault(group => group.Count() > 1)?.Key;
+
         if (duplicateToolName is not null)
             throw new InvalidOperationException($"Assistant tool name '{duplicateToolName}' is registered more than once.");
 
@@ -53,4 +54,5 @@ public sealed class AssistantAgentFactory(
             loggerFactory: loggerFactory,
             services: services);
     }
+
 }
