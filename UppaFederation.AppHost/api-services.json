@@ -147,7 +147,7 @@
       "project": "../UppaFederation.Integrations.Logo/UppaFederation.Integrations.Logo.csproj",
       "environment": {
         "Security__ApiKey": "$ref:logo-api-key",
-        "Builder__BaseUrl": "http://portal-builder",
+        "Builder__BaseUrl": "http://portal-builder/api/v1",
         "Builder__IntegrationSyncApiKey": "$ref:logo-settings-sync-key",
         "Auth__Jwt__Issuer": "uppa.portal",
         "Auth__Jwt__Audience": "uppa",

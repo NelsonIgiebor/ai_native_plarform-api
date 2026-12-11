@@ -264,6 +264,7 @@ var buildersApi = app.MapGroup("/api/v1")
                      .AddEndpointFilter<TenantAccessEndpointFilter>();
 
 app.MapEndpoints(buildersApi);
+LogoSettingsSyncEndpoints.Map(app);
 UppaFederation.Builders.Endpoints.Connectors.IntegrationWebhookEndpoints.Map(app);
 
 PublishedApplicationAiEndpoints.Map(app.MapGroup("/api/v1").WithTags("Published application AI").RequireRateLimiting("builders-api"));

@@ -44,6 +44,13 @@ public sealed class TenantAccessEndpointFilter : IEndpointFilter
             BuilderRoleNames.IsTenantAdmin(user))
             return next(context);
 
+        // The tenant workspace listing scopes tenant administrators from their own signed tenant claim
+        // inside the endpoint. It has no client-supplied tenantId query, so allow it through this filter.
+        if (HttpMethods.IsGet(context.HttpContext.Request.Method) &&
+            string.Equals(context.HttpContext.Request.Path.Value, "/api/v1/tenant-configurations/tenants", StringComparison.OrdinalIgnoreCase) &&
+            BuilderRoleNames.IsTenantAdmin(user))
+            return next(context);
+
         if (BuilderRoleNames.IsSystemAdmin(user)) return next(context);
 
         // Templates are global read-only choices for tenant application designers.

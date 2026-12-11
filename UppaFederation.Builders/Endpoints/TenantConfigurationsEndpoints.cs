@@ -9,27 +9,6 @@ public sealed class TenantConfigurationsEndpoints : IAppEndPoints
     {
         var group = endpoints.MapGroup("/tenant-configurations").WithTags("Tenant Configurations").RequireAuthorization();
 
-        // Private service-to-service bootstrap endpoint. Only active Logo integration records are exposed,
-        // and access is protected by a dedicated Aspire secret rather than a user JWT.
-        endpoints.MapGet("/internal/integrations/logo-settings", async (HttpContext http, BuilderDbContext db, IConfiguration configuration, CancellationToken token) =>
-        {
-            var expected = configuration["Integrations:LogoSettingsSyncApiKey"];
-            var supplied = http.Request.Headers["X-Logo-Settings-Sync-Key"].ToString();
-            if (!LogoSyncSecretEquals(expected, supplied)) return Results.Unauthorized();
-
-            http.Response.Headers.CacheControl = "no-store, private";
-            http.Response.Headers.Pragma = "no-cache";
-            var records = await db.TenantIntegrationConfigurations.IgnoreQueryFilters().AsNoTracking()
-                .Where(x => x.RecordState == RecordState.Active &&
-                    (EF.Functions.ILike(x.ProviderKey, "%logo%") || EF.Functions.ILike(x.Name, "%logo%")) &&
-                    (x.IntegrationType == IntegrationType.Api || x.IntegrationType == IntegrationType.DbServer))
-                .Select(x => new LogoSettingsSyncRecord(x.TenantId, x.ApplicationId, x.IntegrationType, x.ProviderKey,
-                    x.ConfigurationJson, x.Port, x.UserName, x.Password, x.Token, x.ConnectionString, x.DatabaseName, x.EnableSsl))
-                .Take(500)
-                .ToListAsync(token);
-            return Results.Ok(records);
-        }).AllowAnonymous().WithTags("Internal integration sync");
-
         group.MapGet("/canonical-models", async (BuilderDbContext db, CancellationToken token) =>
             Results.Ok(await CanonicalModelCatalogStore.GetActiveAsync(db, token)));
         group.MapGet("/canonical-models/{version:int}", async (int version, BuilderDbContext db, CancellationToken token) =>
@@ -420,13 +399,6 @@ public sealed class TenantConfigurationsEndpoints : IAppEndPoints
         _ => false
     };
 
-    private static bool LogoSyncSecretEquals(string? expected, string supplied)
-    {
-        if (string.IsNullOrWhiteSpace(expected) || string.IsNullOrWhiteSpace(supplied)) return false;
-        var left = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(expected));
-        var right = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(supplied));
-        return System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(left, right);
-    }
 }
 
 public sealed record TenantDto(Guid TenantId, string Name, RecordState RecordState);
@@ -441,6 +413,3 @@ public sealed record MappingDto(Guid Id, Guid TenantIntegrationConfigurationId, 
 public sealed record SaveMappingRequest(string SourceFieldName, string? SourceFieldDescription, string DestinationFieldName,
     string? CanonicalEntityKey = null, string? CanonicalFieldKey = null, int? CanonicalModelVersion = null, string? TransformationJson = null);
 public sealed record MappingPreviewRequest(string EntityKey, string SampleJson);
-public sealed record LogoSettingsSyncRecord(Guid TenantId, Guid ApplicationId, IntegrationType IntegrationType, string ProviderKey,
-    string ConfigurationJson, int? Port, string? UserName, string? Password, string? Token, string? ConnectionString,
-    string? DatabaseName, bool? EnableSsl);
