@@ -69,13 +69,20 @@ public sealed class BuilderAuthorizationService(BuilderDbContext db)
             .Select(p => p.Id).ToListAsync(token);
         if (permissionIds.Count > 0 && await HasGrant(tenantId, permissionIds, user, token)) return;
         // A user with record-scoped grants may query the table, but the query path must filter to those records.
-        var recordGrants = await (from permission in db.Permissions
+        var userId = UserId(user)?.ToLowerInvariant();
+        var groups = user.FindAll("builder_group_id").Select(claim => claim.Value.ToLowerInvariant()).Distinct().ToArray();
+        var roles = user.FindAll("builder_app_role").Concat(user.FindAll(ClaimTypes.Role)).Concat(user.FindAll("role"))
+            .Select(claim => claim.Value.ToLowerInvariant()).Distinct().ToArray();
+        var hasRecordGrant = await (from permission in db.Permissions
             join grant in db.PermissionGrants on permission.Id equals grant.PermissionId
             where permission.TenantId == tenantId && permission.ApplicationId == applicationId && permission.ResourceType == "object" &&
                 permission.Action == action && permission.ObjectId == objectId && permission.RecordId != null &&
-                grant.TenantId == tenantId
-            select new { grant.SubjectType, grant.SubjectId }).ToListAsync(token);
-        if (!recordGrants.Any(grant => SubjectKeys(user).Contains((grant.SubjectType, grant.SubjectId)))) throw Denied(action);
+                grant.TenantId == tenantId &&
+                (grant.SubjectType == "user" && userId != null && grant.SubjectId.ToLower() == userId ||
+                 grant.SubjectType == "group" && groups.Contains(grant.SubjectId.ToLower()) ||
+                 grant.SubjectType == "role" && roles.Contains(grant.SubjectId.ToLower()))
+            select permission.Id).AnyAsync(token);
+        if (!hasRecordGrant) throw Denied(action);
     }
 
     public async Task<List<BuilderRecord>> FilterRecords(Guid tenantId, Guid objectId, string action,
@@ -101,8 +108,8 @@ public sealed class BuilderAuthorizationService(BuilderDbContext db)
         return records.Where(x => allowedIds.Contains(x.Id)).ToList();
     }
 
-    /// <returns>Null when the caller has table-wide access; otherwise the exact permitted record IDs.</returns>
-    public async Task<Guid[]?> RecordGrantIds(Guid tenantId, Guid objectId, string action, ClaimsPrincipal user, CancellationToken token)
+    /// <returns>Null when the caller has table-wide access; otherwise the caller's grant subjects for filtering in the runtime query.</returns>
+    public async Task<RecordGrantScope?> GetRecordGrantScope(Guid tenantId, Guid objectId, string action, ClaimsPrincipal user, CancellationToken token)
     {
         if (IsTenantAdministrator(user, tenantId)) return null;
         var applicationId = await ResolveApplicationId(tenantId, objectId, user, token);
@@ -115,15 +122,7 @@ public sealed class BuilderAuthorizationService(BuilderDbContext db)
         var groups = user.FindAll("builder_group_id").Select(claim => claim.Value.ToLowerInvariant()).Distinct().ToArray();
         var roles = user.FindAll("builder_app_role").Concat(user.FindAll(ClaimTypes.Role)).Concat(user.FindAll("role"))
             .Select(claim => claim.Value.ToLowerInvariant()).Distinct().ToArray();
-
-        return await (from permission in db.Permissions
-            join grant in db.PermissionGrants on permission.Id equals grant.PermissionId
-            where permission.TenantId == tenantId && permission.ApplicationId == applicationId && permission.ResourceType == "object" &&
-                permission.Action == action && permission.ObjectId == objectId && permission.RecordId != null && grant.TenantId == tenantId &&
-                (grant.SubjectType == "user" && userId != null && grant.SubjectId.ToLower() == userId ||
-                 grant.SubjectType == "group" && groups.Contains(grant.SubjectId.ToLower()) ||
-                 grant.SubjectType == "role" && roles.Contains(grant.SubjectId.ToLower()))
-            select permission.RecordId!.Value).Distinct().ToArrayAsync(token);
+        return new(applicationId, userId, groups, roles);
     }
 
     private async Task<Guid> ResolveApplicationId(Guid tenantId, Guid objectId, ClaimsPrincipal user, CancellationToken token)
@@ -181,3 +180,5 @@ public sealed class BuilderAuthorizationService(BuilderDbContext db)
             StringComparer.OrdinalIgnoreCase.GetHashCode(value.Type), StringComparer.OrdinalIgnoreCase.GetHashCode(value.Id));
     }
 }
+
+public sealed record RecordGrantScope(Guid ApplicationId, string? UserId, string[] Groups, string[] Roles);

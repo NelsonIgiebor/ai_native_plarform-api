@@ -82,8 +82,8 @@ public sealed record PublishPlatformEventRequest(Guid TenantId, string Type, str
 public sealed record CreateFeatureFlagRequest(Guid TenantId, Guid ApplicationId, string Key, bool Enabled, string? RulesJson);
 public sealed record CreateScheduledJobRequest(Guid TenantId, Guid ApplicationId, string Key, string Schedule, string ActionType, string ActionJson, DateTimeOffset? NextRunAt, string TimeZoneId = "Europe/Istanbul", string ScheduleType = "recurring", DateTime? LocalRunAt = null);
 public sealed record DynamicFilter(string Field, string Operator, string? Value);
-public sealed record DynamicQueryRequest(Guid TenantId, Guid ObjectId, IReadOnlyList<DynamicFilter>? Filters, string? SortField, bool Descending = false, int Page = 1, int PageSize = 50);
-public sealed record DynamicQueryResponse(IReadOnlyList<BuilderRecord> Items, int Total, int Page, int PageSize);
+public sealed record DynamicQueryRequest(Guid TenantId, Guid ObjectId, IReadOnlyList<DynamicFilter>? Filters, string? SortField, bool Descending = false, int Page = 1, int PageSize = 50, bool IncludeTotal = true, string? Cursor = null);
+public sealed record DynamicQueryResponse(IReadOnlyList<BuilderRecord> Items, int Total, int Page, int PageSize, bool HasMore = false, string? NextCursor = null, bool HasTotal = true);
 public sealed record CreateKnowledgeDocumentRequest(Guid TenantId, string Key, string Title, string Content, string? Source, string? MetadataJson, Guid? ApplicationId = null);
 public sealed record KnowledgeSearchRequest(Guid TenantId, string Query, int Limit = 10);
 public sealed record VectorKnowledgeSearchRequest(Guid TenantId, float[] Embedding, int Limit = 10);

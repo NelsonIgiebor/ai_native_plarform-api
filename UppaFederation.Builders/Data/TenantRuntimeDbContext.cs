@@ -34,6 +34,7 @@ public sealed class TenantRuntimeDbContext(DbContextOptions<TenantRuntimeDbConte
         m.Entity<BuilderRecord>().Property(x=>x.DataJson).HasColumnType("jsonb");
         m.Entity<BuilderRecord>().Property(x => x.Version).IsConcurrencyToken();
         m.Entity<BuilderRecord>().HasIndex(x => new { x.TenantId, x.ObjectId, x.UpdatedAt });
+        m.Entity<BuilderRecord>().HasIndex(x => new { x.TenantId, x.ObjectId, x.Id });
         m.Entity<BuilderRecordRelationship>().HasIndex(x=>new{x.TenantId,x.RelationshipId,x.SourceRecordId,x.TargetRecordId}).IsUnique();
         m.Entity<BuilderWorkflowInstance>().HasIndex(x => new { x.TenantId, x.WorkflowId, x.RecordId }).IsUnique().HasFilter("\"Status\" = 0");
         m.Entity<BuilderWorkflowInstance>().Property(x => x.Version).IsConcurrencyToken();

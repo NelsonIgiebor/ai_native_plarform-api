@@ -197,6 +197,8 @@ namespace UppaFederation.Builders.Migrations.TenantRuntimeDb
 
                     b.HasIndex("TenantId", "ObjectId", "UpdatedAt");
 
+                    b.HasIndex("TenantId", "ObjectId", "Id");
+
                     b.ToTable("Records", "builders_runtime");
                 });
 

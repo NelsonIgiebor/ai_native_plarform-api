@@ -1,4 +1,5 @@
 using System.Globalization;
+
 using NpgsqlTypes;
 
 namespace UppaFederation.Builders.Services;
@@ -40,20 +41,8 @@ public sealed class DynamicQueryService(
         var canonicalFields = await EnsureQueryFieldsAllowed(request, user, token);
 
         await using var db = await factory.CreateAsync(request.TenantId, token);
-        var allowedIds = await authorization.RecordGrantIds(request.TenantId, request.ObjectId, "read", user, token);
+        var grantScope = await authorization.GetRecordGrantScope(request.TenantId, request.ObjectId, "read", user, token);
         var (filterSql, filterParameters) = BuildFilterSql(request.Filters, canonicalFields);
-
-        if (allowedIds is not null)
-        {
-            filterParameters.Add(new NpgsqlParameter("allowedRecordIds", NpgsqlDbType.Array | NpgsqlDbType.Uuid)
-            {
-                Value = allowedIds
-            });
-            filterSql += " AND r.\"Id\" = ANY (@allowedRecordIds)";
-        }
-
-        var selectSql = $"SELECT r.* FROM builders_runtime.\"Records\" AS r " +
-                        $"WHERE r.\"TenantId\" = @tenantId AND r.\"ObjectId\" = @objectId{filterSql}";
 
         var queryParameters = new List<NpgsqlParameter>
         {
@@ -62,20 +51,56 @@ public sealed class DynamicQueryService(
         };
         queryParameters.AddRange(filterParameters);
 
-        var total = await db.Records
-            .FromSqlRaw(selectSql, queryParameters.ToArray())
-            .AsNoTracking()
-            .CountAsync(token);
+        if (grantScope is not null)
+        {
+            filterSql += " AND EXISTS (SELECT 1 FROM builders.\"Permissions\" AS p " +
+                         "JOIN builders.\"PermissionGrants\" AS g ON g.\"PermissionId\" = p.\"Id\" " +
+                         "WHERE p.\"TenantId\" = @tenantId AND p.\"ApplicationId\" = @grantApplicationId " +
+                         "AND p.\"ResourceType\" = 'object' AND p.\"Action\" = 'read' " +
+                         "AND p.\"ObjectId\" = @objectId AND p.\"RecordId\" = r.\"Id\" " +
+                         "AND g.\"TenantId\" = @tenantId AND ((g.\"SubjectType\" = 'user' AND @grantUserId IS NOT NULL AND lower(g.\"SubjectId\") = @grantUserId) " +
+                         "OR (g.\"SubjectType\" = 'group' AND lower(g.\"SubjectId\") = ANY (@grantGroups)) " +
+                         "OR (g.\"SubjectType\" = 'role' AND lower(g.\"SubjectId\") = ANY (@grantRoles))))";
+            queryParameters.Add(new NpgsqlParameter("grantApplicationId", NpgsqlDbType.Uuid) { Value = grantScope.ApplicationId });
+            queryParameters.Add(new NpgsqlParameter("grantUserId", NpgsqlDbType.Text) { Value = (object?)grantScope.UserId ?? DBNull.Value });
+            queryParameters.Add(new NpgsqlParameter("grantGroups", NpgsqlDbType.Array | NpgsqlDbType.Text) { Value = grantScope.Groups });
+            queryParameters.Add(new NpgsqlParameter("grantRoles", NpgsqlDbType.Array | NpgsqlDbType.Text) { Value = grantScope.Roles });
+        }
 
-        var offset = ((long)page - 1) * pageSize;
+        var selectSql = $"SELECT r.* FROM builders_runtime.\"Records\" AS r " +
+                        $"WHERE r.\"TenantId\" = @tenantId AND r.\"ObjectId\" = @objectId{filterSql}";
+        var sortField = string.IsNullOrWhiteSpace(request.SortField)
+            ? null
+            : canonicalFields.GetValueOrDefault(request.SortField, request.SortField);
+        var filterHash = CreateQueryHash(request, sortField);
+        var cursor = request.Cursor is null ? null : DecodeCursor(request.Cursor, request, sortField, filterHash);
+        var responsePage = cursor is null ? page : cursor.Page + 1;
+        var total = request.IncludeTotal
+            ? await db.Records.FromSqlRaw(selectSql, queryParameters.ToArray()).AsNoTracking().CountAsync(token)
+            : 0;
+
         var pageSql = selectSql;
         var pageParameters = queryParameters.ToList();
-        if (!string.IsNullOrWhiteSpace(request.SortField))
+        if (cursor is not null)
         {
-            pageParameters.Add(new NpgsqlParameter("sortField", NpgsqlDbType.Text)
+            pageParameters.Add(new NpgsqlParameter("cursorId", NpgsqlDbType.Uuid) { Value = cursor.LastId });
+            if (sortField is null)
             {
-                Value = canonicalFields.GetValueOrDefault(request.SortField, request.SortField)
-            });
+                pageSql += " AND r.\"Id\" > @cursorId";
+            }
+            else
+            {
+                pageParameters.Add(new NpgsqlParameter("sortField", NpgsqlDbType.Text) { Value = sortField });
+                pageParameters.Add(new NpgsqlParameter("cursorValue", NpgsqlDbType.Text) { Value = cursor.LastValue });
+                var comparison = request.Descending ? "<" : ">";
+                pageSql += $" AND (COALESCE(r.\"DataJson\" ->> @sortField, '') {comparison} @cursorValue " +
+                           $"OR (COALESCE(r.\"DataJson\" ->> @sortField, '') = @cursorValue AND r.\"Id\" > @cursorId))";
+            }
+        }
+        if (sortField is not null)
+        {
+            if (!pageParameters.Any(parameter => parameter.ParameterName == "sortField"))
+                pageParameters.Add(new NpgsqlParameter("sortField", NpgsqlDbType.Text) { Value = sortField });
             pageSql += $" ORDER BY COALESCE(r.\"DataJson\" ->> @sortField, '') {(request.Descending ? "DESC" : "ASC")}, r.\"Id\" ASC";
         }
         else
@@ -83,18 +108,76 @@ public sealed class DynamicQueryService(
             pageSql += " ORDER BY r.\"Id\" ASC";
         }
 
-        pageParameters.Add(new NpgsqlParameter("pageSize", NpgsqlDbType.Integer) { Value = pageSize });
-        pageParameters.Add(new NpgsqlParameter("pageOffset", NpgsqlDbType.Bigint) { Value = offset });
-        pageSql += " LIMIT @pageSize OFFSET @pageOffset";
+        pageParameters.Add(new NpgsqlParameter("pageSize", NpgsqlDbType.Integer) { Value = pageSize + 1 });
+        pageSql += " LIMIT @pageSize";
+        if (cursor is null)
+        {
+            var offset = ((long)page - 1) * pageSize;
+            pageParameters.Add(new NpgsqlParameter("pageOffset", NpgsqlDbType.Bigint) { Value = offset });
+            pageSql += " OFFSET @pageOffset";
+        }
 
         var items = await db.Records
             .FromSqlRaw(pageSql, pageParameters.ToArray())
             .AsNoTracking()
             .ToListAsync(token);
 
+        var hasMore = items.Count > pageSize;
+        if (hasMore) items.RemoveAt(items.Count - 1);
         await forms.FilterReadableRecordsAsync(items, request.TenantId, user, token);
-        return new(items, total, page, pageSize);
+        var nextCursor = hasMore && items.Count > 0
+            ? EncodeCursor(new QueryCursor(request.TenantId, request.ObjectId, filterHash, sortField, request.Descending, responsePage,
+                GetSortValue(items[^1], sortField), items[^1].Id))
+            : null;
+        return new(items, total, responsePage, pageSize, hasMore, nextCursor, request.IncludeTotal);
     }
+
+    private static string CreateQueryHash(DynamicQueryRequest request, string? sortField)
+    {
+        var queryShape = JsonSerializer.Serialize(new
+        {
+            request.TenantId,
+            request.ObjectId,
+            request.Filters,
+            SortField = sortField,
+            request.Descending
+        });
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(queryShape)));
+    }
+
+    private static string EncodeCursor(QueryCursor cursor) => Convert.ToBase64String(JsonSerializer.SerializeToUtf8Bytes(cursor))
+        .TrimEnd('=').Replace('+', '-').Replace('/', '_');
+
+    private static QueryCursor DecodeCursor(string encoded, DynamicQueryRequest request, string? sortField, string filterHash)
+    {
+        try
+        {
+            var base64 = encoded.Replace('-', '+').Replace('_', '/');
+            base64 = base64.PadRight(base64.Length + (4 - base64.Length % 4) % 4, '=');
+            var cursor = JsonSerializer.Deserialize<QueryCursor>(Convert.FromBase64String(base64));
+            if (cursor is not null && cursor.TenantId == request.TenantId && cursor.ObjectId == request.ObjectId &&
+                cursor.QueryHash == filterHash && cursor.SortField == sortField && cursor.Descending == request.Descending)
+                return cursor;
+        }
+        catch (Exception exception) when (exception is FormatException or JsonException)
+        {
+            // Report malformed or stale cursors using the same client-facing validation error.
+        }
+
+        throw new ArgumentException("The pagination cursor is invalid or does not match this query.", nameof(request));
+    }
+
+    private static string GetSortValue(BuilderRecord record, string? sortField)
+    {
+        if (sortField is null) return string.Empty;
+        using var document = JsonDocument.Parse(record.DataJson);
+        if (!document.RootElement.TryGetProperty(sortField, out var value) || value.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined)
+            return string.Empty;
+        return value.ValueKind == JsonValueKind.String ? value.GetString() ?? string.Empty : value.GetRawText();
+    }
+
+    private sealed record QueryCursor(Guid TenantId, Guid ObjectId, string QueryHash, string? SortField,
+        bool Descending, int Page, string LastValue, Guid LastId);
 
     /// <summary>
     /// Validates that the requested query fields are searchable and readable by the current user.
