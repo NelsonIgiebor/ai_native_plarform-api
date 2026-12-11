@@ -95,7 +95,7 @@
       },
       "connectionStrings": [ "platformBuilderDb" ],
       "references": [ "ollama-chat", "ollama-embeddings", "cache", "messaging", "realtime-service" ],
-      "waitFor": [ "postgres", "ollama-chat", "cache" ],
+      "waitFor": [ "platformBuilderDb", "ollama-chat", "cache" ],
       "urls": [
         {
           "endpoint": "http",

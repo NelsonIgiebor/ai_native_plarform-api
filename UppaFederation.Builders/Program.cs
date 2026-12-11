@@ -57,14 +57,16 @@ app.UseExceptionHandler(errorApp => errorApp.Run(async context =>
 {
     var feature = context.Features.Get<Microsoft.AspNetCore.Diagnostics.IExceptionHandlerFeature>();
     var exception = feature?.Error;
-    if (exception is not null)
-        app.Logger.LogError(exception, "Unhandled request failure for {Path}. TraceId: {TraceId}", context.Request.Path, context.TraceIdentifier);
     context.Response.Headers["X-Correlation-Id"] = context.TraceIdentifier;
     if (exception is OperationCanceledException && context.RequestAborted.IsCancellationRequested)
     {
+        app.Logger.LogInformation("Request was canceled by the client for {Path}. TraceId: {TraceId}",
+            context.Request.Path, context.TraceIdentifier);
         context.Response.StatusCode = StatusCodes.Status499ClientClosedRequest;
         return;
     }
+    if (exception is not null)
+        app.Logger.LogError(exception, "Unhandled request failure for {Path}. TraceId: {TraceId}", context.Request.Path, context.TraceIdentifier);
     var status = exception switch
     {
         UnauthorizedAccessException => StatusCodes.Status403Forbidden,

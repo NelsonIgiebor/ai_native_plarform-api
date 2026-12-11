@@ -55,6 +55,7 @@ public sealed class DynamicQueryService(
 
         var selectSql = $"SELECT r.* FROM builders_runtime.\"Records\" AS r " +
                         $"WHERE r.\"TenantId\" = @tenantId AND r.\"ObjectId\" = @objectId{filterSql}";
+
         var queryParameters = new List<NpgsqlParameter>
         {
             new("tenantId", NpgsqlDbType.Uuid) { Value = request.TenantId },
