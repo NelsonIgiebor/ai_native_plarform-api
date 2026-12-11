@@ -33,6 +33,7 @@
     <PackageVersion Include="CommunityToolkit.Aspire.OllamaSharp" Version="17.0.0" />
     <PackageVersion Include="Cronos" Version="0.13.0" />
     <PackageVersion Include="Dapper" Version="2.1.100" />
+    <PackageVersion Include="elFinder.NetCore" Version="1.8.5" />
     <PackageVersion Include="EntityFrameworkCore.Data.AutoHistory" Version="10.0.0" />
     <PackageVersion Include="Figgle" Version="0.6.6" />
     <PackageVersion Include="Figgle.Fonts" Version="0.6.6" />
@@ -102,7 +103,10 @@
     <PackageVersion Include="Serilog.Sinks.File" Version="8.0.0" />
     <PackageVersion Include="Serilog.Sinks.MSSqlServer" Version="10.0.1" />
     <PackageVersion Include="Serilog.Sinks.Seq" Version="9.2.0" />
+    <PackageVersion Include="SkiaSharp" Version="4.159.0" />
+    <PackageVersion Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="4.159.0" />
     <PackageVersion Include="Stripe.net" Version="53.2.1" />
+    <PackageVersion Include="Svg.Skia" Version="5.2.5" />
     <PackageVersion Include="System.IdentityModel.Tokens.Jwt" Version="8.25.0" />
     <PackageVersion Include="TimeZoneConverter" Version="8.0.1" />
     <PackageVersion Include="VaultSharp" Version="1.17.5.1" />

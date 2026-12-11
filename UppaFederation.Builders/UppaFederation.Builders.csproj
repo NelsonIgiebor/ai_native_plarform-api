@@ -27,6 +27,7 @@
 		<PackageReference Include="Hangfire.AspNetCore" /> 
 		<PackageReference Include="Hangfire.PostgreSql" />
 		<PackageReference Include="Cronos" />
+		<PackageReference Include="Markdig" />
 		<PackageReference Include="Microsoft.AspNetCore.OpenApi" />
 		<PackageReference Include="Microsoft.Extensions.AI" />
 		<PackageReference Include="Microsoft.Agents.AI.OpenAI" />

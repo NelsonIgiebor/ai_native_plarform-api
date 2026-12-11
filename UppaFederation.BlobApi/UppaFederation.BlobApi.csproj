@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk.Web">
+﻿<Project Sdk="Microsoft.NET.Sdk.Web">
 
 	<PropertyGroup>
 		<TargetFramework>net11.0</TargetFramework>
@@ -12,6 +12,7 @@
 	</ItemGroup>
 
 	<ItemGroup>
+		<PackageReference Include="elFinder.NetCore" />
 		<PackageReference Include="Microsoft.AspNetCore.OpenApi" />
 		<PackageReference Include="Microsoft.Extensions.AI" />
 		<PackageReference Include="Scalar.AspNetCore" />
@@ -58,6 +59,9 @@
 		<PackageReference Include="Pgvector" />
 		<PackageReference Include="Pgvector.EntityFrameworkCore" />
 		<PackageReference Include="Microsoft.Extensions.VectorData.Abstractions" />
+		<PackageReference Include="SkiaSharp" />
+		<PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" />
+		<PackageReference Include="Svg.Skia" />
 
 		<PackageReference Include="System.IdentityModel.Tokens.Jwt" />
 
