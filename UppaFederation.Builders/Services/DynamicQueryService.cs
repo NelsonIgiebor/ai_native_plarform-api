@@ -28,10 +28,7 @@ public sealed class DynamicQueryService(
    /// <param name="token">The cancellation token.</param>
    /// <param name="executionUser">The user executing the query; uses the HTTP context user when omitted.</param>
    /// <returns>The matching records and the total record count.</returns>
-    public async Task<DynamicQueryResponse> Query(
-        DynamicQueryRequest request,
-        CancellationToken token,
-        ClaimsPrincipal? executionUser = null)
+    public async Task<DynamicQueryResponse> Query(DynamicQueryRequest request, CancellationToken token, ClaimsPrincipal? executionUser = null)
     {
         var page = Math.Max(request.Page, 1);
         var pageSize = Math.Clamp(request.PageSize, 1, 200);
@@ -132,6 +129,12 @@ public sealed class DynamicQueryService(
         return new(items, total, responsePage, pageSize, hasMore, nextCursor, request.IncludeTotal);
     }
 
+    /// <summary>
+    /// Creates a deterministic SHA-256 hash for a dynamic query.
+    /// </summary>
+    /// <param name="request">The dynamic query request whose tenant, object, filters, and sort direction are included in the hash.</param>
+    /// <param name="sortField">The field used to sort the query.</param>
+    /// <returns>A hexadecimal SHA-256 hash representing the query shape.</returns>
     private static string CreateQueryHash(DynamicQueryRequest request, string? sortField)
     {
         var queryShape = JsonSerializer.Serialize(new
@@ -145,6 +148,13 @@ public sealed class DynamicQueryService(
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(queryShape)));
     }
 
+    /// <summary>
+    /// Encodes a query cursor into a URL-safe Base64 string.
+    /// </summary>
+    /// <remarks>The Base64 padding characters are removed and the <c>+</c> and <c>/</c> characters are
+    /// replaced with <c>-</c> and <c>_</c>, respectively.</remarks>
+    /// <param name="cursor">The query cursor to serialize.</param>
+    /// <returns>The serialized, Base64-encoded, URL-safe cursor.</returns>
     private static string EncodeCursor(QueryCursor cursor) => Convert.ToBase64String(JsonSerializer.SerializeToUtf8Bytes(cursor))
         .TrimEnd('=').Replace('+', '-').Replace('/', '_');
 
@@ -167,6 +177,14 @@ public sealed class DynamicQueryService(
         throw new ArgumentException("The pagination cursor is invalid or does not match this query.", nameof(request));
     }
 
+    /// <summary>
+    /// Gets the sortable string value of the specified field from a builder record.
+    /// </summary>
+    /// <remarks>Returns an empty string when <paramref name="sortField" /> is null or the property is missing
+    /// or null.</remarks>
+    /// <param name="record">The builder record containing the JSON data.</param>
+    /// <param name="sortField">The name of the JSON property to read as the sort value.</param>
+    /// <returns>The field's string value or raw JSON text; otherwise, an empty string.</returns>
     private static string GetSortValue(BuilderRecord record, string? sortField)
     {
         if (sortField is null) return string.Empty;
@@ -176,6 +194,17 @@ public sealed class DynamicQueryService(
         return value.ValueKind == JsonValueKind.String ? value.GetString() ?? string.Empty : value.GetRawText();
     }
 
+    /// <summary>
+    /// Represents the tenant, query, sorting, and pagination state used to resume a dynamic query.
+    /// </summary>
+    /// <param name="TenantId">The identifier of the tenant that owns the query.</param>
+    /// <param name="ObjectId">The identifier of the object being queried.</param>
+    /// <param name="QueryHash">The hash identifying the query definition.</param>
+    /// <param name="SortField">The field used to sort query results, or null when sorting is not applied.</param>
+    /// <param name="Descending">Whether query results are sorted in descending order.</param>
+    /// <param name="Page">The zero-based page number represented by this cursor.</param>
+    /// <param name="LastValue">The sort value of the last record from the current page.</param>
+    /// <param name="LastId">The identifier of the last record from the current page.</param>
     private sealed record QueryCursor(Guid TenantId, Guid ObjectId, string QueryHash, string? SortField,
         bool Descending, int Page, string LastValue, Guid LastId);
 
