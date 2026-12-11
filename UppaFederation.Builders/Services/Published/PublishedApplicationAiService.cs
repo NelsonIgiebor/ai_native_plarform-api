@@ -398,8 +398,15 @@ public sealed class PublishedApplicationAiService(
         return new RenderedSpecification(spec, output);
     }
 
+    /// <summary>
+    /// Gets the user identifier from the signed-in user's claims.
+    /// </summary>
+    /// <param name="user">The signed-in user whose claims contain the identifier.</param>
+    /// <returns>The identifier from the NameIdentifier claim or the sub claim.</returns>
+    /// <exception cref="UnauthorizedAccessException">No signed-in user identifier is available.</exception>
     private static string UserId(ClaimsPrincipal user) => user.FindFirstValue(ClaimTypes.NameIdentifier) ??
         user.FindFirstValue("sub") ?? throw new UnauthorizedAccessException("A signed-in user is required.");
+
     private static object? ReadValue(JsonElement root, string key) => root.TryGetProperty(key, out var value) ? value.Clone() : null;
     private static decimal ToDecimal(object? value) => value is JsonElement element && element.TryGetDecimal(out var result) ? result : 0m;
     private static bool IsNumeric(BuilderFieldType type) => type is BuilderFieldType.Decimal or BuilderFieldType.Integer;

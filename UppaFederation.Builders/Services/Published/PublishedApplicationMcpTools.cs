@@ -8,6 +8,13 @@ public sealed class PublishedApplicationMcpTools(
     PublishedApplicationAiService assistant,
     ILogger<PublishedApplicationMcpTools> logger)
 {
+    /// <summary>
+    /// Lists the published application data objects and fields the signed-in user is authorized to read.
+    /// </summary>
+    /// <param name="applicationId">The identifier of the published application.</param>
+    /// <param name="user">The authenticated principal requesting the data catalog.</param>
+    /// <param name="cancellationToken">A token that can cancel the catalog operation.</param>
+    /// <returns>A task whose result contains the authorized data objects and fields.</returns>
     [McpServerTool, Description("Lists only the published application data objects and fields the signed-in user is authorized to read. Supply the application ID from the current published application context.")]
     public Task<IReadOnlyList<object>> GetPublishedApplicationDataCatalog(
         Guid applicationId,
@@ -19,6 +26,19 @@ public sealed class PublishedApplicationMcpTools(
         return assistant.GetMcpCatalog(applicationId, user!, cancellationToken);
     }
 
+    /// <summary>
+    /// Reads a bounded set of records from the current published application.
+    /// </summary>
+    /// <remarks>Object and field access, row-level grants, and tenant scope are enforced for the signed-in
+    /// user.</remarks>
+    /// <param name="applicationId">The identifier of the published application.</param>
+    /// <param name="objectKey">The key of the object whose records are queried.</param>
+    /// <param name="fieldKeys">The keys of the fields to return.</param>
+    /// <param name="filters">The optional filters to apply to the records.</param>
+    /// <param name="take">The maximum number of records to return.</param>
+    /// <param name="user">The signed-in user's security context.</param>
+    /// <param name="cancellationToken">A cancellation token for the read operation.</param>
+    /// <returns>A task that represents the asynchronous query and contains the matching records.</returns>
     [McpServerTool, Description("Reads a bounded set of records from the current published application. Object and field access, row-level grants, and tenant scope are checked for the signed-in user. This tool is read-only.")]
     public Task<object> QueryPublishedApplicationData(
         Guid applicationId,

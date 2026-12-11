@@ -9,6 +9,15 @@ public sealed class PublishedApplicationAgentService(
     PolicyAwareAgentChatClientFactory chatClients,
     AssistantAgentFactory agents)
 {
+    /// <summary>
+    /// Answers a question against the signed-in user&apos;s permission-scoped published application data.
+    /// </summary>
+    /// <param name="applicationId">The published application identifier.</param>
+    /// <param name="prompt">The question or request to answer, from 1 through 5,000 characters.</param>
+    /// <param name="principal">The authenticated user making the request.</param>
+    /// <param name="token">A cancellation token for the operation.</param>
+    /// <returns>The assistant&apos;s answer.</returns>
+    /// <exception cref="ArgumentException">Thrown when applicationId is empty or prompt is empty or exceeds 5,000 characters.</exception>
     public async Task<string> AskAsync(Guid applicationId, string prompt, ClaimsPrincipal principal, CancellationToken token)
     {
         if (applicationId == Guid.Empty) throw new ArgumentException("A valid application is required.");

@@ -1,8 +1,3 @@
-using UppaFederation.Builders.Contracts;
-using UppaFederation.Builders.Data.Enums;
-using Microsoft.EntityFrameworkCore;
-using System.Text.Json;
-
 namespace UppaFederation.Builders.Services;
 
 public sealed class FormRuntimeService
@@ -45,7 +40,19 @@ public sealed class FormRuntimeService
             HasFieldRoleAccess(field, "readRoles", UserRoles(user));
     }
 
-    // The client may preview formulas, but persisted values are always derived here.
+    /// <summary>
+    /// Validates record data and prepared field values for writing, including lookup references and calculated decimal
+    /// fields.
+    /// </summary>
+    /// <param name="tenantId">The identifier of the tenant that owns the record.</param>
+    /// <param name="objectId">The identifier of the object type for the record.</param>
+    /// <param name="dataJson">A JSON object containing the record field values.</param>
+    /// <param name="token">A cancellation token that can be used to cancel the operation.</param>
+    /// <returns>The validated record data serialized as JSON.</returns>
+    /// <exception cref="ArgumentException">Record data is not a JSON object; a lookup reference is invalid or does not identify an existing record; a
+    /// calculated field lacks valid numeric operands; or a calculation has an invalid operator, division by zero, or
+    /// overflow.</exception>
+    /// <exception cref="InvalidOperationException">A tenant runtime context factory is required but is not available.</exception>
     public async Task<string> PrepareForWrite(Guid tenantId, Guid objectId, string dataJson, CancellationToken token)
     {
         using var document = JsonDocument.Parse(dataJson);
@@ -107,6 +114,15 @@ public sealed class FormRuntimeService
         return JsonSerializer.Serialize(values);
     }
 
+    /// <summary>
+    /// Filters JSON field values according to the user's read permissions.
+    /// </summary>
+    /// <param name="tenantId">The tenant identifier used to locate field metadata.</param>
+    /// <param name="objectId">The object identifier used to locate field metadata and filter the JSON data.</param>
+    /// <param name="dataJson">The JSON data to filter.</param>
+    /// <param name="user">The principal whose field read permissions determine the returned data.</param>
+    /// <param name="token">A token to cancel the metadata query.</param>
+    /// <returns>The filtered JSON data, or the original JSON data when the user is elevated.</returns>
     public async Task<string> FilterReadableAsync(Guid tenantId, Guid objectId, string dataJson, System.Security.Claims.ClaimsPrincipal? user, CancellationToken token)
     {
         if (IsElevated(user)) return dataJson;
@@ -114,7 +130,14 @@ public sealed class FormRuntimeService
         return FilterReadableData(objectId, dataJson, user, fields);
     }
 
-    /// <summary>Filters a page of record payloads after loading field visibility metadata once.</summary>
+    /// <summary>
+    /// Filters record data to fields readable by the specified user.
+    /// </summary>
+    /// <param name="records">The records whose data to filter.</param>
+    /// <param name="tenantId">The tenant identifier used to retrieve field metadata.</param>
+    /// <param name="user">The user whose read permissions determine the visible fields.</param>
+    /// <param name="token">The cancellation token.</param>
+    /// <returns>A task that completes when all record data has been filtered.</returns>
     public async Task FilterReadableRecordsAsync(IReadOnlyList<BuilderRecord> records, Guid tenantId,
         System.Security.Claims.ClaimsPrincipal? user, CancellationToken token)
     {
@@ -126,8 +149,16 @@ public sealed class FormRuntimeService
             record.DataJson = FilterReadableData(record.ObjectId, record.DataJson, user, fields);
     }
 
+    /// <summary>
+    /// Filters JSON data to fields readable by the current user.
+    /// </summary>
+    /// <param name="objectId">The identifier of the object whose field access is evaluated.</param>
+    /// <param name="dataJson">The JSON object containing the data to filter.</param>
+    /// <param name="user">The principal whose field claims and roles determine readable fields.</param>
+    /// <param name="fields">The field definitions used to evaluate role-based read access.</param>
+    /// <returns>A JSON object containing only the fields readable by the current user.</returns>
     private static string FilterReadableData(Guid objectId, string dataJson,
-        System.Security.Claims.ClaimsPrincipal? user, IReadOnlyCollection<BuilderField> fields)
+        ClaimsPrincipal? user, IReadOnlyCollection<BuilderField> fields)
     {
         var fieldsByKey = fields.ToDictionary(field => field.Key, StringComparer.OrdinalIgnoreCase);
         var claims = user?.Claims.Where(claim => claim.Type == "builder_field_read")
@@ -145,6 +176,17 @@ public sealed class FormRuntimeService
         return JsonSerializer.Serialize(result);
     }
 
+    /// <summary>
+    /// Preserves values for fields that the user is not permitted to write.
+    /// </summary>
+    /// <param name="tenantId">The identifier of the tenant that owns the form.</param>
+    /// <param name="objectId">The identifier of the object containing the fields.</param>
+    /// <param name="originalJson">The original form data.</param>
+    /// <param name="incomingJson">The incoming form data.</param>
+    /// <param name="user">The principal requesting the update.</param>
+    /// <param name="token">The cancellation token.</param>
+    /// <returns>A JSON object containing the incoming values with unwritable fields restored from the original data.</returns>
+    /// <exception cref="ArgumentException">Thrown when the original or incoming form data is not a JSON object.</exception>
     public async Task<string> PreserveUnwritableFieldsAsync(Guid tenantId, Guid objectId, string originalJson,
         string incomingJson, System.Security.Claims.ClaimsPrincipal? user, CancellationToken token)
     {
@@ -178,6 +220,14 @@ public sealed class FormRuntimeService
         return JsonSerializer.Serialize(values);
     }
 
+    /// <summary>
+    /// Validates form data against the object's published fields and access rules.
+    /// </summary>
+    /// <param name="request">The form validation request.</param>
+    /// <param name="user">The user whose claims and roles determine field access.</param>
+    /// <param name="token">The cancellation token.</param>
+    /// <param name="originalDataJson">The original form data used to detect changed fields during write validation.</param>
+    /// <returns>A response indicating whether the form data is valid and containing any validation errors.</returns>
     public async Task<FormValidationResponse> Validate(ValidateFormRequest request, System.Security.Claims.ClaimsPrincipal? user, CancellationToken token, string? originalDataJson = null)
     {
         var fields = await metadata.Fields.AsNoTracking().Where(x => x.TenantId == request.TenantId && x.ObjectId == request.ObjectId).ToListAsync(token);
@@ -219,6 +269,7 @@ public sealed class FormRuntimeService
         return new(errors.Count == 0, errors);
     }
 
+
     private static bool IsElevated(ClaimsPrincipal? user) =>
         BuilderRoleNames.IsSystemAdmin(user) || user?.IsInRole(BuilderRoleNames.TenantAdmin) == true;
 
@@ -236,6 +287,15 @@ public sealed class FormRuntimeService
         user?.Claims.Where(x => x.Type is ClaimTypes.Role or "role" or "builder_app_role")
             .Select(x => x.Value).ToHashSet(StringComparer.OrdinalIgnoreCase) ?? [];
 
+    /// <summary>
+    /// Determines whether any assigned role permits access to a field for the specified access key.
+    /// </summary>
+    /// <remarks>Returns <see langword="true"/> when configuration is missing or no matching permission array
+    /// exists. Invalid JSON denies access.</remarks>
+    /// <param name="field">The field whose configuration permissions are evaluated.</param>
+    /// <param name="accessKey">The permission key identifying the requested field access.</param>
+    /// <param name="roles">The roles assigned to the current user.</param>
+    /// <returns><see langword="true"/> if access is allowed; otherwise, <see langword="false"/>.</returns>
     private static bool HasFieldRoleAccess(BuilderField field, string accessKey, HashSet<string> roles)
     {
         if (string.IsNullOrWhiteSpace(field.ConfigurationJson)) return true;
@@ -252,6 +312,14 @@ public sealed class FormRuntimeService
         catch (JsonException) { return false; }
     }
 
+    /// <summary>
+    /// Determines whether a JSON property value differs from its original value.
+    /// </summary>
+    /// <param name="value">The current JSON property value.</param>
+    /// <param name="original">The original JSON object, or null.</param>
+    /// <param name="key">The property name to compare, matched case-insensitively.</param>
+    /// <returns><see langword="true"/> when the property is missing or differs from the original value; otherwise, <see
+    /// langword="false"/>.</returns>
     private static bool IsChanged(JsonElement value, JsonElement? original, string key)
     {
         if (original is not JsonElement originalValue || originalValue.ValueKind != JsonValueKind.Object) return true;
@@ -262,6 +330,13 @@ public sealed class FormRuntimeService
         return !JsonElement.DeepEquals(value, previous);
     }
 
+    /// <summary>
+    /// Determines whether a JSON value is compatible with the specified builder field type.
+    /// </summary>
+    /// <param name="type">The builder field type to evaluate.</param>
+    /// <param name="value">The JSON value to evaluate.</param>
+    /// <returns><see langword="true"/> when the JSON value is compatible with the field type; otherwise, <see
+    /// langword="false"/>.</returns>
     private static bool IsCompatible(BuilderFieldType type, JsonElement value) => type switch
     {
         BuilderFieldType.Integer => value.ValueKind == JsonValueKind.Number && value.TryGetInt64(out _),
@@ -271,6 +346,14 @@ public sealed class FormRuntimeService
         _ => value.ValueKind != JsonValueKind.Undefined
     };
 
+    /// <summary>
+    /// Applies configured validation rules to a field value and collects validation errors.
+    /// </summary>
+    /// <remarks>String values are checked for minimum length, maximum length, and pattern. Number values are
+    /// checked for minimum and maximum decimal values.</remarks>
+    /// <param name="field">The field whose configuration and key identify the validation rules.</param>
+    /// <param name="value">The JSON value to validate.</param>
+    /// <param name="errors">The collection that receives validation error messages.</param>
     private static void ApplyRules(BuilderField field, JsonElement value, List<string> errors)
     {
         if (string.IsNullOrWhiteSpace(field.ConfigurationJson)) return;

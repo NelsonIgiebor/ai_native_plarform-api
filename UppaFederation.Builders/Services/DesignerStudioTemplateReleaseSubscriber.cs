@@ -1,4 +1,3 @@
-using UppaFederation.Shared.TemplateCatalog;
 
 namespace UppaFederation.Builders.Services;
 

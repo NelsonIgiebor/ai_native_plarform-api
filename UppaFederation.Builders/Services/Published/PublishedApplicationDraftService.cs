@@ -1,8 +1,10 @@
-using UppaFederation.Builders.Data.Enums;
-using UppaFederation.Builders.Data.Domain;
-
 namespace UppaFederation.Builders.Services.Published;
 
+/// <summary>
+/// Creates, validates, and promotes tenant-specific draft copies of published applications.
+/// </summary>
+/// <param name="db">The builder database context used to load and update application data.</param>
+/// <param name="metadata">The builder metadata service used to validate applications and publish promoted drafts.</param>
 public sealed class PublishedApplicationDraftService(BuilderDbContext db, BuilderMetadataService metadata)
 {
     private const string ForkPrefix = "published-draft-fork|";
@@ -12,10 +14,28 @@ public sealed class PublishedApplicationDraftService(BuilderDbContext db, Builde
         Converters = { new JsonStringEnumConverter() }
     };
 
+    /// <summary>
+    /// Determines whether a published-fork draft exists for the specified application and tenant.
+    /// </summary>
+    /// <param name="applicationId">The identifier of the application.</param>
+    /// <param name="tenantId">The identifier of the tenant.</param>
+    /// <param name="token">The cancellation token.</param>
+    /// <returns>true when a draft version with the published-fork prefix exists; otherwise, false.</returns>
     public Task<bool> IsPublishedForkDraftAsync(Guid applicationId, Guid tenantId, CancellationToken token) =>
         db.ApplicationVersions.AsNoTracking().AnyAsync(x => x.ApplicationId == applicationId && x.TenantId == tenantId &&
             x.State == GovernanceState.Draft && x.VersionNumber.StartsWith(ForkPrefix), token);
 
+    /// <summary>
+    /// Creates a draft copy of an active or passive published application, or returns an existing draft for the same
+    /// published version.
+    /// </summary>
+    /// <param name="sourceApplicationId">The identifier of the published application to copy.</param>
+    /// <param name="actorId">The identifier of the actor creating the draft.</param>
+    /// <param name="token">The cancellation token that can be used to cancel the operation.</param>
+    /// <returns>An object containing the draft identifier, tenant identifier, key, name, and whether the draft already existed.</returns>
+    /// <exception cref="KeyNotFoundException">The source application was not found.</exception>
+    /// <exception cref="InvalidOperationException">The source application is not eligible for copying, its published snapshot is missing or unreadable, or the
+    /// draft cannot be created safely.</exception>
     public async Task<object> CreateDraftAsync(Guid sourceApplicationId, string? actorId, CancellationToken token)
     {
         var source = await db.Applications.IgnoreQueryFilters().AsNoTracking()
@@ -87,6 +107,17 @@ public sealed class PublishedApplicationDraftService(BuilderDbContext db, Builde
         return new { id = draft.Id, draft.TenantId, draft.Key, draft.Name, ExistingDraft = false };
     }
 
+    /// <summary>
+    /// Publishes a draft application for the specified tenant.
+    /// </summary>
+    /// <remarks>Clears the current change tracker before publishing the draft.</remarks>
+    /// <param name="draftApplicationId">The identifier of the draft application to publish.</param>
+    /// <param name="tenantId">The identifier of the tenant that owns the draft application.</param>
+    /// <param name="actorId">The identifier of the user or system initiating the publication.</param>
+    /// <param name="token">The cancellation token that cancels the publication operation.</param>
+    /// <param name="isSystemAdmin">Whether the initiating actor has system administrator privileges.</param>
+    /// <param name="subdomain">The subdomain associated with the published application.</param>
+    /// <returns>A task whose result contains the published application information.</returns>
     public async Task<object> PublishDraftAsync(Guid draftApplicationId, Guid tenantId, string? actorId, CancellationToken token,
         bool isSystemAdmin = false, string subdomain = "")
     {
@@ -98,6 +129,20 @@ public sealed class PublishedApplicationDraftService(BuilderDbContext db, Builde
         });
     }
 
+    /// <summary>
+    /// Promotes an active draft application into its published source application.
+    /// </summary>
+    /// <param name="draftApplicationId">The identifier of the draft application to publish.</param>
+    /// <param name="tenantId">The identifier of the tenant that owns the draft and published application.</param>
+    /// <param name="actorId">The identifier of the user performing the promotion, or null for a system operation.</param>
+    /// <param name="token">The cancellation token for the asynchronous operation.</param>
+    /// <param name="isSystemAdmin">Whether the caller is a system administrator for quota enforcement.</param>
+    /// <param name="subdomain">The subdomain to publish with the application.</param>
+    /// <returns>An object containing the promoted application identifier, name, published version, status, subdomain, and start
+    /// screen key.</returns>
+    /// <exception cref="KeyNotFoundException">The draft application or its original published application was not found.</exception>
+    /// <exception cref="InvalidOperationException">The draft is not a valid fork, the source is no longer published and available, the source has a newer published
+    /// version, the tenant quota is exceeded, or application validation fails.</exception>
     private async Task<object> PublishDraftCoreAsync(Guid draftApplicationId, Guid tenantId, string? actorId, CancellationToken token,
         bool isSystemAdmin, string subdomain)
     {
@@ -154,6 +199,16 @@ public sealed class PublishedApplicationDraftService(BuilderDbContext db, Builde
             status = source.Status.ToString(), subdomain = source.Slugs?.FirstOrDefault(), startScreenKey };
     }
 
+    /// <summary>
+    /// Merges a draft application into its published application.
+    /// </summary>
+    /// <remarks>Updates objects, fields, forms, screens, modules, menus, theme settings, and template
+    /// metadata, and rewrites entity references to preserve relationships.</remarks>
+    /// <param name="draft">The draft application to merge.</param>
+    /// <param name="source">The published application to receive the draft changes.</param>
+    /// <param name="actorId">The identifier of the user performing the merge.</param>
+    /// <param name="token">The cancellation token for the operation.</param>
+    /// <returns></returns>
     private async Task MergeDraftIntoPublishedAsync(BuilderApplication draft, BuilderApplication source, string? actorId, CancellationToken token)
     {
         var idMap = new Dictionary<Guid, Guid> { [draft.Id] = source.Id };
@@ -334,6 +389,11 @@ public sealed class PublishedApplicationDraftService(BuilderDbContext db, Builde
         source.UpdatedByUserId = actorId;
     }
 
+    /// <summary>
+    /// Copies field metadata from one builder field to another and updates the destination's modification time.
+    /// </summary>
+    /// <param name="from">The source builder field.</param>
+    /// <param name="to">The destination builder field.</param>
     private static void CopyField(BuilderField from, BuilderField to)
     {
         to.Label = from.Label;
@@ -346,6 +406,14 @@ public sealed class PublishedApplicationDraftService(BuilderDbContext db, Builde
         to.UpdatedAt = DateTimeOffset.UtcNow;
     }
 
+    /// <summary>
+    /// Creates a unique draft key for a tenant application.
+    /// </summary>
+    /// <param name="tenantId">The tenant identifier used to check key uniqueness.</param>
+    /// <param name="sourceKey">The source application key used to generate the draft key.</param>
+    /// <param name="token">The token to observe while waiting for asynchronous database operations.</param>
+    /// <returns>A unique draft application key.</returns>
+    /// <exception cref="InvalidOperationException">A unique draft key could not be generated after the maximum number of attempts.</exception>
     private async Task<string> CreateUniqueDraftKeyAsync(Guid tenantId, string sourceKey, CancellationToken token)
     {
         var prefix = sourceKey[..Math.Min(sourceKey.Length, 64)];
@@ -358,6 +426,12 @@ public sealed class PublishedApplicationDraftService(BuilderDbContext db, Builde
         throw new InvalidOperationException("A unique draft application key could not be generated.");
     }
 
+    /// <summary>
+    /// Parses a published-draft fork marker into its source identifier and source version.
+    /// </summary>
+    /// <param name="marker">The fork marker to parse.</param>
+    /// <returns>The source identifier and source version encoded in the fork marker.</returns>
+    /// <exception cref="InvalidOperationException">The fork marker is invalid or missing required values.</exception>
     private static (Guid SourceId, string SourceVersion) ParseForkMarker(string marker)
     {
         var parts = marker.Split('|', 3);
@@ -367,6 +441,14 @@ public sealed class PublishedApplicationDraftService(BuilderDbContext db, Builde
         return (sourceId, parts[2]);
     }
 
+    /// <summary>
+    /// Creates a mapping between identifiers in a published snapshot and their replacement identifiers.
+    /// </summary>
+    /// <remarks>Identifiers that are empty are excluded. Existing identifier mappings are
+    /// preserved.</remarks>
+    /// <param name="snapshot">The published snapshot whose object identifiers are mapped.</param>
+    /// <param name="newApplicationId">The replacement identifier for the published snapshot application.</param>
+    /// <returns>A dictionary containing the original identifiers and their replacement identifiers.</returns>
     private static Dictionary<Guid, Guid> BuildIdMap(PublishedSnapshot snapshot, Guid newApplicationId)
     {
         var map = new Dictionary<Guid, Guid> { [snapshot.Id] = newApplicationId };
@@ -379,9 +461,29 @@ public sealed class PublishedApplicationDraftService(BuilderDbContext db, Builde
         return map;
     }
 
+    /// <summary>
+    /// Maps an identifier to its replacement identifier.
+    /// </summary>
+    /// <param name="id">The identifier to map.</param>
+    /// <param name="map">The identifier mappings.</param>
+    /// <returns>The mapped identifier if a mapping exists; otherwise, the original identifier.</returns>
     private static Guid Map(Guid id, IReadOnlyDictionary<Guid, Guid> map) => map.GetValueOrDefault(id, id);
+
+    /// <summary>
+    /// Maps a nullable identifier through a dictionary.
+    /// </summary>
+    /// <param name="id">The nullable identifier to map.</param>
+    /// <param name="map">The dictionary containing identifier mappings.</param>
+    /// <returns>The mapped identifier, or null if <paramref name="id" /> is null.</returns>
     private static Guid? Map(Guid? id, IReadOnlyDictionary<Guid, Guid> map) => id is Guid value ? Map(value, map) : null;
 
+    /// <summary>
+    /// Rewrites GUID values in text according to a supplied mapping.
+    /// </summary>
+    /// <remarks>GUID matching is case-insensitive.</remarks>
+    /// <param name="value">The text containing GUID values to rewrite, or null.</param>
+    /// <param name="map">The mapping of original GUID values to replacement GUID values.</param>
+    /// <returns>The rewritten text, or the original value when it is null or the mapping is empty.</returns>
     private static string? RewriteIds(string? value, IReadOnlyDictionary<Guid, Guid> map)
     {
         if (value is null || map.Count == 0) return value;
@@ -389,6 +491,12 @@ public sealed class PublishedApplicationDraftService(BuilderDbContext db, Builde
         return value;
     }
 
+    /// <summary>
+    /// Adds snapshot objects, fields, forms, screens, modules, and menu items to the draft application.
+    /// </summary>
+    /// <param name="draft">The draft application that receives the snapshot content.</param>
+    /// <param name="snapshot">The published snapshot containing the application content.</param>
+    /// <param name="ids">The mappings from snapshot IDs to draft application IDs.</param>
     private static void AddSnapshotContent(BuilderApplication draft, PublishedSnapshot snapshot, IReadOnlyDictionary<Guid, Guid> ids)
     {
         foreach (var item in snapshot.Objects)

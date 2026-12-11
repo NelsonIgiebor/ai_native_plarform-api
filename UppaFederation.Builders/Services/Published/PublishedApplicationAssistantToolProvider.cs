@@ -11,6 +11,12 @@ namespace UppaFederation.Builders.Services.Published;
 public sealed class PublishedApplicationAssistantToolProvider(PublishedApplicationAiService assistant)
     : IAssistantToolProvider
 {
+    /// <summary>
+    /// Creates read-only AI tools for accessing published application data.
+    /// </summary>
+    /// <param name="context">The assistant request context that supplies the application and principal.</param>
+    /// <returns>A list of AI tools for retrieving the published data catalog and querying data; an empty list when the
+    /// application identifier is unavailable.</returns>
     public IReadOnlyList<AITool> CreateTools(AssistantRequestContext context)
     {
         if (context.ApplicationId is not Guid applicationId)
