@@ -68,6 +68,7 @@
     <PackageVersion Include="Microsoft.Extensions.ServiceDiscovery.Yarp" Version="11.1.0" />
     <PackageVersion Include="Microsoft.Extensions.VectorData.Abstractions" Version="11.1.0" />
     <PackageVersion Include="Microsoft.IdentityModel.JsonWebTokens" Version="8.25.0" />
+    <PackageVersion Include="Microsoft.Net.Http.Headers" Version="11.0.1" />
     <PackageVersion Include="MimeKit" Version="5.1.0" />
     <PackageVersion Include="ModelContextProtocol" Version="2.4.1" />
     <PackageVersion Include="ModelContextProtocol.AspNetCore" Version="2.4.1" />
@@ -83,6 +84,7 @@
     <PackageVersion Include="OpenTelemetry.Instrumentation.Runtime" Version="1.21.0" />
     <PackageVersion Include="Otp.NET" Version="1.4.1" />
     <PackageVersion Include="PdfPig" Version="0.1.16" />
+    <PackageVersion Include="PdfRpt.Core" Version="2.0.0" />
     <PackageVersion Include="Pgvector" Version="0.3.2" />
     <PackageVersion Include="Pgvector.EntityFrameworkCore" Version="0.3.0" />
     <PackageVersion Include="QRCoder" Version="1.9.0" />
