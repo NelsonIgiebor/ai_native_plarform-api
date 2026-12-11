@@ -11,7 +11,6 @@ public static class ApplicationServiceRegistrations
         IResourceBuilder<ParameterResource> postgresPwd = builder.AddParameter("postgres-password", secret: true);
         IResourceBuilder<ParameterResource> jwtSigningKey = builder.AddParameter("jwt-signing-key", secret: true);
         IResourceBuilder<ParameterResource> logoApiKey = builder.AddParameter("logo-api-key", secret: true);
-        IResourceBuilder<ParameterResource> logoSettingsSyncKey = builder.AddParameter("logo-settings-sync-key", secret: true);
         IResourceBuilder<ParameterResource> builderEncryptionKey = builder.AddParameter("builder-encryption-key", secret: true);
         IResourceBuilder<ParameterResource> portalEncryptionKey = builder.AddParameter("portal-encryption-key", secret: true);
 
@@ -221,7 +220,6 @@ public static class ApplicationServiceRegistrations
             ["environment-name"] = (service, key) => service.WithEnvironment(key, builder.Environment.EnvironmentName),
             ["jwt-signing-key"] = (service, key) => service.WithEnvironment(key, jwtSigningKey),
             ["logo-api-key"] = (service, key) => service.WithEnvironment(key, logoApiKey),
-            ["logo-settings-sync-key"] = (service, key) => service.WithEnvironment(key, logoSettingsSyncKey),
             ["builder-encryption-key"] = (service, key) => service.WithEnvironment(key, builderEncryptionKey),
             ["portal-encryption-key"] = (service, key) => service.WithEnvironment(key, portalEncryptionKey),
             ["postgres-user"] = (service, key) => service.WithEnvironment(key, postgresUsr),

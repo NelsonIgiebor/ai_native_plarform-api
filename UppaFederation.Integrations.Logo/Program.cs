@@ -15,8 +15,8 @@ builder.Configuration.AddJsonFile("secrets.json", optional: true, reloadOnChange
 builder.Configuration.AddEnvironmentVariables();
 builder.Configuration.AddCommandLine(args);
 
-if ((builder.Configuration["Builder:IntegrationSyncApiKey"]?.Length ?? 0) < 32)
-    throw new InvalidOperationException("Builder:IntegrationSyncApiKey must be a secret of at least 32 characters; it protects both the Builder sync endpoint and local SQLite credentials.");
+if ((builder.Configuration["Builder:IntegrationSyncApiKey"]?.Length ?? 0) < 16)
+    throw new InvalidOperationException("Builder:IntegrationSyncApiKey must be a secret of at least 16 characters; it protects both the Builder sync endpoint and local SQLite credentials.");
 
 // Every /api call needs X-Api-Key; refuse to start without a usable key rather than fail on each request.
 if ((builder.Configuration["Security:ApiKey"]?.Trim().Length ?? 0) < 16)

@@ -82,7 +82,7 @@
         "Auth__BuilderWorkspace__Issuer": "sorte.builder.workspace",
         "Auth__BuilderWorkspace__Audience": "sorte.builder.workspace",
         "Encryption__Key": "$ref:builder-encryption-key",
-        "Integrations__LogoSettingsSyncApiKey": "$ref:logo-settings-sync-key",
+        "Integrations__LogoSettingsSyncApiKey": "$ref:logo-api-key",
         "POSTGRES_HOST": "$ref:postgres-host",
         "POSTGRES_PORT": "$ref:postgres-port",
         "POSTGRES_USER": "$ref:postgres-user",
@@ -148,7 +148,7 @@
       "environment": {
         "Security__ApiKey": "$ref:logo-api-key",
         "Builder__BaseUrl": "http://portal-builder/api/v1",
-        "Builder__IntegrationSyncApiKey": "$ref:logo-settings-sync-key",
+        "Builder__IntegrationSyncApiKey": "$ref:logo-api-key",
         "Auth__Jwt__Issuer": "uppa.portal",
         "Auth__Jwt__Audience": "uppa",
         "Auth__Jwt__Key": "$ref:jwt-signing-key",
