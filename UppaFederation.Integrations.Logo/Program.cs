@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Options;
+using Scalar.AspNetCore;
 using UppaFederation.Integrations.Logo.Endpoints;
 using UppaFederation.Integrations.Logo.Providers;
 using UppaFederation.Integrations.Logo.Services;
@@ -61,6 +62,28 @@ builder.Services.AddScoped<MasterDataLogoService>();
 builder.Services.AddScoped<PurchaseOrderLogoService>();
 builder.Services.AddScoped<PurchaseInvoiceLogoService>();
 
+builder.Services.AddOpenApi(options =>
+{
+    options.AddDocumentTransformer((document, context, _) =>
+    {
+        document.Info = new()
+        {
+            Title = "Logo Api Documentations",
+            Version = "v1",
+            Description = """
+                Modern API for managing Logo API.
+                Supports JSON and XML responses.
+                Rate limited to 1000 requests per hour.
+                """,
+            Contact = new()
+            {
+                Name = "API Support"
+            }
+        };
+        return Task.CompletedTask;
+    });
+});
+
 var app = builder.Build();
 
 await app.Services.GetRequiredService<LogoSettingsStore>().InitializeAndImportIfEmptyAsync(app.Lifetime.ApplicationStopping);
@@ -72,8 +95,7 @@ app.MapHealthChecks("/health", new HealthCheckOptions { Predicate = check => che
 app.MapHealthChecks("/alive", new HealthCheckOptions { Predicate = check => check.Tags.Contains("live") });
 
 if (app.Environment.IsDevelopment())
-{
-    app.MapOpenApi();
+{ 
 }
 
 var api = app.MapGroup("/api").AddEndpointFilter<ApiKeyFilter>();
@@ -84,5 +106,20 @@ api.MapPaymentEndpoints();
 api.MapShippingAddressEndpoints();
 api.MapLookupEndpoints();
 api.MapPurchasingEndpoints();
+
+app.MapOpenApi();
+
+app.MapScalarApiReference(o =>
+{
+    o.DarkMode = true;
+    o.WithTitle("Logo API Documentation")
+               .WithTheme(ScalarTheme.Purple)
+               .WithDefaultHttpClient(ScalarTarget.CSharp, ScalarClient.HttpClient);
+
+    o.Authentication = new ScalarAuthenticationOptions
+    {
+
+    };
+});
 
 app.Run();

@@ -152,7 +152,7 @@ app.MapOpenApi();
 app.MapScalarApiReference(o =>
 {
     o.DarkMode = true;
-    o.WithTitle("Sorte PAyment API Documentation")
+    o.WithTitle("Uppa Integraion API Documentation")
                .WithTheme(ScalarTheme.Purple)
                .WithDefaultHttpClient(ScalarTarget.CSharp, ScalarClient.HttpClient);
 
