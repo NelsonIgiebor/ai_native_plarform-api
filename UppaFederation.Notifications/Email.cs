@@ -145,7 +145,7 @@ public sealed class SmtpEmailSender(IConfiguration config) : IEmailSender
         foreach (var recipient in recipients)
             message.To.Add(new MailAddress(recipient));
 
-        message.Headers.Add("X-Sorte-Dispatch-Id", dispatchId);
+        message.Headers.Add("X-Uppa-Dispatch-Id", dispatchId);
 
         message.AlternateViews.Add(AlternateView.CreateAlternateViewFromString(email.Html, Encoding.UTF8, "text/html"));
 

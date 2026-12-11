@@ -1,7 +1,6 @@
 ﻿
 namespace UppaFederation.UppaIntelligence.Enums;
 
-
 /// <summary>
 /// Represents the artificial intelligence provider enumeration
 /// </summary>

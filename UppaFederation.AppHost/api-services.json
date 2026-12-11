@@ -82,6 +82,7 @@
         "Auth__BuilderWorkspace__Issuer": "sorte.builder.workspace",
         "Auth__BuilderWorkspace__Audience": "sorte.builder.workspace",
         "Encryption__Key": "$ref:builder-encryption-key",
+        "Integrations__LogoSettingsSyncApiKey": "$ref:logo-settings-sync-key",
         "POSTGRES_HOST": "$ref:postgres-host",
         "POSTGRES_PORT": "$ref:postgres-port",
         "POSTGRES_USER": "$ref:postgres-user",
@@ -146,14 +147,23 @@
       "project": "../UppaFederation.Integrations.Logo/UppaFederation.Integrations.Logo.csproj",
       "environment": {
         "Security__ApiKey": "$ref:logo-api-key",
+        "Builder__BaseUrl": "http://portal-builder",
+        "Builder__IntegrationSyncApiKey": "$ref:logo-settings-sync-key",
         "Auth__Jwt__Issuer": "uppa.portal",
         "Auth__Jwt__Audience": "uppa",
         "Auth__Jwt__Key": "$ref:jwt-signing-key",
         "Auth__BuilderUsers__Issuer": "uppa.builder.users",
         "Auth__BuilderUsers__Audience": "uppa.builder.apps"
       },
-      "references": [ "cache" ],
-      "waitFor": [ "cache" ],
+      "references": [ "cache", "portal-builder" ],
+      "waitFor": [ "cache", "portal-builder" ],
+      "volumes": [
+        {
+          "name": "logo_settings_data",
+          "target": "/app/data",
+          "environmentName": "LOGO_SETTINGS_DATA_PATH"
+        }
+      ],
       "urls": [
         {
           "endpoint": "http",
@@ -226,6 +236,7 @@
         "designer-studio-service",
         "payment-service",
         "realtime-service",
+        "logo-erp-service",
         "integrations-service"
       ],
       "waitFor": [

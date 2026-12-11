@@ -89,7 +89,7 @@ public static class ApiGuardrails
     {
         // An explicit owner is accepted only AFTER authentication and only for SystemAdmin.
         // Ordinary accounts always retain the owner in their signed token.
-        if(context.User.IsSystemAdmin() && Guid.TryParse(context.Request.Headers["X-Sorte-Owner"],out var owner) && owner!=Guid.Empty)
+        if(context.User.IsSystemAdmin() && Guid.TryParse(context.Request.Headers["X-Uppa-Owner"],out var owner) && owner!=Guid.Empty)
         {
             var identity=new ClaimsIdentity(context.User.Identity as ClaimsIdentity);
             foreach(var claim in identity.FindAll("tenant_id").ToArray())identity.RemoveClaim(claim);

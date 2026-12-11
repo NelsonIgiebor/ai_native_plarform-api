@@ -15,6 +15,9 @@ builder.Configuration.AddJsonFile("secrets.json", optional: true, reloadOnChange
 builder.Configuration.AddEnvironmentVariables();
 builder.Configuration.AddCommandLine(args);
 
+if ((builder.Configuration["Builder:IntegrationSyncApiKey"]?.Length ?? 0) < 32)
+    throw new InvalidOperationException("Builder:IntegrationSyncApiKey must be a secret of at least 32 characters; it protects both the Builder sync endpoint and local SQLite credentials.");
+
 // Every /api call needs X-Api-Key; refuse to start without a usable key rather than fail on each request.
 if ((builder.Configuration["Security:ApiKey"]?.Trim().Length ?? 0) < 16)
     throw new InvalidOperationException("Security:ApiKey must be set (at least 16 characters), e.g. as environment variable Security__ApiKey.");
@@ -25,15 +28,13 @@ builder.Services.AddOpenApi();
 builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.PropertyNamingPolicy = null);
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<BadRequestExceptionHandler>();
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddSingleton<LogoSettingsStore>();
 
 builder.Services.AddOptions<LogoOptions>()
     .Bind(builder.Configuration.GetSection(LogoOptions.SectionName))
-    .Validate(o => o.FirmNumber is >= 1 and <= 999, "Logo:FirmNumber must be between 1 and 999.")
-    .Validate(o => o.PeriodNumber is >= 1 and <= 99, "Logo:PeriodNumber must be between 1 and 99.")
-    .Validate(o => !string.IsNullOrWhiteSpace(o.DbUrl) && !string.IsNullOrWhiteSpace(o.DbName), "Logo:DbUrl and Logo:DbName are required.")
     .Validate(o => o.Firms.All(f => f.Number is >= 1 and <= 999 && f.PeriodNumber is >= 1 and <= 99),
-        "Every Logo:Firms entry needs Number (1-999) and PeriodNumber (1-99).")
-    .ValidateOnStart();
+        "Every Logo:Firms entry needs Number (1-999) and PeriodNumber (1-99). ");
 
 builder.Services.AddHttpClient(ConfigLogoSettingProvider.HttpClientName)
     .ConfigurePrimaryHttpMessageHandler(sp =>
@@ -61,6 +62,8 @@ builder.Services.AddScoped<PurchaseOrderLogoService>();
 builder.Services.AddScoped<PurchaseInvoiceLogoService>();
 
 var app = builder.Build();
+
+await app.Services.GetRequiredService<LogoSettingsStore>().InitializeAndImportIfEmptyAsync(app.Lifetime.ApplicationStopping);
 
 app.UseExceptionHandler();
 

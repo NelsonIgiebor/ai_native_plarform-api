@@ -45,9 +45,9 @@ builder.Services
                // The gateway is the trusted edge for tenant-host routing. Replace
                // any client supplied value so downstream apps can safely resolve
                // the requested tenant subdomain.
-               context.ProxyRequest.Headers.Remove("X-Sorte-Published-Host");
+               context.ProxyRequest.Headers.Remove("X-Uppa-Published-Host");
                context.ProxyRequest.Headers.TryAddWithoutValidation(
-                   "X-Sorte-Published-Host", context.HttpContext.Request.Host.Host);
+                   "X-Uppa-Published-Host", context.HttpContext.Request.Host.Host);
 
                if (context.HttpContext.Request.Headers.TryGetValue("api-version", out var apiVersion))
                {

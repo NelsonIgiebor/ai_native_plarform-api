@@ -106,7 +106,7 @@ public sealed class ConfiguredConnectors(IHttpClientFactory clients, LogoUnityCo
                 switch
             {
                 "logo" or "logo_unity" => await logo.InvokeAsync(tenant, connector, operation, input.Parameters, idempotencyKey, ct),
-                "rest" or "webhook" => await RestAsync(tenant, actor, connector, operation, input.Parameters, idempotencyKey, ct),
+                "rest" or "webhook" => await RestAsync(tenant, applicationId, actor, connector, operation, input.Parameters, idempotencyKey, ct),
                 "postgresql" => await SqlAsync(tenant, connector, operation, input.Parameters, ct),
                 "sqlserver" => await SqlServerAsync(tenant, connector, operation, input.Parameters, ct),
                 _ => throw new ConnectorFailure(422, "Connector protocol is not registered.")
@@ -265,7 +265,7 @@ public sealed class ConfiguredConnectors(IHttpClientFactory clients, LogoUnityCo
     /// <returns>The connector response as a JSON element.</returns>
     /// <exception cref="ConnectorFailure">Thrown when the connector configuration or operation parameters are invalid, an idempotency key is invalid, the
     /// connector rejects the operation, or the response exceeds the size limit.</exception>
-    private async Task<JsonElement> RestAsync(Guid tenant, Guid actor, IConfigurationSection connector, IConfigurationSection operation, JsonElement parameters, string? key, CancellationToken ct)
+    private async Task<JsonElement> RestAsync(Guid tenant, Guid applicationId, Guid actor, IConfigurationSection connector, IConfigurationSection operation, JsonElement parameters, string? key, CancellationToken ct)
     {
         if (!Uri.TryCreate(connector["BaseAddress"], UriKind.Absolute, out var root) || root.Scheme != "https" || root.UserInfo.Length > 0 || root.Query.Length > 0 || root.Fragment.Length > 0)
             throw new ConnectorFailure(503, "Connector endpoint is not configured correctly.");
@@ -277,12 +277,15 @@ public sealed class ConfiguredConnectors(IHttpClientFactory clients, LogoUnityCo
 
         var path = operation["Path"] ?? throw new ConnectorFailure(503, "Connector operation path is not configured.");
         var body = JsonNode.Parse(parameters.GetRawText())!.AsObject();
+
         foreach (var parameter in parameters.EnumerateObject())
         {
             var placeholder = "{" + parameter.Name + "}";
             if (!path.Contains(placeholder, StringComparison.Ordinal)) continue;
+
             if (parameter.Value.ValueKind is not (JsonValueKind.String or JsonValueKind.Number))
                 throw new ConnectorFailure(422, "URL path parameters must be strings or numbers.");
+
             path = path.Replace(placeholder, Uri.EscapeDataString(parameter.Value.ToString()), StringComparison.Ordinal);
             body.Remove(parameter.Name);
         }
@@ -299,7 +302,7 @@ public sealed class ConfiguredConnectors(IHttpClientFactory clients, LogoUnityCo
 
         if (method != "GET") request.Content = JsonContent.Create(body);
 
-        request.Headers.Add("X-Sorte-Tenant-Id", tenant.ToString()); request.Headers.Add("X-Sorte-Actor-Id", actor.ToString());
+        request.Headers.Add("X-Uppa-Tenant-Id", tenant.ToString()); request.Headers.Add("X-Uppa-Application-Id", applicationId.ToString()); request.Headers.Add("X-Uppa-Actor-Id", actor.ToString());
 
         if (method != "GET") request.Headers.TryAddWithoutValidation("Idempotency-Key", $"{tenant:N}-{connector.Key}-{operation.Key}-{key}");
 

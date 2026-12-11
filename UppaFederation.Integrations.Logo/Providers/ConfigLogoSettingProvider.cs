@@ -17,12 +17,12 @@ public partial class ConfigLogoSettingProvider : ILogoSettingProvider
 {
     public const string HttpClientName = "logo-token";
 
-    private readonly LogoOptions options;
+    private readonly LogoOptions fallbackOptions;
+    private readonly LogoSettingsStore settingsStore;
     private readonly IHttpClientFactory httpClientFactory;
     private readonly ILogger<ConfigLogoSettingProvider> logger;
-    private readonly string connectionString;
-    private readonly ConcurrentDictionary<int, SemaphoreSlim> gates = new();
-    private readonly ConcurrentDictionary<int, GetTokenLogoResponse> tokens = new();
+    private readonly ConcurrentDictionary<string, SemaphoreSlim> gates = new();
+    private readonly ConcurrentDictionary<string, GetTokenLogoResponse> tokens = new();
 
     /// <summary>
     /// Initializes a new instance of the ConfigLogoSettingProvider class.
@@ -30,15 +30,15 @@ public partial class ConfigLogoSettingProvider : ILogoSettingProvider
     /// <param name="options">The Logo configuration options.</param>
     /// <param name="httpClientFactory">The factory used to create HTTP clients.</param>
     /// <param name="logger">The logger used for diagnostic messages.</param>
-    public ConfigLogoSettingProvider(IOptions<LogoOptions> options, IHttpClientFactory httpClientFactory, ILogger<ConfigLogoSettingProvider> logger)
+    public ConfigLogoSettingProvider(IOptions<LogoOptions> options, LogoSettingsStore settingsStore, IHttpClientFactory httpClientFactory, ILogger<ConfigLogoSettingProvider> logger)
     {
-        this.options = options.Value;
+        fallbackOptions = options.Value;
+        this.settingsStore = settingsStore;
         this.httpClientFactory = httpClientFactory;
         this.logger = logger;
-        connectionString = BuildConnectionString(this.options);
     }
 
-    public bool SkipCertificateValidation => options.SkipCertificateValidation;
+    public bool SkipCertificateValidation => fallbackOptions.SkipCertificateValidation;
 
     /// <summary>
     /// Gets the resolved Logo firm settings.
@@ -47,8 +47,9 @@ public partial class ConfigLogoSettingProvider : ILogoSettingProvider
     public IReadOnlyList<GetTokenLogoResponse> GetFirms()
     {
         var list = new List<GetTokenLogoResponse>();
-        foreach (var number in FirmNumbers())
-            if (TryResolve(number, null, out var settings, out _)) list.Add(settings);
+        var options = CurrentOptions();
+        foreach (var number in FirmNumbers(options))
+            if (TryResolve(options, number, null, out var settings, out _)) list.Add(settings);
         return list;
     }
 
@@ -63,7 +64,8 @@ public partial class ConfigLogoSettingProvider : ILogoSettingProvider
     public BaseLogoResponse<GetTokenLogoResponse> GetDbSetting(int? firmNumber = null, int? periodNumber = null)
     {
         var response = new BaseLogoResponse<GetTokenLogoResponse>();
-        if (TryResolve(firmNumber, periodNumber, out var settings, out var error))
+        var options = CurrentOptions();
+        if (TryResolve(options, firmNumber, periodNumber, out var settings, out var error))
         {
             response.Data = settings;
             response.IsSuccessful = true;
@@ -91,7 +93,7 @@ public partial class ConfigLogoSettingProvider : ILogoSettingProvider
         var settings = response.Data;
         try
         {
-            var token = await GetTokenAsync(settings.FirmNumber);
+            var token = await GetTokenAsync(settings.FirmNumber, CurrentOptions());
             settings.access_token = token.access_token;
             settings.token_type = token.token_type;
             settings.expires_in = token.expires_in;
@@ -127,16 +129,17 @@ public partial class ConfigLogoSettingProvider : ILogoSettingProvider
     /// <returns>The access token response for the specified firm.</returns>
     /// <exception cref="InvalidOperationException">Thrown when the Logo API URL is not configured, the token request fails, or the response does not contain an
     /// access token.</exception>
-    private async Task<GetTokenLogoResponse> GetTokenAsync(int firmNumber)
+    private async Task<GetTokenLogoResponse> GetTokenAsync(int firmNumber, LogoOptions options)
     {
-        if (tokens.TryGetValue(firmNumber, out var cached) && cached.ExpiresDate > DateTime.UtcNow.AddMinutes(1))
+        var tokenKey = $"{RequestScope()}:{firmNumber}";
+        if (tokens.TryGetValue(tokenKey, out var cached) && cached.ExpiresDate > DateTime.UtcNow.AddMinutes(1))
             return cached;
 
-        var gate = gates.GetOrAdd(firmNumber, _ => new SemaphoreSlim(1, 1));
+        var gate = gates.GetOrAdd(tokenKey, _ => new SemaphoreSlim(1, 1));
         await gate.WaitAsync();
         try
         {
-            if (tokens.TryGetValue(firmNumber, out cached) && cached.ExpiresDate > DateTime.UtcNow.AddMinutes(1))
+            if (tokens.TryGetValue(tokenKey, out cached) && cached.ExpiresDate > DateTime.UtcNow.AddMinutes(1))
                 return cached;
 
             if (string.IsNullOrWhiteSpace(options.ApiUrl))
@@ -173,7 +176,7 @@ public partial class ConfigLogoSettingProvider : ILogoSettingProvider
                 throw new InvalidOperationException("Logo token response has no access_token.");
 
             token.ExpiresDate = DateTime.UtcNow.AddSeconds(token.expires_in > 0 ? token.expires_in : 300);
-            tokens[firmNumber] = token;
+            tokens[tokenKey] = token;
             return token;
         }
         finally
@@ -187,7 +190,7 @@ public partial class ConfigLogoSettingProvider : ILogoSettingProvider
     /// </summary>
     /// <returns>An enumerable containing positive firm numbers, with the primary firm first and duplicate and non-positive
     /// numbers omitted.</returns>
-    private IEnumerable<int> FirmNumbers()
+    private IEnumerable<int> FirmNumbers(LogoOptions options)
     {
         if (options.FirmNumber > 0) yield return options.FirmNumber;
         foreach (var firm in options.Firms)
@@ -203,7 +206,7 @@ public partial class ConfigLogoSettingProvider : ILogoSettingProvider
     /// <param name="error">When resolution fails, the validation or configuration error; otherwise an empty string.</param>
     /// <returns><see langword="true"/> when the firm, period, and warehouse configuration are valid; otherwise <see
     /// langword="false"/>.</returns>
-    private bool TryResolve(int? firmNumber, int? periodNumber, out GetTokenLogoResponse settings, out string error)
+    private bool TryResolve(LogoOptions options, int? firmNumber, int? periodNumber, out GetTokenLogoResponse settings, out string error)
     {
         settings = null!;
         var firm = firmNumber ?? options.FirmNumber;
@@ -265,7 +268,7 @@ public partial class ConfigLogoSettingProvider : ILogoSettingProvider
             WareHouseNumber = warehouses,
             IsDefaultFirm = firm == options.FirmNumber,
             CommandTimeoutSeconds = options.DbCommandTimeoutSeconds > 0 ? options.DbCommandTimeoutSeconds : 60,
-            ConnectionString = connectionString
+            ConnectionString = BuildConnectionString(options)
         };
         error = "";
         return true;
@@ -302,6 +305,14 @@ public partial class ConfigLogoSettingProvider : ILogoSettingProvider
 
     private static string Truncate(string text, int length) =>
         text.Length <= length ? text : text[..length] + "…";
+
+    private LogoOptions CurrentOptions() => settingsStore.GetCurrent(fallbackOptions);
+
+    private string RequestScope()
+    {
+        var request = settingsStore.RequestScope;
+        return request;
+    }
 
     [GeneratedRegex(@"^-?\d{1,4}(,-?\d{1,4})*$")]
     private static partial Regex WarehouseList();
