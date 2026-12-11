@@ -24,6 +24,12 @@ public partial class ConfigLogoSettingProvider : ILogoSettingProvider
     private readonly ConcurrentDictionary<int, SemaphoreSlim> gates = new();
     private readonly ConcurrentDictionary<int, GetTokenLogoResponse> tokens = new();
 
+    /// <summary>
+    /// Initializes a new instance of the ConfigLogoSettingProvider class.
+    /// </summary>
+    /// <param name="options">The Logo configuration options.</param>
+    /// <param name="httpClientFactory">The factory used to create HTTP clients.</param>
+    /// <param name="logger">The logger used for diagnostic messages.</param>
     public ConfigLogoSettingProvider(IOptions<LogoOptions> options, IHttpClientFactory httpClientFactory, ILogger<ConfigLogoSettingProvider> logger)
     {
         this.options = options.Value;
@@ -34,6 +40,10 @@ public partial class ConfigLogoSettingProvider : ILogoSettingProvider
 
     public bool SkipCertificateValidation => options.SkipCertificateValidation;
 
+    /// <summary>
+    /// Gets the resolved Logo firm settings.
+    /// </summary>
+    /// <returns>An empty read-only list or a read-only list containing the resolved firm settings.</returns>
     public IReadOnlyList<GetTokenLogoResponse> GetFirms()
     {
         var list = new List<GetTokenLogoResponse>();
@@ -42,6 +52,14 @@ public partial class ConfigLogoSettingProvider : ILogoSettingProvider
         return list;
     }
 
+    /// <summary>
+    /// Gets the Logo database settings for the specified firm and period.
+    /// </summary>
+    /// <remarks>When both parameters are omitted, the method uses the default firm and period
+    /// settings.</remarks>
+    /// <param name="firmNumber">The optional firm number used to resolve the settings.</param>
+    /// <param name="periodNumber">The optional period number used to resolve the settings.</param>
+    /// <returns>A response containing the resolved Logo database settings, or an error message when resolution fails.</returns>
     public BaseLogoResponse<GetTokenLogoResponse> GetDbSetting(int? firmNumber = null, int? periodNumber = null)
     {
         var response = new BaseLogoResponse<GetTokenLogoResponse>();
@@ -57,6 +75,14 @@ public partial class ConfigLogoSettingProvider : ILogoSettingProvider
         return response;
     }
 
+    /// <summary>
+    /// Retrieves the Logo settings for the requested firm and period, and obtains and applies the associated
+    /// authentication token.
+    /// </summary>
+    /// <param name="firmNumber">The optional firm number used to identify the Logo configuration.</param>
+    /// <param name="periodNumber">The optional period number used to select the Logo configuration.</param>
+    /// <returns>A response containing the Logo settings and authentication data, or an unsuccessful response when configuration
+    /// retrieval or token acquisition fails.</returns>
     public async Task<BaseLogoResponse<GetTokenLogoResponse>> GetLogoSettingAsync(int? firmNumber = null, int? periodNumber = null)
     {
         var response = GetDbSetting(firmNumber, periodNumber);
@@ -92,6 +118,15 @@ public partial class ConfigLogoSettingProvider : ILogoSettingProvider
         return response;
     }
 
+    /// <summary>
+    /// Obtains a valid access token for the specified firm, reusing a cached token when available.
+    /// </summary>
+    /// <remarks>A cached token is reused while it remains valid for more than one minute. Concurrent requests
+    /// for the same firm are serialized.</remarks>
+    /// <param name="firmNumber">The firm number for which to obtain an access token.</param>
+    /// <returns>The access token response for the specified firm.</returns>
+    /// <exception cref="InvalidOperationException">Thrown when the Logo API URL is not configured, the token request fails, or the response does not contain an
+    /// access token.</exception>
     private async Task<GetTokenLogoResponse> GetTokenAsync(int firmNumber)
     {
         if (tokens.TryGetValue(firmNumber, out var cached) && cached.ExpiresDate > DateTime.UtcNow.AddMinutes(1))
@@ -147,6 +182,11 @@ public partial class ConfigLogoSettingProvider : ILogoSettingProvider
         }
     }
 
+    /// <summary>
+    /// Enumerates the configured firm numbers.
+    /// </summary>
+    /// <returns>An enumerable containing positive firm numbers, with the primary firm first and duplicate and non-positive
+    /// numbers omitted.</returns>
     private IEnumerable<int> FirmNumbers()
     {
         if (options.FirmNumber > 0) yield return options.FirmNumber;
@@ -154,6 +194,15 @@ public partial class ConfigLogoSettingProvider : ILogoSettingProvider
             if (firm.Number > 0 && firm.Number != options.FirmNumber) yield return firm.Number;
     }
 
+    /// <summary>
+    /// Attempts to resolve and validate the Logo configuration for a firm and period.
+    /// </summary>
+    /// <param name="firmNumber">The optional firm number. Falls back to the configured default firm when not provided.</param>
+    /// <param name="periodNumber">The optional period number. Falls back to the firm's configured default period when not provided.</param>
+    /// <param name="settings">When resolution succeeds, the resolved Logo connection and configuration settings.</param>
+    /// <param name="error">When resolution fails, the validation or configuration error; otherwise an empty string.</param>
+    /// <returns><see langword="true"/> when the firm, period, and warehouse configuration are valid; otherwise <see
+    /// langword="false"/>.</returns>
     private bool TryResolve(int? firmNumber, int? periodNumber, out GetTokenLogoResponse settings, out string error)
     {
         settings = null!;
@@ -222,6 +271,13 @@ public partial class ConfigLogoSettingProvider : ILogoSettingProvider
         return true;
     }
 
+    /// <summary>
+    /// Builds a SQL Server connection string from the configured Logo database options.
+    /// </summary>
+    /// <remarks>Uses integrated security when no database username is specified; otherwise, uses the
+    /// configured username and password.</remarks>
+    /// <param name="options">The Logo database configuration used to build the connection string.</param>
+    /// <returns>The SQL Server connection string.</returns>
     private static string BuildConnectionString(LogoOptions options)
     {
         var builder = new SqlConnectionStringBuilder

@@ -142,6 +142,28 @@
       "watchtower": true
     },
     {
+      "name": "logo-erp-service",
+      "project": "../UppaFederation.Integrations.Logo/UppaFederation.Integrations.Logo.csproj",
+      "environment": {
+        "Security__ApiKey": "$ref:logo-api-key",
+        "Auth__Jwt__Issuer": "uppa.portal",
+        "Auth__Jwt__Audience": "uppa",
+        "Auth__Jwt__Key": "$ref:jwt-signing-key",
+        "Auth__BuilderUsers__Issuer": "uppa.builder.users",
+        "Auth__BuilderUsers__Audience": "uppa.builder.apps"
+      },
+      "references": [ "cache" ],
+      "waitFor": [ "cache" ],
+      "urls": [
+        {
+          "endpoint": "http",
+          "url": "/scalar",
+          "displayText": "uppa Logo ERP API Docs."
+        }
+      ],
+      "watchtower": true
+    },
+    {
       "name": "designer-studio-service",
       "project": "../UppaFederation.DesignerStudio/UppaFederation.DesignerStudio.csproj",
       "environment": {
@@ -166,7 +188,7 @@
         }
       ],
       "watchtower": true
-    },   
+    },
     {
       "name": "integrations-service",
       "project": "../UppaFederation.IntegrationsApi/UppaFederation.IntegrationsApi.csproj",
@@ -174,11 +196,11 @@
         "Auth__Jwt__Issuer": "uppa.portal",
         "Auth__Jwt__Audience": "uppa",
         "Auth__Jwt__Key": "$ref:jwt-signing-key",
-        "Auth__BuilderUsers__Issuer": "sorte.builder.users",
-        "Auth__BuilderUsers__Audience": "sorte.builder.apps"
+        "Auth__BuilderUsers__Issuer": "uppa.builder.users",
+        "Auth__BuilderUsers__Audience": "uppa.builder.apps"
       },
-      "references": [ "cache", "portal-builder" ],
-      "waitFor": [ "portal-builder" ],
+      "references": [ "cache" ],
+      "waitFor": [ "cache" ],
       "urls": [
         {
           "endpoint": "http",
@@ -188,7 +210,6 @@
       ],
       "watchtower": true
     },
-
     {
       "name": "gateway",
       "project": "../UppaFederation.LoadBalancing/UppaFederation.LoadBalancing.csproj",

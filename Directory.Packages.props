@@ -32,6 +32,7 @@
     <PackageVersion Include="CommunityToolkit.Aspire.Hosting.Stripe" Version="17.0.0" />
     <PackageVersion Include="CommunityToolkit.Aspire.OllamaSharp" Version="17.0.0" />
     <PackageVersion Include="Cronos" Version="0.13.0" />
+    <PackageVersion Include="Dapper" Version="2.1.100" />
     <PackageVersion Include="EntityFrameworkCore.Data.AutoHistory" Version="10.0.0" />
     <PackageVersion Include="Figgle" Version="0.6.6" />
     <PackageVersion Include="Figgle.Fonts" Version="0.6.6" />
@@ -85,6 +86,7 @@
     <PackageVersion Include="Pgvector" Version="0.3.2" />
     <PackageVersion Include="Pgvector.EntityFrameworkCore" Version="0.3.0" />
     <PackageVersion Include="QRCoder" Version="1.9.0" />
+    <PackageVersion Include="RestSharp" Version="114.1.0" />
     <PackageVersion Include="Scalar.Aspire" Version="1.5.0" />
     <PackageVersion Include="Scalar.AspNetCore" Version="3.4.4" />
     <PackageVersion Include="Serilog" Version="4.4.2" />

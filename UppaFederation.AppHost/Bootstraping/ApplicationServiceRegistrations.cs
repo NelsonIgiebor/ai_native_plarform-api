@@ -10,6 +10,7 @@ public static class ApplicationServiceRegistrations
         IResourceBuilder<ParameterResource> postgresUsr = builder.AddParameter("postgres-user", secret: true);
         IResourceBuilder<ParameterResource> postgresPwd = builder.AddParameter("postgres-password", secret: true);
         IResourceBuilder<ParameterResource> jwtSigningKey = builder.AddParameter("jwt-signing-key", secret: true);
+        IResourceBuilder<ParameterResource> logoApiKey = builder.AddParameter("logo-api-key", secret: true);
         IResourceBuilder<ParameterResource> builderEncryptionKey = builder.AddParameter("builder-encryption-key", secret: true);
         IResourceBuilder<ParameterResource> portalEncryptionKey = builder.AddParameter("portal-encryption-key", secret: true);
 
@@ -65,18 +66,6 @@ public static class ApplicationServiceRegistrations
             .WithDataVolume("UppaPlatform-rabbitmq_vol")
             .WithLifetime(ContainerLifetime.Persistent);
 
-        /* builder.AddContainer("caddy-proxy", "caddy:2-alpine")
-                             .WithContainerName("caddy-proxy")
-                             .WithVolume(name: "caddy-data", target: "/data")
-                             .WithVolume(name: "caddy-config", target: "/config")
-                             .WithEndpoint(port: GetPort(builder.Configuration, "CaddyProxy:HttpPort", 8080), targetPort: 80, scheme: "http", name: "http", isProxied: false, isExternal: true)
-                             .WithEndpoint(port: GetPort(builder.Configuration, "CaddyProxy:AdminPort", 8181), targetPort: 81, scheme: "http", name: "admin", isProxied: false, isExternal: true)
-                             .WithEndpoint(port: GetPort(builder.Configuration, "CaddyProxy:HttpsPort", 8443), targetPort: 443, scheme: "https", name: "https", isProxied: false, isExternal: true)
-                             .WithExternalHttpEndpoints()
-                             .WithEnvironment("TZ", "Europe/Istanbul")
-                             .WithEnvironment("DISABLE_IPV6", "true")
-                             .WithLifetime(ContainerLifetime.Persistent);*/
-
         var proxyManager = builder.AddContainer("proxy-manager", "jc21/nginx-proxy-manager:latest")
                .WithContainerName("nginx-proxy-manager")
                .WithVolume(name: "nginx-proxy-manager-data", target: "/data")
@@ -109,6 +98,8 @@ public static class ApplicationServiceRegistrations
         var dbRootPassword = builder.AddParameter("db-root-password", secret: true);
         var dbPassword = builder.AddParameter("db-password", secret: true);
 
+
+
         var mariaDb = builder.AddContainer("mariadb", "mariadb:10.11")
                              .WithEnvironment("MARIADB_ROOT_PASSWORD", dbRootPassword)
                              .WithEnvironment("MARIADB_DATABASE", "redmine")
@@ -127,6 +118,8 @@ public static class ApplicationServiceRegistrations
                              .WithVolume(name: "redmine_files", target: "/usr/src/redmine/files")
                              .WaitFor(mariaDb)
                              .WithLifetime(ContainerLifetime.Persistent);
+
+
 
         var vault = builder.AddContainer("vault", "hashicorp/vault:latest")
                             .WithEndpoint(port: GetPort(builder.Configuration, "Vault:HttpPort", 8200), targetPort: 8200, scheme: "http", name: "http", isProxied: false, isExternal: true)
@@ -227,6 +220,7 @@ public static class ApplicationServiceRegistrations
         {
             ["environment-name"] = (service, key) => service.WithEnvironment(key, builder.Environment.EnvironmentName),
             ["jwt-signing-key"] = (service, key) => service.WithEnvironment(key, jwtSigningKey),
+            ["logo-api-key"] = (service, key) => service.WithEnvironment(key, logoApiKey),
             ["builder-encryption-key"] = (service, key) => service.WithEnvironment(key, builderEncryptionKey),
             ["portal-encryption-key"] = (service, key) => service.WithEnvironment(key, portalEncryptionKey),
             ["postgres-user"] = (service, key) => service.WithEnvironment(key, postgresUsr),
