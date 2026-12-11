@@ -16,11 +16,23 @@ public sealed class FormRuntimeService
         this.runtimeFactory = runtimeFactory;
     }
 
-    // Metadata-only consumers use field access checks and do not prepare runtime records.
+    /// <summary>
+    /// Initializes a new instance of the FormRuntimeService class.
+    /// </summary>
+    /// <param name="metadata">The builder database context used for form metadata operations.</param>
     public FormRuntimeService(BuilderDbContext metadata) => this.metadata = metadata;
 
+    /// <summary>
+    /// Determines whether the user can read a specified field.
+    /// </summary>
+    /// <param name="tenantId">The identifier of the tenant that owns the field.</param>
+    /// <param name="objectId">The identifier of the object that contains the field.</param>
+    /// <param name="fieldKey">The key identifying the field.</param>
+    /// <param name="user">The principal requesting access to the field.</param>
+    /// <param name="token">A cancellation token that can cancel the operation.</param>
+    /// <returns><see langword="true"/> when the field exists and the user has read access; otherwise, <see langword="false"/>.</returns>
     public async Task<bool> CanReadFieldAsync(Guid tenantId, Guid objectId, string fieldKey,
-        System.Security.Claims.ClaimsPrincipal? user, CancellationToken token)
+        ClaimsPrincipal? user, CancellationToken token)
     {
         if (IsElevated(user)) return true;
         var field = await metadata.Fields.AsNoTracking().SingleOrDefaultAsync(x =>
@@ -99,9 +111,28 @@ public sealed class FormRuntimeService
     {
         if (IsElevated(user)) return dataJson;
         var fields = await metadata.Fields.AsNoTracking().Where(x => x.TenantId == tenantId && x.ObjectId == objectId).ToListAsync(token);
-        var fieldsByKey = fields.ToDictionary(x => x.Key, StringComparer.OrdinalIgnoreCase);
-        var claims = user?.Claims.Where(x => x.Type == "builder_field_read").Select(x => x.Value).ToHashSet(StringComparer.OrdinalIgnoreCase) ?? [];
-        var hasClaimAllowList = claims.Any(x => x.StartsWith(objectId + ":", StringComparison.OrdinalIgnoreCase));
+        return FilterReadableData(objectId, dataJson, user, fields);
+    }
+
+    /// <summary>Filters a page of record payloads after loading field visibility metadata once.</summary>
+    public async Task FilterReadableRecordsAsync(IReadOnlyList<BuilderRecord> records, Guid tenantId,
+        System.Security.Claims.ClaimsPrincipal? user, CancellationToken token)
+    {
+        if (records.Count == 0 || IsElevated(user)) return;
+        var fields = await metadata.Fields.AsNoTracking()
+            .Where(field => field.TenantId == tenantId && field.ObjectId == records[0].ObjectId)
+            .ToListAsync(token);
+        foreach (var record in records)
+            record.DataJson = FilterReadableData(record.ObjectId, record.DataJson, user, fields);
+    }
+
+    private static string FilterReadableData(Guid objectId, string dataJson,
+        System.Security.Claims.ClaimsPrincipal? user, IReadOnlyCollection<BuilderField> fields)
+    {
+        var fieldsByKey = fields.ToDictionary(field => field.Key, StringComparer.OrdinalIgnoreCase);
+        var claims = user?.Claims.Where(claim => claim.Type == "builder_field_read")
+            .Select(claim => claim.Value).ToHashSet(StringComparer.OrdinalIgnoreCase) ?? [];
+        var hasClaimAllowList = claims.Any(value => value.StartsWith(objectId + ":", StringComparison.OrdinalIgnoreCase));
         var roles = UserRoles(user);
         using var source = JsonDocument.Parse(dataJson);
         var result = new Dictionary<string, JsonElement>(StringComparer.OrdinalIgnoreCase);
@@ -188,21 +219,21 @@ public sealed class FormRuntimeService
         return new(errors.Count == 0, errors);
     }
 
-    private static bool IsElevated(System.Security.Claims.ClaimsPrincipal? user) =>
+    private static bool IsElevated(ClaimsPrincipal? user) =>
         BuilderRoleNames.IsSystemAdmin(user) || user?.IsInRole(BuilderRoleNames.TenantAdmin) == true;
 
-    public static bool CanReadField(BuilderField field, System.Security.Claims.ClaimsPrincipal? user) =>
+    public static bool CanReadField(BuilderField field, ClaimsPrincipal? user) =>
         IsElevated(user) || HasFieldRoleAccess(field, "readRoles", UserRoles(user));
 
-    public static bool CanWriteField(BuilderField field, System.Security.Claims.ClaimsPrincipal? user) =>
+    public static bool CanWriteField(BuilderField field, ClaimsPrincipal? user) =>
         IsElevated(user) || HasFieldRoleAccess(field, "writeRoles", UserRoles(user));
 
     public static bool IsCalculated(BuilderField field) =>
         field.Type == BuilderFieldType.Decimal && field.ConfigurationJson is not null &&
         field.ConfigurationJson.Contains("\"formula\"", StringComparison.Ordinal);
 
-    private static HashSet<string> UserRoles(System.Security.Claims.ClaimsPrincipal? user) =>
-        user?.Claims.Where(x => x.Type is System.Security.Claims.ClaimTypes.Role or "role" or "builder_app_role")
+    private static HashSet<string> UserRoles(ClaimsPrincipal? user) =>
+        user?.Claims.Where(x => x.Type is ClaimTypes.Role or "role" or "builder_app_role")
             .Select(x => x.Value).ToHashSet(StringComparer.OrdinalIgnoreCase) ?? [];
 
     private static bool HasFieldRoleAccess(BuilderField field, string accessKey, HashSet<string> roles)

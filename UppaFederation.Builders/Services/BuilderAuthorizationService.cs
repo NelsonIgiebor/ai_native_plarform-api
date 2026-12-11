@@ -111,13 +111,19 @@ public sealed class BuilderAuthorizationService(BuilderDbContext db)
             .Select(p => p.Id).ToListAsync(token);
         if (tablePermissionIds.Count > 0 && await HasGrant(tenantId, tablePermissionIds, user, token)) return null;
 
-        var subjects = SubjectKeys(user);
-        var ids = await (from permission in db.Permissions
+        var userId = UserId(user)?.ToLowerInvariant();
+        var groups = user.FindAll("builder_group_id").Select(claim => claim.Value.ToLowerInvariant()).Distinct().ToArray();
+        var roles = user.FindAll("builder_app_role").Concat(user.FindAll(ClaimTypes.Role)).Concat(user.FindAll("role"))
+            .Select(claim => claim.Value.ToLowerInvariant()).Distinct().ToArray();
+
+        return await (from permission in db.Permissions
             join grant in db.PermissionGrants on permission.Id equals grant.PermissionId
             where permission.TenantId == tenantId && permission.ApplicationId == applicationId && permission.ResourceType == "object" &&
-                permission.Action == action && permission.ObjectId == objectId && permission.RecordId != null && grant.TenantId == tenantId
-            select new { permission.RecordId, grant.SubjectType, grant.SubjectId }).ToListAsync(token);
-        return ids.Where(x => subjects.Contains((x.SubjectType, x.SubjectId))).Select(x => x.RecordId!.Value).Distinct().ToArray();
+                permission.Action == action && permission.ObjectId == objectId && permission.RecordId != null && grant.TenantId == tenantId &&
+                (grant.SubjectType == "user" && userId != null && grant.SubjectId.ToLower() == userId ||
+                 grant.SubjectType == "group" && groups.Contains(grant.SubjectId.ToLower()) ||
+                 grant.SubjectType == "role" && roles.Contains(grant.SubjectId.ToLower()))
+            select permission.RecordId!.Value).Distinct().ToArrayAsync(token);
     }
 
     private async Task<Guid> ResolveApplicationId(Guid tenantId, Guid objectId, ClaimsPrincipal user, CancellationToken token)

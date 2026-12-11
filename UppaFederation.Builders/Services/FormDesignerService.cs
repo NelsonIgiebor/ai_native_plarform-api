@@ -6,6 +6,14 @@ public sealed class FormBlockNotFoundException(string message) : InvalidOperatio
 
 public sealed class FormDesignerService(BuilderDbContext db)
 {
+    /// <summary>
+    /// Retrieves a designer application and its related objects, fields, forms, modules, and template for the specified
+    /// tenant.
+    /// </summary>
+    /// <param name="tenantId">The tenant identifier.</param>
+    /// <param name="applicationId">The application identifier.</param>
+    /// <param name="token">The token that cancels the operation.</param>
+    /// <returns>A designer application response when the application exists; otherwise, <see langword="null" />.</returns>
     public async Task<DesignerApplicationResponse?> GetApplication(Guid tenantId, Guid applicationId, CancellationToken token)
     {
         var application = await db.Applications.AsNoTracking().Include(x => x.Template).SingleOrDefaultAsync(x => x.Id == applicationId && x.TenantId == tenantId, token);
@@ -41,6 +49,19 @@ public sealed class FormDesignerService(BuilderDbContext db)
             }).ToArray(), application.CreatedByUserId);
     }
 
+    /// <summary>
+    /// Saves draft object, form, field, module, and page changes for a designer application.
+    /// </summary>
+    /// <remarks>The changes are saved atomically.</remarks>
+    /// <param name="request">The draft data to validate and save.</param>
+    /// <param name="token">A token that can be used to cancel the save operation.</param>
+    /// <returns>The saved designer object, form, fields, and forms.</returns>
+    /// <exception cref="ArgumentException">Thrown when the draft data is invalid, a field is invalid or duplicate, or a field does not belong to the
+    /// object.</exception>
+    /// <exception cref="KeyNotFoundException">Thrown when the application, object, form, module, or page cannot be found.</exception>
+    /// <exception cref="InvalidOperationException">Thrown when a published application, object, or form would be edited, or when a module already belongs to
+    /// another object.</exception>
+    /// <exception cref="FormBlockNotFoundException">Thrown when the selected form block is missing or is not a form on the page.</exception>
     public async Task<DesignerObjectResponse> SaveDraft(SaveDesignerDraftRequest request, CancellationToken token)
     {
         if (!string.IsNullOrWhiteSpace(request.PageNodeId) && request.PageId is null) throw new ArgumentException("A form block binding requires its page ID.");
@@ -136,6 +157,12 @@ public sealed class FormDesignerService(BuilderDbContext db)
                 .OrderBy(x => x.CreatedAt).Select(x => new DesignerFormResponse(x.Id, x.Key, x.Name, x.LayoutJson)).ToArrayAsync(token));
     }
 
+    /// <summary>
+    /// Determines whether a JSON configuration object contains a formula property.
+    /// </summary>
+    /// <param name="configurationJson">The JSON configuration to inspect.</param>
+    /// <returns><see langword="true"/> if the configuration is a JSON object containing a formula property; otherwise, <see
+    /// langword="false"/>.</returns>
     private static bool HasFormula(string? configurationJson)
     {
         if (string.IsNullOrWhiteSpace(configurationJson)) return false;
@@ -143,6 +170,14 @@ public sealed class FormDesignerService(BuilderDbContext db)
         return config.RootElement.ValueKind == JsonValueKind.Object && config.RootElement.TryGetProperty("formula", out _);
     }
 
+    /// <summary>
+    /// Validates the field configurations in a designer draft.
+    /// </summary>
+    /// <param name="request">The designer draft request containing fields to validate.</param>
+    /// <param name="token">A cancellation token to observe while validation is performed.</param>
+    /// <returns>A task that completes after all field configurations are validated.</returns>
+    /// <exception cref="ArgumentException">A field has missing or invalid configuration; a lookup target or display field is invalid; or a calculated field
+    /// references unsupported fields.</exception>
     private async Task ValidateFieldConfiguration(SaveDesignerDraftRequest request, CancellationToken token)
     {
         foreach (var field in request.Fields)

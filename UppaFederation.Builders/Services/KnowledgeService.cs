@@ -1,14 +1,24 @@
-using UppaFederation.Builders.Contracts;
-using UppaFederation.Builders.Data;
-using UppaFederation.Builders.Data.Domain;
-using Microsoft.EntityFrameworkCore;
+ 
 using Pgvector;
 using Pgvector.EntityFrameworkCore;
 
 namespace UppaFederation.Builders.Services;
 
+/// <summary>
+/// Provides tenant-scoped knowledge document management, publishing, and vector search.
+/// </summary>
+/// <param name="factory">Creates tenant runtime database contexts.</param>
+/// <param name="audit">Records knowledge document audit events.</param>
+/// <param name="accessor">Provides access to the current HTTP context.</param>
 public sealed class KnowledgeService(TenantRuntimeContextFactory factory, AuditService audit, IHttpContextAccessor accessor)
 {
+    /// <summary>
+    /// Creates a knowledge document and its indexed chunks.
+    /// </summary>
+    /// <param name="request">The request containing the knowledge document details.</param>
+    /// <param name="token">The cancellation token for the operation.</param>
+    /// <returns>The created knowledge document.</returns>
+    /// <exception cref="ArgumentException">The key or content is empty, or the document exceeds the supported size limits.</exception>
     public async Task<BuilderKnowledgeDocument> AddAsync(CreateKnowledgeDocumentRequest request, CancellationToken token)
     {
         if (string.IsNullOrWhiteSpace(request.Key) || string.IsNullOrWhiteSpace(request.Content))
@@ -39,6 +49,14 @@ public sealed class KnowledgeService(TenantRuntimeContextFactory factory, AuditS
         return document;
     }
 
+    /// <summary>
+    /// Splits a string into contiguous chunks of a specified maximum size.
+    /// </summary>
+    /// <remarks>The final chunk may contain fewer characters than size. Size must be greater than
+    /// zero.</remarks>
+    /// <param name="content">The string to split.</param>
+    /// <param name="size">The maximum number of characters in each chunk.</param>
+    /// <returns>A read-only list containing the resulting string chunks.</returns>
     private static IReadOnlyList<string> Chunk(string content, int size)
     {
         var chunks = new List<string>();
@@ -47,6 +65,15 @@ public sealed class KnowledgeService(TenantRuntimeContextFactory factory, AuditS
         return chunks;
     }
 
+    /// <summary>
+    /// Searches published builder knowledge documents matching the supplied search terms.
+    /// </summary>
+    /// <remarks>Search terms match document titles or content and are combined with tenant and
+    /// published-document filters.</remarks>
+    /// <param name="request">The knowledge search criteria, including the tenant, query text, and result limit.</param>
+    /// <param name="token">A cancellation token for the search operation.</param>
+    /// <returns>A task whose result contains matching knowledge documents ordered by publish date.</returns>
+    /// <exception cref="ArgumentException">Thrown when the query is empty or exceeds 500 characters.</exception>
     public async Task<List<BuilderKnowledgeDocument>> SearchAsync(KnowledgeSearchRequest request, CancellationToken token)
     {
         if (string.IsNullOrWhiteSpace(request.Query) || request.Query.Length > 500)
@@ -63,6 +90,15 @@ public sealed class KnowledgeService(TenantRuntimeContextFactory factory, AuditS
         return await query.OrderByDescending(x => x.PublishedAt).Take(Math.Clamp(request.Limit, 1, 50)).ToListAsync(token);
     }
 
+    /// <summary>
+    /// Searches the authorized tenant's indexed knowledge chunks using cosine distance.
+    /// </summary>
+    /// <param name="authorizedTenantId">The tenant whose knowledge chunks are searched.</param>
+    /// <param name="embedding">The 1536-dimensional vector used to rank knowledge chunks.</param>
+    /// <param name="limit">The maximum number of knowledge chunks to return, clamped between 1 and 50.</param>
+    /// <param name="token">A cancellation token that can cancel the search.</param>
+    /// <returns>The indexed knowledge chunks most similar to the embedding.</returns>
+    /// <exception cref="ArgumentException">Thrown when the embedding is not 1536 dimensions.</exception>
     public async Task<IReadOnlyList<BuilderKnowledgeChunk>> VectorSearchAsync(Guid authorizedTenantId, float[] embedding, int limit, CancellationToken token)
     {
         if (embedding.Length != 1536)
@@ -76,6 +112,16 @@ public sealed class KnowledgeService(TenantRuntimeContextFactory factory, AuditS
             .ToListAsync(token);
     }
 
+    /// <summary>
+    /// Searches published, indexed knowledge chunks for the application using cosine similarity.
+    /// </summary>
+    /// <param name="tenantId">The identifier of the tenant that owns the application.</param>
+    /// <param name="applicationId">The identifier of the application to search.</param>
+    /// <param name="embedding">The 1,536-dimension embedding used to rank matching document chunks.</param>
+    /// <param name="limit">The maximum number of results to return, constrained to between 1 and 20.</param>
+    /// <param name="token">A cancellation token that can cancel the search.</param>
+    /// <returns>A read-only list of document search results ordered by cosine similarity.</returns>
+    /// <exception cref="ArgumentException">Thrown when the embedding is not 1,536-dimensional or contains a non-finite value.</exception>
     public async Task<IReadOnlyList<SolutionDocumentSearchResult>> SearchApplicationAsync(
         Guid tenantId, Guid applicationId, float[] embedding, int limit, CancellationToken token)
     {
@@ -105,6 +151,13 @@ public sealed class KnowledgeService(TenantRuntimeContextFactory factory, AuditS
             item.Source, item.Ordinal, item.Content, Math.Max(0, 1 - item.Distance))).ToArray();
     }
 
+    /// <summary>
+    /// Lists the knowledge documents associated with an application.
+    /// </summary>
+    /// <param name="tenantId">The tenant identifier used to create the tenant-scoped database context.</param>
+    /// <param name="applicationId">The application identifier used to select its knowledge documents.</param>
+    /// <param name="token">The cancellation token used to cancel the operation.</param>
+    /// <returns>A task whose result contains the matching documents ordered by creation time in descending order.</returns>
     public async Task<IReadOnlyList<BuilderKnowledgeDocument>> ListApplicationDocumentsAsync(
         Guid tenantId, Guid applicationId, CancellationToken token)
     {
@@ -116,6 +169,14 @@ public sealed class KnowledgeService(TenantRuntimeContextFactory factory, AuditS
             .ToListAsync(token);
     }
 
+    /// <summary>
+    /// Publishes a knowledge document.
+    /// </summary>
+    /// <param name="tenantId">The unique identifier of the tenant.</param>
+    /// <param name="documentId">The unique identifier of the document.</param>
+    /// <param name="token">A cancellation token that can be used to cancel the operation.</param>
+    /// <returns>A task that represents the asynchronous publish operation.</returns>
+    /// <exception cref="KeyNotFoundException">The knowledge document was not found.</exception>
     public async Task PublishAsync(Guid tenantId, Guid documentId, CancellationToken token)
     {
         await using var db = await factory.CreateAsync(tenantId, token);

@@ -1,18 +1,29 @@
-using System.Net.Http.Headers;
-using System.Net.Http.Json;
-using System.Text.Json;
-using UppaFederation.Builders.Data;
-using Microsoft.EntityFrameworkCore;
+using System.Net.Http.Headers; 
 using Microsoft.Extensions.AI;
 using Pgvector;
 
 namespace UppaFederation.Builders.Services;
-
-/// <summary>Indexes knowledge chunks using Aspire's embedding generator or a configured OpenAI-compatible HTTPS endpoint.</summary>
+ 
+/// <summary>
+/// Generates and indexes vector embeddings for tenant knowledge document chunks.
+/// </summary>
+/// <param name="factory">Creates tenant-specific database contexts.</param>
+/// <param name="clients">Creates HTTP clients for external embedding providers.</param>
+/// <param name="configuration">Provides embedding provider and model settings.</param>
+/// <param name="secrets">Resolves references to external provider API keys.</param>
+/// <param name="generator">Generates native embeddings when no external endpoint is configured.</param>
 public sealed class KnowledgeEmbeddingService(
     TenantRuntimeContextFactory factory, IHttpClientFactory clients, IConfiguration configuration, ISecretResolver secrets,
     IEmbeddingGenerator<string, Embedding<float>> generator)
 {
+    /// <summary>
+    /// Indexes unindexed knowledge chunks for a document by generating and storing embeddings.
+    /// </summary>
+    /// <remarks>Chunks retain the embedding model name and dimensions after each chunk is indexed.</remarks>
+    /// <param name="tenantId">The tenant identifier used to create the tenant database context.</param>
+    /// <param name="documentId">The document identifier whose unindexed knowledge chunks are indexed.</param>
+    /// <param name="token">The token that cancels the indexing operation.</param>
+    /// <returns>The number of knowledge chunks successfully indexed.</returns>
     public async Task<int> IndexAsync(Guid tenantId, Guid documentId, CancellationToken token)
     {
         var model = string.IsNullOrWhiteSpace(configuration["AI:Embeddings:Endpoint"])
@@ -40,6 +51,13 @@ public sealed class KnowledgeEmbeddingService(
         return count;
     }
 
+    /// <summary>
+    /// Creates an embedding vector for the specified text.
+    /// </summary>
+    /// <param name="text">The text for which to create the embedding.</param>
+    /// <param name="token">A token to cancel the embedding operation.</param>
+    /// <returns>A task that represents the asynchronous operation. The task result contains the embedding vector.</returns>
+    /// <exception cref="InvalidOperationException">The external embeddings model is missing or the configured endpoint is not a valid HTTPS URL.</exception>
     public async Task<float[]> CreateEmbeddingAsync(string text, CancellationToken token)
     {
         var endpoint = configuration["AI:Embeddings:Endpoint"];
@@ -69,6 +87,12 @@ public sealed class KnowledgeEmbeddingService(
         return ToDatabaseVector(numbers);
     }
 
+    /// <summary>
+    /// Converts an embedding vector to a 1,536-element database vector.
+    /// </summary>
+    /// <param name="vector">The embedding vector to validate and convert.</param>
+    /// <returns>A 1,536-element array containing the embedding values followed by zero-filled values if needed.</returns>
+    /// <exception cref="InvalidOperationException">The vector is empty, contains more than 1,536 values, or contains a non-finite value.</exception>
     private static float[] ToDatabaseVector(ReadOnlySpan<float> vector)
     {
         var values = vector.ToArray();

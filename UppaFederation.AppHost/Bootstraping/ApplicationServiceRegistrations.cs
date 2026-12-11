@@ -99,7 +99,7 @@ public static class ApplicationServiceRegistrations
         var dbPassword = builder.AddParameter("db-password", secret: true);
 
 
-
+        /*
         var mariaDb = builder.AddContainer("mariadb", "mariadb:10.11")
                              .WithEnvironment("MARIADB_ROOT_PASSWORD", dbRootPassword)
                              .WithEnvironment("MARIADB_DATABASE", "redmine")
@@ -118,8 +118,7 @@ public static class ApplicationServiceRegistrations
                              .WithVolume(name: "redmine_files", target: "/usr/src/redmine/files")
                              .WaitFor(mariaDb)
                              .WithLifetime(ContainerLifetime.Persistent);
-
-
+        */
 
         var vault = builder.AddContainer("vault", "hashicorp/vault:latest")
                             .WithEndpoint(port: GetPort(builder.Configuration, "Vault:HttpPort", 8200), targetPort: 8200, scheme: "http", name: "http", isProxied: false, isExternal: true)

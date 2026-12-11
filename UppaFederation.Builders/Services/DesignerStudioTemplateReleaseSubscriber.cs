@@ -8,6 +8,15 @@ public sealed class DesignerStudioTemplateReleaseSubscriber(
     IServiceScopeFactory scopeFactory,
     ILogger<DesignerStudioTemplateReleaseSubscriber> logger) : BackgroundService
 {
+    /// <summary>
+    /// Subscribes to Designer Studio template release notifications and imports complete release manifests into the
+    /// Builder catalog.
+    /// </summary>
+    /// <remarks>Legacy notifications without a release manifest are ignored and retried later through catalog
+    /// replay. Invalid payloads are acknowledged without retry; transient failures are propagated for RabbitMQ
+    /// retry.</remarks>
+    /// <param name="stoppingToken">Signals when the background service should stop subscribing.</param>
+    /// <returns>A task that completes when subscription ends or the service is canceled.</returns>
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         try

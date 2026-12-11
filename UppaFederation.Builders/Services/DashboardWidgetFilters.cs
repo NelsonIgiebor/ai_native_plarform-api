@@ -1,7 +1,4 @@
-using System.Text.Json;
-using UppaFederation.Builders.Data.Domain;
-using UppaFederation.Builders.Data.Enums;
-
+ 
 namespace UppaFederation.Builders.Services;
 
 public sealed record DashboardWidgetFilter(string Field, string Operator, string Value);
@@ -9,11 +6,24 @@ public sealed record DashboardWidgetFilter(string Field, string Operator, string
 public static class DashboardWidgetFilters
 {
     private static readonly HashSet<string> Operators = ["eq", "neq", "contains", "gt", "gte", "lt", "lte"];
+
+    /// <summary>
+    /// Determines whether the specified field type can be grouped.
+    /// </summary>
+    /// <param name="type">The field type to evaluate.</param>
+    /// <returns><see langword="true"/> when the field type can be grouped; otherwise, <see langword="false"/>.</returns>
     public static bool IsGroupField(BuilderFieldType type) => type is BuilderFieldType.Text or
         BuilderFieldType.Boolean or BuilderFieldType.Date or BuilderFieldType.DateTime or
         BuilderFieldType.SelectionBox or BuilderFieldType.Checkbox or BuilderFieldType.RadioButton or
         BuilderFieldType.Choice;
 
+    /// <summary>
+    /// Parses and validates the field keys configured for a table widget.
+    /// </summary>
+    /// <param name="configuration">The table widget configuration containing the field keys.</param>
+    /// <returns>The parsed, trimmed, and unique field keys.</returns>
+    /// <exception cref="ArgumentException">The fields property is missing or is not an array containing one to eight entries, or an entry is empty, longer
+    /// than 160 characters, or not unique.</exception>
     public static IReadOnlyList<string> ParseTableFields(JsonElement configuration)
     {
         if (!configuration.TryGetProperty("fields", out var fields) || fields.ValueKind != JsonValueKind.Array ||
@@ -27,6 +37,12 @@ public static class DashboardWidgetFilters
         return result.Select(field => field!).ToArray();
     }
 
+    /// <summary>
+    /// Validates that a chart group field exists and is a supported readable field.
+    /// </summary>
+    /// <param name="key">The case-insensitive key of the chart group field.</param>
+    /// <param name="fields">The fields available for chart grouping.</param>
+    /// <exception cref="ArgumentException">The specified field is missing or is not a readable text, choice, boolean, or date field.</exception>
     public static void ValidateGroupField(string key, IEnumerable<BuilderField> fields)
     {
         var field = fields.SingleOrDefault(candidate => string.Equals(candidate.Key, key, StringComparison.OrdinalIgnoreCase));
@@ -34,6 +50,13 @@ public static class DashboardWidgetFilters
             throw new ArgumentException("Chart group fields must be readable text, choice, boolean, or date fields on the selected object.");
     }
 
+    /// <summary>
+    /// Parses dashboard widget filter configuration.
+    /// </summary>
+    /// <param name="configuration">The JSON configuration containing the dashboard widget filters.</param>
+    /// <returns>The parsed dashboard widget filters.</returns>
+    /// <exception cref="ArgumentException">The filters configuration is invalid, contains more than five filters, contains duplicate fields, or includes
+    /// unsupported filter values.</exception>
     public static IReadOnlyList<DashboardWidgetFilter> Parse(JsonElement configuration)
     {
         if (!configuration.TryGetProperty("filters", out var filters)) return [];
@@ -62,6 +85,13 @@ public static class DashboardWidgetFilters
         return result;
     }
 
+    /// <summary>
+    /// Validates dashboard widget filters against the selected data object's fields.
+    /// </summary>
+    /// <param name="filters">The dashboard widget filters to validate.</param>
+    /// <param name="fields">The fields available on the selected data object.</param>
+    /// <exception cref="ArgumentException">A filter references a field that does not exist, or a numeric comparison operator uses a non-numeric field or
+    /// value.</exception>
     public static void Validate(IReadOnlyList<DashboardWidgetFilter> filters, IEnumerable<BuilderField> fields)
     {
         foreach (var filter in filters)
@@ -78,12 +108,24 @@ public static class DashboardWidgetFilters
         }
     }
 
+    /// <summary>
+    /// Filters dashboard records against the specified widget filter criteria.
+    /// </summary>
+    /// <param name="records">The records to filter.</param>
+    /// <param name="filters">The filter criteria applied to each record.</param>
+    /// <returns>A list containing the records that match all filters, or all records when no filters are specified.</returns>
     public static List<BuilderRecord> Apply(IEnumerable<BuilderRecord> records, IReadOnlyList<DashboardWidgetFilter> filters)
     {
         if (filters.Count == 0) return records.ToList();
         return records.Where(record => Matches(record.DataJson, filters)).ToList();
     }
-
+    
+    /// <summary>
+    /// Determines whether JSON data satisfies all dashboard widget filters.
+    /// </summary>
+    /// <param name="dataJson">The JSON data to evaluate.</param>
+    /// <param name="filters">The filters to apply to the JSON data.</param>
+    /// <returns><see langword="true"/> when the JSON data matches every filter; otherwise, <see langword="false"/>.</returns>
     private static bool Matches(string dataJson, IReadOnlyList<DashboardWidgetFilter> filters)
     {
         using var data = JsonDocument.Parse(dataJson);
@@ -113,6 +155,15 @@ public static class DashboardWidgetFilters
         return true;
     }
 
+    /// <summary>
+    /// Compares a JSON numeric value with an expected decimal value using the specified comparison.
+    /// </summary>
+    /// <remarks>The expected value is parsed using invariant culture and supports Number styles.</remarks>
+    /// <param name="actual">The JSON element containing the actual numeric value.</param>
+    /// <param name="expected">The string representation of the expected decimal value.</param>
+    /// <param name="compare">The comparison operation applied to the actual and expected decimal values.</param>
+    /// <returns><see langword="true"/> when both values are valid decimals and the comparison operation succeeds; otherwise,
+    /// <see langword="false"/>.</returns>
     private static bool CompareNumber(JsonElement actual, string expected,
         Func<decimal, decimal, bool> compare) => actual.ValueKind == JsonValueKind.Number &&
         actual.TryGetDecimal(out var left) && decimal.TryParse(expected, System.Globalization.NumberStyles.Number,

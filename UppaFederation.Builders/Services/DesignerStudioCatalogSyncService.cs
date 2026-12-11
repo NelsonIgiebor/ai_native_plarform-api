@@ -1,6 +1,4 @@
-using System.Text.Json;
-using UppaFederation.Shared.TemplateCatalog;
-
+ 
 namespace UppaFederation.Builders.Services;
 
 /// <summary>
@@ -10,10 +8,20 @@ namespace UppaFederation.Builders.Services;
 public sealed class DesignerStudioCatalogSyncService(
     BuilderDbContext db)
 {
+    /// <summary>
+    /// Defines the prefix used for keys imported from Designer Studio.
+    /// </summary>
     private const string ImportedKeyPrefix = "designer-studio:";
     private static readonly SemaphoreSlim SyncLock = new(1, 1);
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
+    /// <summary>
+    /// Imports a published Designer Studio template release into the local Builder catalog.
+    /// </summary>
+    /// <param name="item">The published template release event to import.</param>
+    /// <param name="token">A token to cancel the import operation.</param>
+    /// <returns>A task that represents the asynchronous import operation.</returns>
+    /// <exception cref="InvalidOperationException">The published event is missing required template release data.</exception>
     public async Task ImportAsync(TemplateReleasePublishedEvent item, CancellationToken token)
     {
         await SyncLock.WaitAsync(token);
@@ -102,6 +110,11 @@ public sealed class DesignerStudioCatalogSyncService(
         }
     }
 
+    /// <summary>
+    /// Builds a validated JSON representation of the theme configuration.
+    /// </summary>
+    /// <param name="manifest">The template manifest containing theme and shell settings.</param>
+    /// <returns>A validated JSON string representing the theme configuration.</returns>
     private static string BuildThemeJson(TemplateManifest manifest)
     {
         var design = manifest.Theme;

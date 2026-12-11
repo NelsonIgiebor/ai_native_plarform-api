@@ -1,11 +1,21 @@
-using UppaFederation.Builders.Data;
-using Microsoft.EntityFrameworkCore;
-using System.Security.Claims;
 
 namespace UppaFederation.Builders.Services;
 
+/// <summary>
+/// Provides feature flag validation and evaluation for tenant applications.
+/// </summary>
+/// <param name="db">The database context used to retrieve feature flag definitions.</param>
 public sealed class FeatureFlagService(BuilderDbContext db)
 {
+    /// <summary>
+    /// Validates a feature flag key and optional rules JSON.
+    /// </summary>
+    /// <remarks>The key must start with a letter and contain no more than 80 letters, digits, dots,
+    /// underscores, or hyphens. Rules JSON cannot exceed 8 KB and must contain non-empty string claim and value
+    /// properties.</remarks>
+    /// <param name="key">The feature flag key.</param>
+    /// <param name="rulesJson">The JSON rules for the feature flag.</param>
+    /// <exception cref="ArgumentException">Thrown when the key or rules JSON is invalid.</exception>
     public static void ValidateDefinition(string key, string? rulesJson)
     {
         if (string.IsNullOrWhiteSpace(key) || key.Length > 80 ||
@@ -25,6 +35,18 @@ public sealed class FeatureFlagService(BuilderDbContext db)
             throw new ArgumentException("Feature flag rules must be a JSON object with non-empty string 'claim' and 'value' properties.");
     }
 
+    /// <summary>
+    /// Determines whether a feature flag is enabled for the specified tenant and application.
+    /// </summary>
+    /// <remarks>Feature flags without rules are enabled for the identified tenant and application. System
+    /// administrators bypass feature flag rules.</remarks>
+    /// <param name="tenantId">The tenant identifier associated with the feature flag.</param>
+    /// <param name="applicationId">The application identifier associated with the feature flag.</param>
+    /// <param name="key">The feature flag key.</param>
+    /// <param name="user">The claims principal used to evaluate feature flag rules.</param>
+    /// <param name="token">The cancellation token.</param>
+    /// <returns>true if the feature flag is enabled and satisfies its rules or the user is a system administrator; otherwise,
+    /// false.</returns>
     public async Task<bool> IsEnabledAsync(Guid tenantId, Guid applicationId, string key, ClaimsPrincipal user, CancellationToken token)
     {
         if (BuilderRoleNames.IsSystemAdmin(user)) return true;
