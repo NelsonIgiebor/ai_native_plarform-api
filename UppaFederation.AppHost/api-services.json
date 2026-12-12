@@ -74,6 +74,13 @@
       "project": "../UppaFederation.Builders/UppaFederation.Builders.csproj",
       "environment": {
         "ASPNETCORE_ENVIRONMENT": "$ref:environment-name",
+        "Deployment__Mode": "$ref:deployment-mode",
+        "Licensing__Enabled": "$ref:licensing-enabled",
+        "Licensing__Enforce": "$ref:licensing-enforce",
+        "Licensing__LicenseFilePath": "$ref:licensing-license-file-path",
+        "Licensing__PublicKeyPem": "$ref:licensing-public-key-pem",
+        "Licensing__InstallationIdPath": "$ref:licensing-installation-id-path",
+        "Licensing__GracePeriodDays": "$ref:licensing-grace-period-days",
         "Auth__Jwt__Issuer": "uppa.portal",
         "Auth__Jwt__Audience": "uppa",
         "Auth__Jwt__Key": "$ref:jwt-signing-key",

@@ -218,6 +218,13 @@ public static class ApplicationServiceRegistrations
         var environmentTokens = new Dictionary<string, Action<IResourceBuilder<DotnetProjectResource>, string>>(StringComparer.OrdinalIgnoreCase)
         {
             ["environment-name"] = (service, key) => service.WithEnvironment(key, builder.Environment.EnvironmentName),
+            ["deployment-mode"] = (service, key) => service.WithEnvironment(key, builder.Configuration["Deployment:Mode"] ?? "Hosted"),
+            ["licensing-enabled"] = (service, key) => service.WithEnvironment(key, builder.Configuration["Licensing:Enabled"] ?? "false"),
+            ["licensing-enforce"] = (service, key) => service.WithEnvironment(key, builder.Configuration["Licensing:Enforce"] ?? "true"),
+            ["licensing-license-file-path"] = (service, key) => service.WithEnvironment(key, builder.Configuration["Licensing:LicenseFilePath"] ?? "/var/lib/uppa/license.json"),
+            ["licensing-public-key-pem"] = (service, key) => service.WithEnvironment(key, builder.Configuration["Licensing:PublicKeyPem"] ?? ""),
+            ["licensing-installation-id-path"] = (service, key) => service.WithEnvironment(key, builder.Configuration["Licensing:InstallationIdPath"] ?? "/var/lib/uppa/installation-id"),
+            ["licensing-grace-period-days"] = (service, key) => service.WithEnvironment(key, builder.Configuration["Licensing:GracePeriodDays"] ?? "30"),
             ["jwt-signing-key"] = (service, key) => service.WithEnvironment(key, jwtSigningKey),
             ["logo-api-key"] = (service, key) => service.WithEnvironment(key, logoApiKey),
             ["builder-encryption-key"] = (service, key) => service.WithEnvironment(key, builderEncryptionKey),
