@@ -18,6 +18,8 @@ Configure these settings through the deployment secret/configuration provider:
 
 Use a separate persistent volume for the installation ID and license file. Keep it out of tenant database backups where practical. An operator can retrieve the current fingerprint and license state from the authenticated, SystemAdmin-only `GET /api/v1/license/status` endpoint.
 
+When Builder first detects a license file in OnPremise mode, it writes a lock marker to `/var/lib/uppa/license-installed.lock` (Windows: common application data under `UppaFederation/Builder`). Thereafter, it requires a valid license even if `Licensing:Enabled` is changed to `false`, the license path is changed, the license file is removed, or deployment mode is changed. Persist and protect this marker path along with the installation ID and license file. This prevents configuration-only disabling; it cannot stop an administrator with full control of the host or application binaries from modifying the software.
+
 ## License file format
 
 The license file is JSON with a base64-encoded UTF-8 JSON payload and a base64 RSA/SHA-256 signature over the exact payload bytes:
