@@ -45,6 +45,23 @@ The signed payload uses camel-case JSON properties:
 
 The signing private key must remain in the vendor licensing environment and must never be shipped to Builder or stored in customer configuration. The verifier uses RSA/SHA-256. The `licensedServerCount` is signed metadata; local validation binds this license file to one fingerprint. Enforcing a shared multi-server seat pool across different on-prem servers requires a vendor-operated activation service, because isolated installations cannot coordinate their activation counts.
 
+## Issuing an offline license
+
+Use the vendor-only `UppaFederation.LicenseIssuer` CLI. Obtain the fingerprint from the on-prem Builder's authenticated SystemAdmin license status endpoint, and use the Portal tenant ID as `--customer-id`. Keep the private key in the vendor secret store or a protected file on the issuer host; never copy it to the customer deployment.
+
+```powershell
+$env:UPPA_LICENSE_PRIVATE_KEY_PEM = Get-Content -Raw 'C:\secure\uppa-license-private.pem'
+dotnet run --project .\UppaFederation.LicenseIssuer -- `
+  --license-id lic-tenant-guid-001 `
+  --customer-id tenant-guid `
+  --fingerprint 64-character-fingerprint-from-builder `
+  --expires-utc 2027-01-01T00:00:00Z `
+  --output .\issued\tenant-license.json
+Remove-Item Env:\UPPA_LICENSE_PRIVATE_KEY_PEM
+```
+
+The issuer refuses to overwrite an existing output file unless `--overwrite` is provided. The current offline format is bound to one fingerprint per license. The `--servers` option must remain `1`; shared multi-server seat-pool enforcement is not implemented until a vendor activation service is available.
+
 ## Fingerprint and operational limits
 
 The fingerprint is a SHA-256 digest derived from a persisted installation ID, available Linux DMI product UUID, Linux machine ID, and machine name. It can change after a restore, rehost, or hardware change; issue a replacement license through the vendor rehost process. Container deployments should mount a persistent writable path for the installation ID. Hardware identifiers may not be visible inside containers, so fingerprint the actual deployment and issue its license against the reported value.

@@ -31,7 +31,7 @@ public sealed class BuilderLicenseMiddleware(RequestDelegate next)
                 Status = StatusCodes.Status503ServiceUnavailable,
                 Title = "Builder license is not valid.",
                 Detail = status.Message,
-                Type = $"https://uppa.invalid/licensing/{status.State}",
+                Type = $"https://invalidlicensing.uppaplatform.com/{status.State}",
                 Extensions = { ["licenseState"] = status.State }
             }, context.RequestAborted);
             return;

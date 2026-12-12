@@ -21,6 +21,7 @@
   <Project Path="UppaFederation.LoadBalancing/UppaFederation.LoadBalancing.csproj" Id="029a7add-3f1e-46a2-b79f-f86109bd51b8" />
   <Project Path="UppaFederation.Logger/UppaFederation.Logger.csproj" />
   <Project Path="UppaFederation.Licensing/UppaFederation.Licensing.csproj" />
+  <Project Path="UppaFederation.LicenseIssuer/UppaFederation.LicenseIssuer.csproj" />
   <Project Path="UppaFederation.Mediator/UppaFederation.Mediator.csproj" />
   <Project Path="UppaFederation.Messaging/UppaFederation.Messaging.csproj" Id="4f1086e0-f15f-4c3a-ad11-b894e7a30dd5" />
   <Project Path="UppaFederation.Models/UppaFederation.Models.csproj" Id="aea1faf4-eb8c-4113-b97a-c2e261324c5d" />
