@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authorization;
 using UppaFederation.Assistant;
 using UppaFederation.Builders.Services.AI;
 using UppaFederation.Builders.Services.Published;
+using UppaFederation.Builders.Licensing;
 
 namespace UppaFederation.Builders;
 
@@ -11,6 +12,9 @@ public static class ApplicationServiceExtensions
     public static IHostApplicationBuilder AddApplicationServices(this IHostApplicationBuilder builder)
     {
         var builderDatabaseConnection = BuilderDatabaseConnectionString.Resolve(builder.Configuration);
+        builder.Services.Configure<BuilderLicensingOptions>(builder.Configuration.GetSection(BuilderLicensingOptions.SectionName));
+        builder.Services.AddSingleton<BuilderServerFingerprint>();
+        builder.Services.AddSingleton<BuilderLicenseService>();
         var encryptionKey = builder.Configuration["Encryption:Key"];
         if (string.IsNullOrWhiteSpace(encryptionKey) || Encoding.UTF8.GetByteCount(encryptionKey) is not (16 or 24 or 32))
             throw new InvalidOperationException("Encryption:Key must be configured as a 16, 24, or 32-byte AES key.");

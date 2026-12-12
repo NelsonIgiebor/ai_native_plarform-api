@@ -3,6 +3,7 @@ using UppaFederation.Builders;
 using Hangfire.PostgreSql;
 using ModelContextProtocol.AspNetCore;
 using UppaFederation.Builders.Services.Published;
+using UppaFederation.Builders.Licensing;
 
 var builder = WebApplication.CreateBuilder(args);
 var gatewayPublicUrl = builder.Configuration["Gateway:PublicUrl"];
@@ -174,6 +175,7 @@ app.UseCors("uppaPolicy");
 
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseMiddleware<BuilderLicenseMiddleware>();
 
 app.Use(async (context, next) =>
 {
@@ -264,6 +266,7 @@ var buildersApi = app.MapGroup("/api/v1")
                      .AddEndpointFilter<TenantAccessEndpointFilter>();
 
 app.MapEndpoints(buildersApi);
+BuilderLicenseEndpoints.Map(app);
 LogoSettingsSyncEndpoints.Map(app);
 UppaFederation.Builders.Endpoints.Connectors.IntegrationWebhookEndpoints.Map(app);
 
