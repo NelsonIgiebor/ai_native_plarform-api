@@ -2,7 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 
 namespace UppaFederation.Integrations.Contracts;
- 
+
 /// <summary>
 /// Provides access to and validation of the version 1 canonical ERP model catalog.
 /// </summary>
@@ -49,13 +49,20 @@ public static class CanonicalModelCatalogV1
     public static IReadOnlyList<string> Validate(CanonicalModelDocumentV1? document)
     {
         var errors = new List<string>();
+
         if (document is null) return ["Catalog document is required."];
+
         if (document.Version < 1) errors.Add("Catalog version must be positive.");
+
         if (document.Entities is null || document.Entities.Count is < 1 or > 100)
+
             errors.Add("Catalog must contain between 1 and 100 entities.");
+
         if (document.Entities is null) return errors;
+
         if (document.Entities.Select(x => x?.Key).Where(x => x is not null).Distinct(StringComparer.OrdinalIgnoreCase).Count() != document.Entities.Count)
             errors.Add("Entity keys must be unique.");
+
         foreach (var entity in document.Entities)
         {
             if (entity is null) { errors.Add("Entity entries cannot be empty."); continue; }
@@ -100,14 +107,18 @@ public static class CanonicalModelCatalogV1
     private static CanonicalModelDocumentV1 Load()
     {
         var assembly = typeof(CanonicalModelCatalogV1).Assembly;
+
         var resourceName = assembly.GetManifestResourceNames()
             .SingleOrDefault(name => name.EndsWith("canonical-models.v1.json", StringComparison.OrdinalIgnoreCase))
             ?? throw new InvalidOperationException("The canonical ERP model catalog resource is missing.");
+
         using var stream = assembly.GetManifestResourceStream(resourceName)
             ?? throw new InvalidOperationException("The canonical ERP model catalog resource cannot be opened.");
+
         var document = JsonSerializer.Deserialize<CanonicalModelDocumentV1>(stream,
             new JsonSerializerOptions(JsonSerializerDefaults.Web) { PropertyNameCaseInsensitive = true })
             ?? throw new InvalidOperationException("The canonical ERP model catalog is empty.");
+
         if (Validate(document).Count > 0)
             throw new InvalidOperationException("The canonical ERP model catalog has invalid or duplicate entity/field definitions.");
         return document;
@@ -120,11 +131,52 @@ public static class CanonicalModelCatalogV1
 /// <param name="Version">The canonical model document format version.</param>
 /// <param name="Entities">The entities contained in the document.</param>
 public sealed record CanonicalModelDocumentV1(int Version, IReadOnlyList<CanonicalEntityV1> Entities);
+
+/// <summary>
+/// Represents a canonical entity definition.
+/// </summary>
+/// <param name="Key">The unique key that identifies the entity.</param>
+/// <param name="Name">The display name of the entity.</param>
+/// <param name="Description">A description of the entity.</param>
+/// <param name="Fields">The fields that belong to the entity.</param>
 public sealed record CanonicalEntityV1(string Key, string Name, string Description, IReadOnlyList<CanonicalFieldV1> Fields);
+
+/// <summary>
+/// Defines a canonical field used to map and describe provider-specific field data.
+/// </summary>
+/// <param name="Key">The unique canonical key for the field.</param>
+/// <param name="Name">The display name of the field.</param>
+/// <param name="DataType">The canonical data type of the field.</param>
+/// <param name="Required">Whether the field is required.</param>
+/// <param name="Description">The description of the field.</param>
+/// <param name="ProviderFieldHints">Optional mappings of provider field names or identifiers to canonical field values.</param>
 public sealed record CanonicalFieldV1(string Key, string Name, string DataType, bool Required, string Description,
     IReadOnlyDictionary<string, string>? ProviderFieldHints = null);
+
+/// <summary>
+/// Maps a source field path to a canonical field key.
+/// </summary>
+/// <param name="SourcePath">The path to the source field.</param>
+/// <param name="CanonicalFieldKey">The canonical field key assigned to the source field.</param>
+/// <param name="TransformationJson">Optional JSON describing transformations applied to the source value.</param>
 public sealed record CanonicalFieldMapV1(string SourcePath, string CanonicalFieldKey, string? TransformationJson = null);
+
+/// <summary>
+/// Represents a request to map source JSON data to canonical fields.
+/// </summary>
+/// <param name="EntityKey">The key that identifies the target canonical entity.</param>
+/// <param name="Source">The source JSON data to map.</param>
+/// <param name="Mappings">The canonical field mappings to apply to the source data.</param>
 public sealed record CanonicalMapRequestV1(string EntityKey, JsonElement Source, CanonicalFieldMapV1[] Mappings);
+
+/// <summary>
+/// Represents a preview of canonical mapping data for an entity.
+/// </summary>
+/// <param name="EntityKey">The key identifying the entity.</param>
+/// <param name="ModelVersion">The version of the canonical model.</param>
+/// <param name="Data">The canonical mapping preview data.</param>
+/// <param name="Valid">Whether the canonical mapping is valid.</param>
+/// <param name="Errors">The validation errors produced by the mapping preview.</param>
 public sealed record CanonicalMappingPreviewV1(string EntityKey, int ModelVersion, JsonElement Data, bool Valid, IReadOnlyList<string> Errors);
 
 /// <summary>
@@ -271,8 +323,11 @@ public static class CanonicalRecordMapperV1
     private static JsonNode? ConvertValue(JsonElement source, CanonicalFieldV1 field)
     {
         if (source.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined) return null;
+
         if (source.ValueKind is JsonValueKind.Object or JsonValueKind.Array) throw new FormatException();
+
         var text = source.ValueKind == JsonValueKind.String ? source.GetString() ?? string.Empty : source.ToString();
+
         return field.DataType switch
         {
             "string" => JsonValue.Create(text),
@@ -286,5 +341,6 @@ public static class CanonicalRecordMapperV1
             "date" when DateOnly.TryParse(text, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var date) => JsonValue.Create(date.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)),
             _ => throw new FormatException()
         };
+
     }
 }

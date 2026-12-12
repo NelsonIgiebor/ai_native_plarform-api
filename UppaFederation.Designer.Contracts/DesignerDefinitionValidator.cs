@@ -21,7 +21,7 @@ public static partial class DesignerDefinitionValidator
     public static string? GetSchema(string kind)
     {
         if (!Schemas.ContainsKey(kind)) return null;
-        using var stream = typeof(DesignerDefinitionValidator).Assembly.GetManifestResourceStream("sortePlatform.Designer.Contracts.designer.schema.json")!;
+        using var stream = typeof(DesignerDefinitionValidator).Assembly.GetManifestResourceStream("uppaFederation.Designer.Contracts.designer.schema.json")!;
         using var reader = new StreamReader(stream);
         var node = System.Text.Json.Nodes.JsonNode.Parse(reader.ReadToEnd())!;
         node["$ref"] = $"#/$defs/{kind}";
@@ -36,7 +36,7 @@ public static partial class DesignerDefinitionValidator
     /// <returns>A dictionary containing the named JSON schemas.</returns>
     private static Dictionary<string, JsonSchema> Load()
     {
-        using var stream = typeof(DesignerDefinitionValidator).Assembly.GetManifestResourceStream("sortePlatform.Designer.Contracts.designer.schema.json")!;
+        using var stream = typeof(DesignerDefinitionValidator).Assembly.GetManifestResourceStream("uppaFederation.Designer.Contracts.designer.schema.json")!;
         using var reader = new StreamReader(stream); var text = reader.ReadToEnd();
         return new[] { "process", "schedule", "email" }.ToDictionary(kind => kind, kind =>
         {
@@ -102,9 +102,13 @@ public static partial class DesignerDefinitionValidator
     private static void ValidateEmail(JsonElement value, List<string> errors)
     {
         var variables = value.GetProperty("variables").EnumerateArray().Select(x => x.GetString()!).ToHashSet();
+
         var texts = new List<string> { value.GetProperty("subject").GetString()!, value.GetProperty("plainText").GetString()! };
+
         if (value.TryGetProperty("previewText", out var preview)) texts.Add(preview.GetString()!);
+
         if (texts[0].IndexOfAny(['\r', '\n']) >= 0) errors.Add("Subject cannot contain newlines.");
+
         foreach (var block in value.GetProperty("blocks").EnumerateArray())
         {
             var type = block.GetProperty("type").GetString();
@@ -136,11 +140,16 @@ public static partial class DesignerDefinitionValidator
     {
         var nodes = value.GetProperty("nodes").EnumerateArray().ToArray();
         var ids = nodes.Select(x => x.GetProperty("id").GetString()!).ToHashSet();
+
         if (ids.Count != nodes.Length) errors.Add("Node IDs must be unique.");
+
         var starts = nodes.Where(x => x.GetProperty("kind").GetString() == "start").ToArray();
+
         if (starts.Length != 1 || !nodes.Any(x => x.GetProperty("kind").GetString() == "end")) errors.Add("A process requires exactly one start and at least one end.");
+
         var connections = value.GetProperty("connections").EnumerateArray().ToArray();
         var edges = new HashSet<string>();
+
         foreach (var edge in connections)
         {
             var from = edge.GetProperty("from").GetString()!; var to = edge.GetProperty("to").GetString()!;
@@ -148,17 +157,26 @@ public static partial class DesignerDefinitionValidator
             if (from == to) errors.Add("Self connections are unsupported.");
             if (!edges.Add(from + ":" + edge.GetProperty("outcome").GetString())) errors.Add("Each node outcome can have only one connection.");
         }
+
         foreach (var node in nodes)
         {
             var kind = node.GetProperty("kind").GetString(); var id = node.GetProperty("id").GetString();
+
             var outcomes = connections.Where(x => x.GetProperty("from").GetString() == id).Select(x => x.GetProperty("outcome").GetString()).ToHashSet();
+
             var required = kind switch { "end" => Array.Empty<string>(), "approval" => new[] { "approved", "rejected" }, "condition" => new[] { "true", "false" }, _ => new[] { "next" } };
+
             if (!outcomes.SetEquals(required)) errors.Add("Node connections do not match its supported outcomes.");
+
             if (kind == "start" && connections.Any(x => x.GetProperty("to").GetString() == id)) errors.Add("Start cannot have incoming connections.");
+
+
             foreach (var (property, allowed) in new[] { ("approvers", kind == "approval"), ("condition", kind == "condition"), ("task", kind == "action") })
                 if (node.TryGetProperty(property, out _) != allowed) errors.Add($"Node {kind} has missing or unsupported {property}.");
+
             if (node.TryGetProperty("approvers", out var approvers) && approvers.EnumerateArray().Any(x => !Guid.TryParse(x.GetProperty("id").GetString(), out var guid) || guid == Guid.Empty)) errors.Add("Approver IDs must be nonempty UUIDs.");
         }
+
         if (starts.Length == 1)
         {
             var reached = new HashSet<string>(); var pending = new Stack<string>(); pending.Push(starts[0].GetProperty("id").GetString()!);
@@ -179,8 +197,14 @@ public static partial class DesignerDefinitionValidator
     private static bool Bounded(JsonElement value, int depth, ref int count)
     {
         if (depth > 24 || ++count > 10000) return false;
+
         if (value.ValueKind == JsonValueKind.Object)
-        { var names = new HashSet<string>(); foreach (var p in value.EnumerateObject()) if (!names.Add(p.Name) || !Bounded(p.Value, depth + 1, ref count)) return false; }
+        {
+            var names = new HashSet<string>();
+            foreach (var p in value.EnumerateObject()) if (!names.Add(p.Name) || !Bounded(p.Value, depth + 1, ref count))
+                return false;
+        }
+
         if (value.ValueKind == JsonValueKind.Array) foreach (var item in value.EnumerateArray()) if (!Bounded(item, depth + 1, ref count)) return false;
         return true;
     }
