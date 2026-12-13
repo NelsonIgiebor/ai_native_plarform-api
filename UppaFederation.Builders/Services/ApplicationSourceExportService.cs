@@ -101,7 +101,9 @@ public sealed class ApplicationSourceExportService(BuilderDbContext db)
                 await using var output = entry.Open();
                 var source = await File.ReadAllTextAsync(file, token);
                 source = source.Replace("@@APP_SLUG@@", slug, StringComparison.Ordinal)
-                    .Replace("@@PUBLISHED_VERSION@@", SafeMarkdownText(version.VersionNumber), StringComparison.Ordinal);
+                    .Replace("@@PUBLISHED_VERSION@@", SafeMarkdownText(version.VersionNumber), StringComparison.Ordinal)
+                    .Replace("@@PUBLISHED_VERSION_JSON@@", JsonSerializer.Serialize(version.VersionNumber), StringComparison.Ordinal)
+                    .Replace("@@APP_NAME_JSON@@", JsonSerializer.Serialize(app.Name), StringComparison.Ordinal);
                 var safeName = relative.Equals("src/index.html", StringComparison.OrdinalIgnoreCase)
                     ? HtmlEncoder.Default.Encode(app.Name)
                     : relative.Equals("README.md", StringComparison.OrdinalIgnoreCase)

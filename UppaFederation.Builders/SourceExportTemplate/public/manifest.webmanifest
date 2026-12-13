@@ -1,0 +1,13 @@
+{
+  "id": "/@@APP_SLUG@@/",
+  "name": @@APP_NAME_JSON@@,
+  "short_name": "@@APP_SLUG@@",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f4f5fa",
+  "theme_color": "#4f3b8f",
+  "icons": [
+    { "src": "/app-icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

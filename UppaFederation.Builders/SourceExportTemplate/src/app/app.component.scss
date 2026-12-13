@@ -613,4 +613,38 @@ th {
     align-self: flex-start;
     margin-top: 0;
   }
+
+  .workspace {
+    padding: 16px;
+  }
+
+  .topbar {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 8px;
+    margin-bottom: 18px;
+  }
+
+  .page-content {
+    overflow-x: auto;
+  }
+
+  .page-content :is(table, [role="grid"], .data-grid) {
+    min-width: 640px;
+  }
+}
+
+@media (max-width: 420px) {
+  .sidebar {
+    gap: 12px;
+    padding: 14px 12px;
+  }
+
+  .workspace {
+    padding: 12px;
+  }
+
+  .login-card {
+    padding: 24px 18px;
+  }
 }
