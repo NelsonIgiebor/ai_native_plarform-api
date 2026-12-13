@@ -295,10 +295,10 @@ public static class ApplicationServiceRegistrations
                 .ExcludeFromManifest();
         }
 
-        if (apiServices.Resources.TryGetValue("uppa-designer-studio-ui", out var designStudioService))
+        if (apiServices.Resources.TryGetValue("uppa-designer-studio-ui", out var designerstudioservice))
         {
             builder.AddExecutable("design-studio-ui", npmCommand, "../../Clients/ANTSoftDesignStudio", "run", "start:aspire")
-                .WithReference(designStudioService).WaitFor(designStudioService)
+                .WithReference(designerstudioservice).WaitFor(designerstudioservice)
                 .WithHttpEndpoint(port: 4203, targetPort: 4203, isProxied: false)
                 .WithExternalHttpEndpoints()
                 .ExcludeFromManifest();
